@@ -31,12 +31,12 @@ const getCodeLabel = path => {
   };
 
   const parts = path
-    .replace(/\[(\d+)\]/g, ' $1')
+    .replace(/\[(\d+)\]/g, (_, n) => `.${Number(n) + 1}`)
     .split('.')
     .filter(Boolean);
 
   return parts
-    .map(part => labels[part] || part)
+    .map(part => labels[part] || (/^\d+$/.test(part) ? `nr. ${part}` : 'Detalii componentă'))
     .join(' → ');
 };
 
@@ -206,7 +206,7 @@ const getPartSearchMatches = (part, query) => {
 const compactCode = value => normalizeText(value).replace(/[\s-]/g, '');
 const matchesPart = (part, query) => getPartSearchText(part).includes(normalizeText(query)) || getPartSearchMatches(part, query).length > 0;
 const normalizeQr = value => String(value || '').trim().toUpperCase();
-const validQr = value => /^QR(?:[0-9]{5}|[1-9][0-9]{5,})$/.test(normalizeQr(value)) && normalizeQr(value) !== 'QR00000';
+const validQr = value => normalizeQr(value).length > 0;
 const codeSuggestions = (parts, query) => {
  const q = compactCode(query);
  if (!q) return [];
