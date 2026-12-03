@@ -207,7 +207,7 @@ export default function AddPartScreen({
 
     if (!validQr(code)) {
       setQrValidated(false);
-      Alert.alert('Cod QR invalid', 'Folosește formatul QR00001, QR100000 etc.');
+      Alert.alert('Cod QR lipsă', 'Introdu sau scanează un cod QR.');
       return false;
     }
 
@@ -710,7 +710,7 @@ export default function AddPartScreen({
             style={styles.input}
             value={form.qrCode}
             onChangeText={value => update('qrCode', value)}
-            placeholder="QR00001"
+            placeholder="Introdu codul QR"
             placeholderTextColor="#7C8494"
             autoCapitalize="characters"
           />
