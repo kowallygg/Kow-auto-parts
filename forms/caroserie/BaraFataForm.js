@@ -8,6 +8,8 @@ import {
   StyleSheet,
 } from 'react-native';
 
+import { codeSuggestions } from '../../partSearch';
+
 const INITIAL_DATA = {
   type: 'completa',
   carMake: '',
@@ -16,6 +18,7 @@ const INITIAL_DATA = {
   compatibleFrom: '',
   compatibleTo: '',
   oemCodes: [''],
+  producerCodes: [''],
   colorCode: '',
   color: '',
   bumperType: 'Standard',
@@ -89,6 +92,7 @@ function buildFormData(value) {
 export default function BaraFataForm({
   value,
   onChange,
+  stockParts = [],
 }) {
   const [data, setData] = useState(() => buildFormData(value));
 
@@ -295,11 +299,13 @@ export default function BaraFataForm({
       <Section title="3. Coduri și culoare">
 
         <CodeList
+                  stockParts={stockParts}
           label="Cod OEM"
           values={data.oemCodes}
           onChange={v => update('oemCodes', v)}
         />
 
+        <CodeList label="Cod producător" values={data.producerCodes} stockParts={stockParts} onChange={v => update('producerCodes', v)} />
         <Field
           label="Cod culoare"
           value={data.colorCode}
@@ -368,6 +374,7 @@ export default function BaraFataForm({
                 </View>
 
                 <CodeList
+                  stockParts={stockParts}
                   label="Coduri senzori"
                   values={data.sensorCodes}
                   onChange={v => update('sensorCodes', v)}
@@ -464,6 +471,7 @@ export default function BaraFataForm({
                     />
 
                     <CodeList
+                  stockParts={stockParts}
                       label="Coduri grilă"
                       values={grille.codes}
                       onChange={v =>
@@ -528,6 +536,7 @@ export default function BaraFataForm({
             />
 
             <CodeList
+                  stockParts={stockParts}
               label="Coduri piesă"
               values={item.codes}
               onChange={v =>
@@ -665,7 +674,7 @@ function SideOption({
   );
 }
 
-function CodeList({ label, values, onChange }) {
+function CodeList({ label, values, onChange, stockParts = [] }) {
   const safeValues = values && values.length ? values : [''];
 
   return (
@@ -696,6 +705,7 @@ function CodeList({ label, values, onChange }) {
         </View>
       ))}
 
+      {safeValues.map((value, index) => codeSuggestions(stockParts, value).map(code => <AddButton key={`${index}-${code}`} label={code} onPress={() => onChange(safeValues.map((v, i) => i === index ? code : v))} />))}
       <AddButton
         label="+ Adaugă cod"
         onPress={() => onChange([...safeValues, ''])}
