@@ -1,3 +1,4 @@
+import { theme } from './config/theme';
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
@@ -25,7 +26,7 @@ export default function HomeScreen({ navigateTo }) {
       {/* BARA DE CĂUTARE INTELIGENTĂ */}
       <View style={styles.searchRow}>
         <View style={styles.searchBox}>
-          <Text style={styles.searchIcon}>🔍</Text>
+          <Text style={styles.searchIcon}></Text>
           <TextInput
             style={styles.input}
             placeholder="Caută OEM, cod intern P..., culoare..."
@@ -48,7 +49,7 @@ export default function HomeScreen({ navigateTo }) {
       >
         <View style={styles.qrContent}>
           <View style={styles.qrIconBox}>
-            <Text style={{ fontSize: 20 }}>📷</Text>
+            <Text style={{ fontSize: 20 }}></Text>
           </View>
           <View style={{ flex: 1, marginLeft: 12 }}>
             <Text style={styles.qrTitle}>Scanează Cod QR</Text>
@@ -63,35 +64,35 @@ export default function HomeScreen({ navigateTo }) {
         
         {/* Card 1: Adaugă Piesă */}
         <TouchableOpacity style={styles.card} onPress={() => navigateTo('addPart')}>
-          <Text style={styles.cardEmoji}>🔩</Text>
+          <Text style={styles.cardEmoji}></Text>
           <Text style={styles.cardTitle}>Adaugă Piesă</Text>
           <Text style={styles.cardDesc}>Cod intern P..., OEM, poze și QR rapid.</Text>
         </TouchableOpacity>
 
         {/* Card 2: Adaugă Mașină / Lot */}
         <TouchableOpacity style={styles.card} onPress={() => navigateTo('addCar')}>
-          <Text style={styles.cardEmoji}>🚗</Text>
+          <Text style={styles.cardEmoji}></Text>
           <Text style={styles.cardTitle}>Adaugă Mașină / Lot</Text>
           <Text style={styles.cardDesc}>Loturi, cheltuieli, donatoare și jante.</Text>
         </TouchableOpacity>
 
         {/* Card 3: Stoc Piese */}
         <TouchableOpacity style={styles.card} onPress={() => navigateTo('stock')}>
-          <Text style={styles.cardEmoji}>📦</Text>
+          <Text style={styles.cardEmoji}></Text>
           <Text style={styles.cardTitle}>Stoc Piese</Text>
           <Text style={styles.cardDesc}>Stoc activ, filtre și vânzare rapidă.</Text>
         </TouchableOpacity>
 
         {/* Card 4: Vânzări & Retururi */}
         <TouchableOpacity style={styles.card} onPress={() => navigateTo('sales')}>
-          <Text style={styles.cardEmoji}>📈</Text>
+          <Text style={styles.cardEmoji}></Text>
           <Text style={styles.cardTitle}>Vânzări & Retururi</Text>
           <Text style={styles.cardDesc}>Gestiune 30 zile, verde (vândut) / roșu (defect).</Text>
         </TouchableOpacity>
 
         {/* Card 5: Setări & Backup */}
         <TouchableOpacity style={[styles.card, styles.fullWidthCard]} onPress={() => alert('Setări și Export Date')}>
-          <Text style={styles.cardEmoji}>💾</Text>
+          <Text style={styles.cardEmoji}></Text>
           <Text style={styles.cardTitle}>Setări și Backup</Text>
           <Text style={styles.cardDesc}>Memorii salvate și configurare sistem.</Text>
         </TouchableOpacity>
@@ -111,7 +112,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     borderBottomWidth: 1,
-    borderBottomColor: '#1F2937',
+    borderBottomColor: theme.border,
     paddingBottom: 12,
     marginBottom: 16,
   },
@@ -120,14 +121,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   logoRed: {
-    backgroundColor: '#DC2626',
+    backgroundColor: theme.danger,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderTopLeftRadius: 6,
     borderBottomLeftRadius: 6,
   },
   logoRedText: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontWeight: '900',
     fontSize: 18,
     letterSpacing: 1,
@@ -140,21 +141,21 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 6,
   },
   logoDarkText: {
-    color: '#000000',
+    color: theme.muted,
     fontWeight: '900',
     fontSize: 18,
     letterSpacing: 1,
   },
   badge: {
-    backgroundColor: '#161920',
+    backgroundColor: theme.surface,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#1F2937',
+    borderColor: theme.border,
   },
   badgeText: {
-    color: '#9CA3AF',
+    color: theme.muted,
     fontSize: 11,
     fontWeight: '600',
   },
@@ -164,9 +165,9 @@ const styles = StyleSheet.create({
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#161920',
+    backgroundColor: theme.surface,
     borderWidth: 1,
-    borderColor: '#1F2937',
+    borderColor: theme.border,
     borderRadius: 12,
     paddingHorizontal: 12,
   },
@@ -176,23 +177,23 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    color: '#FFFFFF',
+    color: theme.text,
     height: 48,
     fontSize: 14,
   },
   clearIcon: {
-    color: '#6B7280',
+    color: theme.muted,
     fontSize: 16,
     padding: 4,
   },
   qrButton: {
-    backgroundColor: '#161920',
+    backgroundColor: theme.surface,
     borderWidth: 2,
     borderColor: 'rgba(220, 38, 38, 0.6)',
     borderRadius: 14,
     padding: 14,
     marginBottom: 20,
-    shadowColor: '#DC2626',
+    shadowColor: theme.danger,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.15,
     shadowRadius: 4,
@@ -211,17 +212,17 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(220, 38, 38, 0.3)',
   },
   qrTitle: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 15,
     fontWeight: 'bold',
   },
   qrSubtitle: {
-    color: '#9CA3AF',
+    color: theme.muted,
     fontSize: 11,
     marginTop: 2,
   },
   qrArrow: {
-    color: '#DC2626',
+    color: theme.danger,
     fontSize: 18,
     fontWeight: 'bold',
     marginRight: 4,
@@ -233,9 +234,9 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '48%',
-    backgroundColor: '#161920',
+    backgroundColor: theme.surface,
     borderWidth: 1,
-    borderColor: '#1F2937',
+    borderColor: theme.border,
     borderRadius: 14,
     padding: 16,
     marginBottom: 16,
@@ -248,13 +249,13 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   cardTitle: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 15,
     fontWeight: 'bold',
     marginBottom: 4,
   },
   cardDesc: {
-    color: '#9CA3AF',
+    color: theme.muted,
     fontSize: 11,
     lineHeight: 15,
   },

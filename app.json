@@ -1,4 +1,3 @@
-
 {
   "expo": {
     "name": "KOW Auto Parts",
@@ -6,10 +5,10 @@
     "owner": "kowallygg",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "light",
     "splash": {
       "resizeMode": "contain",
-      "backgroundColor": "#121212"
+      "backgroundColor": "#FFFFFF"
     },
     "android": {
       "package": "com.kowautoparts.app"
@@ -34,6 +33,10 @@
       "eas": {
         "projectId": "8372f915-9ee3-4037-b16c-51aabc5b9f76"
       }
+    },
+    "androidStatusBar": {
+      "barStyle": "dark-content",
+      "backgroundColor": "#FFFFFF"
     }
   }
 }

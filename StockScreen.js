@@ -1,7 +1,7 @@
+import { theme } from './config/theme';
 
 import React, { useState } from 'react';
 import {
-  Alert,
   Image,
   ScrollView,
   StyleSheet,
@@ -16,10 +16,8 @@ import { normalizeText, getPartSearchMatches, matchesPart } from './partSearch';
 export default function StockScreen({
   stockParts = [],
   goBack,
-  onDeletePart,
   onOpenPart,
 }) {
-  const [deletingId, setDeletingId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
 
   const getOemCode = item => {
@@ -50,45 +48,11 @@ export default function StockScreen({
       )
     : stockParts;
 
-  const confirmDelete = item => {
-    if (deletingId !== null) return;
-
-    Alert.alert(
-      'Confirmare ștergere',
-      `Sigur vrei să ștergi piesa „${item.partName || 'fără denumire'}” din stoc?`,
-      [
-        {
-          text: 'Anulează',
-          style: 'cancel',
-        },
-        {
-          text: 'Șterge',
-          style: 'destructive',
-          onPress: async () => {
-            if (deletingId !== null) return;
-
-            setDeletingId(item.id);
-
-            try {
-              if (typeof onDeletePart === 'function') {
-                await onDeletePart(item.id);
-              }
-            } catch (error) {
-              console.log('Eroare la ștergerea piesei:', error);
-            } finally {
-              setDeletingId(null);
-            }
-          },
-        },
-      ]
-    );
-  };
-
   return (
     <View style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={goBack} style={styles.backButton}>
-          <Text style={styles.backButtonText}>⬅ Înapoi</Text>
+          <Text style={styles.backButtonText}>‹ Înapoi</Text>
         </TouchableOpacity>
 
         <Text style={styles.headerTitle}>
@@ -123,7 +87,7 @@ export default function StockScreen({
       >
         {stockParts.length === 0 ? (
           <View style={styles.emptyBox}>
-            <Text style={styles.emptyIcon}>📦</Text>
+            <Text style={styles.emptyIcon}></Text>
             <Text style={styles.emptyText}>
               Nu ai nicio piesă salvată în stoc momentan.
             </Text>
@@ -133,7 +97,7 @@ export default function StockScreen({
           </View>
         ) : filteredParts.length === 0 ? (
           <View style={styles.emptyBox}>
-            <Text style={styles.emptyIcon}>🔎</Text>
+            <Text style={styles.emptyIcon}></Text>
             <Text style={styles.emptyText}>
               Nu există piese care să corespundă căutării.
             </Text>
@@ -142,97 +106,26 @@ export default function StockScreen({
           filteredParts.map(item => {
             const oemCode = getOemCode(item);
             const colorCode = getColorCode(item);
-            const isBodywork = item.category === 'caroserie';
-            const isDeleting = deletingId === item.id;
-
-            const matchedCodes = normalizedSearch
-              ? getPartSearchMatches(item, searchQuery)
-              : [];
-
+            const matchedCodes = normalizedSearch ? getPartSearchMatches(item, searchQuery) : [];
             return (
-              <View key={String(item.id)} style={styles.partCard}>
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  onPress={() => onOpenPart && onOpenPart(item)}
-                  disabled={isDeleting}
-                >
-                  <Text style={styles.partTitle}>
-                    {item.partName || 'Piesă fără denumire'}
-                  </Text>
-
-                  <Text style={styles.matchText}>Cod piesă: {item.qrCode || item.id}</Text>
-                  <Text style={styles.partMeta}>Locație: {item.location || 'Nespecificată'}</Text>
-                  <View style={styles.photoRow}>
-                    {(item.photos || []).slice(0, 4).map((uri, index) => (
-                      <Image
-                        key={`${uri}-${index}`}
-                        source={{ uri }}
-                        style={styles.stockThumb}
-                      />
-                    ))}
+              <TouchableOpacity key={String(item.id)} accessibilityRole="button" accessibilityLabel={item.partName || 'Piesă fără denumire'} style={styles.partCard} onPress={() => onOpenPart?.(item)}>
+                <View style={styles.photoRow}>
+                  {!!item.photos?.[0] && <Image source={{ uri: item.photos[0] }} style={styles.stockThumb} />}
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.partTitle}>{item.partName || 'Piesă fără denumire'}</Text>
+                    <Text style={styles.partMeta}>{getCarName(item)}</Text>
+                    <Text style={styles.partMeta}>QR: {item.qrCode || item.id}</Text>
+                    {!!oemCode && <Text style={styles.partMeta}>OEM: {oemCode}</Text>}
+                    {!!item.producerCode && <Text style={styles.partMeta}>Producător: {item.producerCode}</Text>}
+                    {!!colorCode && <Text style={styles.partMeta}>Cod vopsea: {colorCode}</Text>}
+                    <Text style={styles.partPrice}>{item.price}</Text>
                   </View>
-
-                  {oemCode ? (
-                    <Text style={styles.partMeta}>
-                      OEM: {oemCode}
-                    </Text>
-                  ) : null}
-
-                  {item.producerCode ? (
-                    <Text style={styles.partMeta}>
-                      Cod producător: {item.producerCode}
-                    </Text>
-                  ) : null}
-
-                  {matchedCodes.map((match, index) => (
-                    <Text
-                      key={`${match.path}-${index}`}
-                      style={styles.matchText}
-                    >
-                      Potrivire: {match.label}: {match.value}
-                    </Text>
-                  ))}
-
-                  <Text style={styles.partMeta}>
-                    Mașină: {getCarName(item)}
-                  </Text>
-
-                  {isBodywork && colorCode ? (
-                    <Text style={styles.partMeta}>
-                      Cod vopsea: {colorCode}
-                    </Text>
-                  ) : null}
-
-                  <View style={styles.bottomRow}>
-                    <Text style={styles.quantity}>
-                      În stoc: {item.quantity ?? 1} buc.
-                    </Text>
-
-                    <Text style={styles.partPrice}>
-                      {item.price || ''}
-                    </Text>
-                  </View>
-
-                  <Text style={styles.openHint}>
-                    Apasă pentru toate detaliile →
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.deleteBtn,
-                    isDeleting && styles.deleteBtnDisabled,
-                  ]}
-                  onPress={() => confirmDelete(item)}
-                  disabled={isDeleting || deletingId !== null}
-                >
-                  <Text style={styles.deleteBtnText}>
-                    {isDeleting
-                      ? 'Se șterge...'
-                      : '🗑️ Șterge din stoc'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
+                </View>
+                {matchedCodes.map((match, index) => <Text key={index} style={styles.matchText}>
+                  Cod găsit: {match.value}{match.component ? ` · Componentă: ${match.component}` : ` · ${match.label}`}
+                </Text>)}
+                <Text style={styles.partMeta}>{item.location || 'Locație nespecificată'} · {item.quantity ?? 1} buc.</Text>
+              </TouchableOpacity>
             );
           })
         )}
@@ -244,7 +137,7 @@ export default function StockScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0F1115',
+    backgroundColor: theme.background,
     padding: 16,
   },
   header: {
@@ -253,40 +146,40 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#1F2937',
+    borderBottomColor: theme.border,
     paddingBottom: 12,
   },
   backButton: {
-    backgroundColor: '#161920',
+    backgroundColor: theme.surface,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#1F2937',
+    borderColor: theme.border,
   },
   backButtonText: {
-    color: '#E2E8F0',
+    color: theme.muted,
     fontSize: 13,
     fontWeight: 'bold',
   },
   headerTitle: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 16,
     fontWeight: 'bold',
   },
   searchInput: {
-    backgroundColor: '#161920',
+    backgroundColor: theme.surface,
     borderWidth: 1,
-    borderColor: '#374151',
+    borderColor: theme.border,
     borderRadius: 10,
-    color: '#FFFFFF',
+    color: theme.text,
     paddingHorizontal: 12,
     height: 44,
     fontSize: 13,
     marginBottom: 8,
   },
   resultCount: {
-    color: '#60A5FA',
+    color: theme.link,
     fontSize: 12,
     marginBottom: 8,
   },
@@ -303,27 +196,27 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   emptyText: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 15,
     fontWeight: 'bold',
     textAlign: 'center',
   },
   emptySub: {
-    color: '#9CA3AF',
+    color: theme.muted,
     fontSize: 13,
     marginTop: 4,
     textAlign: 'center',
   },
   partCard: {
-    backgroundColor: '#161920',
+    backgroundColor: theme.surface,
     borderWidth: 1,
-    borderColor: '#1F2937',
+    borderColor: theme.border,
     borderRadius: 14,
     padding: 12,
     marginBottom: 12,
   },
   partTitle: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 16,
     fontWeight: 'bold',
     marginBottom: 10,
@@ -339,16 +232,16 @@ const styles = StyleSheet.create({
     height: 68,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#374151',
-    backgroundColor: '#0F1115',
+    borderColor: theme.border,
+    backgroundColor: theme.surface,
   },
   partMeta: {
-    color: '#B8C1CE',
+    color: theme.muted,
     fontSize: 12,
     marginTop: 4,
   },
   matchText: {
-    color: '#60A5FA',
+    color: theme.link,
     fontSize: 11,
     marginTop: 5,
   },
@@ -359,35 +252,18 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   quantity: {
-    color: '#34D399',
+    color: theme.success,
     fontSize: 14,
     fontWeight: 'bold',
   },
   partPrice: {
-    color: '#10B981',
+    color: theme.success,
     fontSize: 14,
     fontWeight: 'bold',
   },
   openHint: {
-    color: '#60A5FA',
+    color: theme.link,
     fontSize: 11,
     marginTop: 10,
-  },
-  deleteBtn: {
-    marginTop: 12,
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-    borderWidth: 1,
-    borderColor: '#EF4444',
-    borderRadius: 8,
-    paddingVertical: 8,
-    alignItems: 'center',
-  },
-  deleteBtnDisabled: {
-    opacity: 0.5,
-  },
-  deleteBtnText: {
-    color: '#EF4444',
-    fontSize: 12,
-    fontWeight: 'bold',
   },
 });

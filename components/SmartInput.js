@@ -1,0 +1,38 @@
+import React, { useEffect, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { findSuggestions } from '../domain/catalog';
+import { fold } from '../domain/inventory';
+import { readCatalog, remember } from '../storage/catalog';
+
+export default function SmartInput({ catalog, label, entries = [], entryLabel = '', ...props }) {
+  const [stored, setStored] = useState([]);
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    let live = true;
+    if (catalog) readCatalog(catalog).then(items => { if (live) setStored(items); }).catch(() => {});
+    return () => { live = false; };
+  }, [catalog]);
+  const query = fold(props.value);
+  const matches = focused && catalog ? findSuggestions([...entries, ...stored], query) : [];
+  return <View style={styles.group}>
+    {!!label && <Text style={styles.label}>{label}</Text>}
+    <TextInput placeholderTextColor="#64748b" accessibilityLabel={label || props.placeholder} {...props} style={[styles.input, props.style]}
+      onFocus={event => { setFocused(true); props.onFocus?.(event); }}
+      onBlur={event => { setFocused(false); props.onBlur?.(event); }} />
+    {focused && !!catalog && <>
+      {matches.map(item => <Pressable key={JSON.stringify([item.value, item.label])} style={styles.option} onPress={() => props.onChangeText(item.value)}>
+        <Text>{[item.value, item.label].filter(Boolean).join(' · ')}</Text>
+      </Pressable>)}
+      {!!query && <Pressable style={styles.option} onPress={() => remember(catalog, props.value, entryLabel).then(setStored).catch(() => Alert.alert('Eroare', 'Valoarea nu a putut fi memorată.'))}>
+        <Text>+ Memorează valoarea</Text>
+      </Pressable>}
+    </>}
+  </View>;
+}
+
+const styles = StyleSheet.create({
+  group: { marginVertical: 3 },
+  label: { color: '#334155', marginBottom: 4, fontWeight: '600' },
+  input: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, padding: 9, color: '#0f172a', backgroundColor: '#fff', minHeight: 40 },
+  option: { padding: 8, backgroundColor: '#f1f5f9', marginTop: 2 },
+});

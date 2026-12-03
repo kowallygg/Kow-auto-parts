@@ -1,13 +1,18 @@
+import { theme } from './config/theme';
 
+import { PhotoGallery } from './components/PhotoManager';
+import SaleModal from './components/SaleModal';
+import ShareManager from './components/ShareManager';
+import { allPartPhotos, componentLabel, componentsOf } from './domain/inventory';
 import React, { useState } from 'react';
 import {
   Alert,
+  Button,
   Image,
   Modal,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -108,126 +113,16 @@ function DetailRow({ label, value }) {
   );
 }
 
-function getSideEquipmentText(items) {
-  if (!items) return '';
-
-  return ['left', 'right']
-    .map(side => {
-      const item = items[side] || {};
-      const code = String(item.code || '').trim();
-
-      if (!item.enabled && !code) return '';
-
-      const label = side === 'left' ? 'Stânga' : 'Dreapta';
-      return code ? `${label}: ${code}` : label;
-    })
-    .filter(Boolean)
-    .join('\n');
-}
-
-function getGrilleText(grilles) {
-  return (grilles || [])
-    .map(grille => {
-      if (typeof grille === 'string') return grille.trim();
-      if (!grille || typeof grille !== 'object') return '';
-
-      const name = String(grille.name || '').trim();
-
-      const codes = (Array.isArray(grille.codes) ? grille.codes : [])
-        .map(code => String(code || '').trim())
-        .filter(Boolean)
-        .join(', ');
-
-      if (name && codes) return `${name}: ${codes}`;
-      return name || codes;
-    })
-    .filter(Boolean)
-    .join('\n');
-}
-
-function getExtraFeaturesText(items) {
-  return (items || [])
-    .map(item => {
-      if (typeof item === 'string') return item.trim();
-      if (!item || typeof item !== 'object') return '';
-
-      return [
-        String(item.name || '').trim(),
-        String(item.value || '').trim(),
-      ]
-        .filter(Boolean)
-        .join(': ');
-    })
-    .filter(Boolean)
-    .join('\n');
-}
-
 function BumperDetailRows({ data }) {
-  const bumperType = data.bumperType === 'Alt tip'
-    ? (
-        String(data.customBumperType || '').trim()
-        || 'Alt tip'
-      )
-    : data.bumperType;
-
-  const sensorCodes = (data.sensorCodes || [])
-    .map(code => String(code || '').trim())
-    .filter(Boolean)
-    .join(', ');
-
-  return (
-    <>
-      <DetailRow
-        label="Tip piesă"
-        value={
-          data.type === 'completa'
-            ? 'Bară față completă'
-            : data.type === 'goala'
-              ? 'Bară față goală'
-              : data.type
-        }
-      />
-
-      <DetailRow label="Culoare" value={data.color} />
-      <DetailRow label="Tip bară" value={bumperType} />
-
-      {data.sensorsEnabled ? (
-        <>
-          <DetailRow
-            label="Senzori parcare"
-            value={
-              data.sensorCount
-                ? `Da — ${data.sensorCount} buc.`
-                : 'Da'
-            }
-          />
-          <DetailRow label="Coduri senzori" value={sensorCodes} />
-        </>
-      ) : null}
-
-      <DetailRow
-        label="Spălătoare faruri"
-        value={getSideEquipmentText(data.washers)}
-      />
-
-      <DetailRow
-        label="Proiectoare ceață"
-        value={getSideEquipmentText(data.fogLights)}
-      />
-
-      <DetailRow
-        label="Grile"
-        value={getGrilleText(data.grilles)}
-      />
-
-      <DetailRow
-        label="Dotări suplimentare"
-        value={getExtraFeaturesText(data.extraFeatures)}
-      />
-
-      <DetailRow label="Observații" value={data.observations} />
-    </>
-  );
+  const bumperType = data.bumperType === 'Alt tip' ? data.customBumperType || data.bumperType : data.bumperType;
+  return <>
+    <DetailRow label="Tip piesă" value={data.type === 'completa' ? 'Bară față completă' : data.type === 'goala' ? 'Bară față goală' : data.type} />
+    <DetailRow label="Culoare" value={data.color} />
+    <DetailRow label="Tip bară" value={bumperType} />
+    <DetailRow label="Generație" value={data.generation} />
+    <DetailRow label="Compatibilitate" value={[data.compatibleFrom, data.compatibleTo].filter(Boolean).join(' – ')} />
+    <DetailRow label="Observații bară" value={data.observations} />
+  </>;
 }
 
 function getLocationText(part) {
@@ -255,15 +150,14 @@ export default function PartDetailsScreen({
   part,
   goBack,
   onSellPart,
+  onEdit,
+  onDelete,
   lots = [],
   donorCars = [],
 }) {
   const [selectedPhoto, setSelectedPhoto] = useState(null);
   const [saleModalVisible, setSaleModalVisible] = useState(false);
-  const [saleQuantity, setSaleQuantity] = useState('1');
-  const [salePrice, setSalePrice] = useState('');
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
+  const [shareVisible, setShareVisible] = useState(false);
 
   if (!part) {
     return (
@@ -281,24 +175,8 @@ export default function PartDetailsScreen({
 
   const stockQuantity = Math.max(
     0,
-    Number.parseInt(part.quantity, 10) || 0
+    Number.parseInt(part.quantity ?? 1, 10) || 0
   );
-
-  const priceText = String(part.price || '0');
-  const priceMatch = priceText.match(/\d+(?:[.,]\d+)?/);
-
-  const unitPrice = priceMatch
-    ? Number(priceMatch[0].replace(',', '.'))
-    : 0;
-
-  // Toate vânzările se înregistrează în RON.
-  const currency = 'RON';
-
-  const quantityToSell =
-    Number.parseInt(saleQuantity, 10) || 0;
-
-  const actualPrice = salePrice.trim() === '' ? unitPrice : Number(salePrice.replace(',', '.'));
-  const saleTotal = actualPrice * quantityToSell;
 
   const linkedCar = donorCars.find(
     car => String(car.id) === String(part.donorCarId)
@@ -319,57 +197,7 @@ export default function PartDetailsScreen({
     part.donorCarId
   );
 
-  const confirmSale = () => {
-    if (!Number.isFinite(actualPrice) || actualPrice < 0) { Alert.alert('Preț invalid', 'Introdu un preț valid.'); return; }
-    if (
-      !Number.isInteger(quantityToSell) ||
-      quantityToSell < 1 ||
-      quantityToSell > stockQuantity
-    ) {
-      Alert.alert(
-        'Cantitate invalidă',
-        'Introdu o cantitate între 1 și cantitatea disponibilă în stoc.'
-      );
-      return;
-    }
-
-    if (!customerName.trim()) {
-      Alert.alert('Date lipsă', 'Introdu numele clientului.');
-      return;
-    }
-
-    if (!customerPhone.trim()) {
-      Alert.alert('Date lipsă', 'Introdu numărul de telefon al clientului.');
-      return;
-    }
-
-    if (typeof onSellPart !== 'function') {
-      Alert.alert(
-        'Eroare',
-        'Funcția de înregistrare a vânzării nu este disponibilă.'
-      );
-      return;
-    }
-
-    onSellPart({
-      partId: part.id,
-      partName: part.partName,
-      qrCode: part.qrCode,
-      quantity: quantityToSell,
-      originalUnitPrice: unitPrice,
-      unitPrice: actualPrice,
-      total: saleTotal,
-      currency: 'RON',
-      customerName: customerName.trim(),
-      customerPhone: customerPhone.trim(),
-    });
-
-    setSaleModalVisible(false);
-    setSaleQuantity('1');
-    setSalePrice('');
-    setCustomerName('');
-    setCustomerPhone('');
-  };
+  const gallery = allPartPhotos(part);
 
   const mainFields = [
     'partName',
@@ -379,6 +207,7 @@ export default function PartDetailsScreen({
     'engineCode',
     'year',
     'oemCode',
+    'producerCode',
     'transmissionType',
     'transmissionCode',
     'position',
@@ -420,9 +249,10 @@ export default function PartDetailsScreen({
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        {!!part.photos?.[0] && <TouchableOpacity onPress={() => setSelectedPhoto(part.photos[0])}><Image source={{uri:part.photos[0]}} style={{width:"100%",height:220,borderRadius:12,marginBottom:12}} resizeMode="cover" /></TouchableOpacity>}
+        {!!gallery[0] && <TouchableOpacity onPress={() => setSelectedPhoto(gallery[0])}><Image source={{uri:gallery[0]}} style={{width:"100%",height:220,borderRadius:12,marginBottom:12}} resizeMode="cover" /></TouchableOpacity>}
         <Text style={styles.headerTitle}>{part.partName}</Text>
         <Text style={styles.sectionTitle}>{part.price} · {stockQuantity} buc.</Text>
+        <Text style={styles.subTitle}>QR: {part.qrCode || part.id}</Text>
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Datele piesei</Text>
 
@@ -434,6 +264,7 @@ export default function PartDetailsScreen({
             />
           ))}
 
+          {!!part.compatibility && <DetailRow label="Compatibilitate" value={[part.compatibility.from, part.compatibility.to].filter(Boolean).join(' – ')} />}
           {part.category === 'caroserie' && part.baraFata ? (
             <>
               <Text style={styles.subTitle}>Detalii bară față</Text>
@@ -442,6 +273,17 @@ export default function PartDetailsScreen({
           ) : null}
         </View>
 
+        {(part.units || [ { id: part.id, components: componentsOf(part) } ]).map(unit => unit.components.length > 0 && (
+          <View key={unit.id} style={styles.section}>
+            <Text style={styles.sectionTitle}>{unit.label ? `Dotări · ${unit.label}` : 'Dotări'}</Text>
+            {unit.components.map((item, index) => <View key={item.id} style={{ marginBottom: 8 }}>
+              <Text style={styles.subTitle}>{index + 1}. {componentLabel(item)}</Text>
+              <DetailRow label="Coduri" value={item.codes} />
+              <DetailRow label="Detalii" value={item.details} />
+              <PhotoGallery photos={item.photos} onPress={setSelectedPhoto} />
+            </View>)}
+          </View>
+        ))}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Stoc și stare</Text>
 
@@ -463,6 +305,13 @@ export default function PartDetailsScreen({
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Locația piesei</Text>
             <DetailRow label="Locație" value={locationText} />
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              {[['Raft', 'shelf'], ['Coloană', 'column'], ['Nivel', 'level']].map(([label, key]) =>
+                <View key={key} style={{ borderColor: '#cbd5e1', borderWidth: 1, borderRadius: 8, padding: 6, flex: 1 }}>
+                  <Text style={{ color: '#334155' }}>{label}</Text>
+                  <Text>{part[key] || '—'}</Text>
+                </View>)}
+            </View>
           </View>
         ) : null}
 
@@ -472,7 +321,7 @@ export default function PartDetailsScreen({
 
             <DetailRow
               label="Lot"
-              value={linkedLot?.name || part.lot || 'Lot nespecificat'}
+              value={linkedLot?.name || part.lotName || part.lot || 'Lot nespecificat'}
             />
 
             <DetailRow
@@ -480,7 +329,7 @@ export default function PartDetailsScreen({
               value={
                 linkedCar
                   ? `${linkedCar.brand || ''} ${linkedCar.model || ''}`.trim()
-                  : part.car || ''
+                  : part.donorCarName || part.car || ''
               }
             />
 
@@ -514,15 +363,15 @@ export default function PartDetailsScreen({
 
         <View style={styles.photosSection}>
           <Text style={styles.sectionTitle}>
-            Fotografii ({(part.photos || []).length})
+            Fotografii ({gallery.length})
           </Text>
 
-          {(part.photos || []).length === 0 ? (
+          {gallery.length === 0 ? (
             <Text style={styles.noPhotos}>
               Nu există fotografii pentru această piesă.
             </Text>
           ) : (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>{(part.photos || []).map((uri, index) => (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>{gallery.map((uri, index) => (
               <TouchableOpacity
                 key={`${uri}-${index}`}
                 activeOpacity={0.9}
@@ -541,14 +390,23 @@ export default function PartDetailsScreen({
           )}
         </View>
 
+        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+          <Button title="WhatsApp" onPress={() => setShareVisible(true)} />
+          <Button title="Editează" onPress={onEdit} />
+        </View>
         <TouchableOpacity
           style={styles.sellButton}
-          onPress={() => { setSalePrice(String(unitPrice)); setSaleModalVisible(true); }}
+          onPress={() => setSaleModalVisible(true)}
           disabled={stockQuantity < 1}
         >
           <Text style={styles.sellButtonText}>
-            {stockQuantity > 0 ? '💰 Vinde piesa' : 'Stoc epuizat'}
+            {stockQuantity > 0 ? 'Vinde piesa' : 'Stoc epuizat'}
           </Text>
+        </TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" onPress={() => Alert.alert('Șterge piesa?', part.partName, [
+          { text: 'Anulează', style: 'cancel' }, { text: 'Șterge din stoc', style: 'destructive', onPress: onDelete },
+        ])}>
+          <Text style={{ color: '#b91c1c', marginTop: 16 }}>Șterge din stoc</Text>
         </TouchableOpacity>
       </ScrollView>
 
@@ -576,79 +434,8 @@ export default function PartDetailsScreen({
         </View>
       </Modal>
 
-      <Modal
-        visible={saleModalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setSaleModalVisible(false)}
-      >
-        <View style={styles.saleOverlay}>
-          <View style={styles.saleBox}>
-            <Text style={styles.saleTitle}>Înregistrare vânzare</Text>
-
-            <Text style={styles.saleLabel}>
-              Cantitate disponibilă: {stockQuantity}
-            </Text>
-
-            <Text style={styles.saleLabel}>Cantitate vândută</Text>
-
-            <TextInput
-              style={styles.saleInput}
-              value={saleQuantity}
-              onChangeText={setSaleQuantity}
-              keyboardType="number-pad"
-              placeholder="1"
-              placeholderTextColor="#9CA3AF"
-            />
-
-            <Text style={styles.saleLabel}>Preț efectiv pe bucată (RON)</Text>
-            <TextInput style={styles.saleInput} value={salePrice} onChangeText={setSalePrice} keyboardType="decimal-pad" />
-            <Text style={styles.saleLabel}>Nume client</Text>
-
-            <TextInput
-              style={styles.saleInput}
-              value={customerName}
-              onChangeText={setCustomerName}
-              placeholder="Numele clientului"
-              placeholderTextColor="#9CA3AF"
-            />
-
-            <Text style={styles.saleLabel}>Telefon client</Text>
-
-            <TextInput
-              style={styles.saleInput}
-              value={customerPhone}
-              onChangeText={setCustomerPhone}
-              keyboardType="phone-pad"
-              placeholder="Număr de telefon"
-              placeholderTextColor="#9CA3AF"
-            />
-
-            <View style={styles.totalBox}>
-              <Text style={styles.totalLabel}>Total de încasat</Text>
-              <Text style={styles.totalValue}>
-                {saleTotal.toFixed(2)} RON
-              </Text>
-            </View>
-
-            <TouchableOpacity
-              style={styles.confirmSaleButton}
-              onPress={confirmSale}
-            >
-              <Text style={styles.confirmSaleText}>
-                Confirmă vânzarea
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.cancelSaleButton}
-              onPress={() => setSaleModalVisible(false)}
-            >
-              <Text style={styles.cancelSaleText}>Anulează</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+      {saleModalVisible && <SaleModal part={part} onSell={onSellPart} onClose={() => setSaleModalVisible(false)} />}
+      {shareVisible && <ShareManager part={part} donor={linkedCar} onClose={() => setShareVisible(false)} />}
     </View>
   );
 }
@@ -656,7 +443,7 @@ export default function PartDetailsScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0F1115',
+    backgroundColor: theme.background,
   },
   header: {
     minHeight: 60,
@@ -665,18 +452,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderBottomWidth: 1,
-    borderBottomColor: '#293241',
+    borderBottomColor: theme.border,
   },
   backButton: {
     width: 64,
   },
   backText: {
-    color: '#60A5FA',
+    color: theme.link,
     fontSize: 15,
     fontWeight: '700',
   },
   headerTitle: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 18,
     fontWeight: '800',
   },
@@ -685,41 +472,42 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   section: {
-    backgroundColor: '#161920',
+    backgroundColor: theme.surface,
     borderRadius: 12,
     padding: 14,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#293241',
+    borderColor: theme.border,
   },
   sectionTitle: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 16,
     fontWeight: '800',
     marginBottom: 12,
   },
   subTitle: {
-    color: '#60A5FA',
+    color: theme.link,
     fontSize: 14,
     fontWeight: '800',
     marginTop: 14,
     marginBottom: 6,
   },
   detailRow: {
+    flexWrap: 'wrap',
     paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#293241',
+    borderBottomColor: theme.border,
   },
   detailLabel: {
-    color: '#9CA3AF',
+    color: theme.muted,
     fontSize: 12,
     flex: 1,
   },
   detailValue: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 14,
     fontWeight: '600',
     flex: 1,
@@ -734,22 +522,22 @@ const styles = StyleSheet.create({
     height: 180,
     marginRight: 10,
     borderRadius: 10,
-    backgroundColor: '#202733',
+    backgroundColor: theme.surface,
     marginTop: 10,
   },
   photoHint: {
-    color: '#9CA3AF',
+    color: theme.muted,
     fontSize: 11,
     textAlign: 'center',
     marginTop: 5,
     marginBottom: 12,
   },
   noPhotos: {
-    color: '#9CA3AF',
+    color: theme.muted,
     fontSize: 13,
   },
   emptyText: {
-    color: '#FFFFFF',
+    color: theme.text,
     padding: 20,
   },
   modalContainer: {
@@ -766,7 +554,7 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   closeModalText: {
-    color: '#FFFFFF',
+    color: theme.inverse,
     fontSize: 16,
     fontWeight: '700',
   },
@@ -775,7 +563,7 @@ const styles = StyleSheet.create({
     height: '85%',
   },
   sellButton: {
-    backgroundColor: '#16865D',
+    backgroundColor: theme.success,
     padding: 16,
     borderRadius: 12,
     alignItems: 'center',
@@ -783,80 +571,8 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   sellButtonText: {
-    color: '#FFFFFF',
+    color: theme.inverse,
     fontSize: 16,
     fontWeight: '800',
-  },
-  saleOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.8)',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  saleBox: {
-    backgroundColor: '#19212E',
-    borderRadius: 14,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: '#354255',
-  },
-  saleTitle: {
-    color: '#FFFFFF',
-    fontSize: 20,
-    fontWeight: '800',
-    marginBottom: 16,
-  },
-  saleLabel: {
-    color: '#B9C5D6',
-    fontSize: 13,
-    fontWeight: '700',
-    marginBottom: 6,
-  },
-  saleInput: {
-    backgroundColor: '#101722',
-    borderWidth: 1,
-    borderColor: '#354255',
-    borderRadius: 8,
-    color: '#FFFFFF',
-    padding: 12,
-    marginBottom: 12,
-    fontSize: 15,
-  },
-  totalBox: {
-    backgroundColor: '#101722',
-    padding: 14,
-    borderRadius: 9,
-    marginVertical: 8,
-  },
-  totalLabel: {
-    color: '#9CA3AF',
-    fontSize: 12,
-  },
-  totalValue: {
-    color: '#4ADE80',
-    fontSize: 23,
-    fontWeight: '800',
-    marginTop: 4,
-  },
-  confirmSaleButton: {
-    backgroundColor: '#16865D',
-    padding: 14,
-    borderRadius: 9,
-    alignItems: 'center',
-    marginTop: 8,
-  },
-  confirmSaleText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    fontSize: 15,
-  },
-  cancelSaleButton: {
-    padding: 12,
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  cancelSaleText: {
-    color: '#FCA5A5',
-    fontWeight: '700',
   },
 });
