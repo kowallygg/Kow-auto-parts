@@ -261,6 +261,7 @@ export default function PartDetailsScreen({
   const [selectedPhoto, setSelectedPhoto] = useState(null);
   const [saleModalVisible, setSaleModalVisible] = useState(false);
   const [saleQuantity, setSaleQuantity] = useState('1');
+  const [salePrice, setSalePrice] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
 
@@ -296,7 +297,8 @@ export default function PartDetailsScreen({
   const quantityToSell =
     Number.parseInt(saleQuantity, 10) || 0;
 
-  const saleTotal = unitPrice * quantityToSell;
+  const actualPrice = salePrice.trim() === '' ? unitPrice : Number(salePrice.replace(',', '.'));
+  const saleTotal = actualPrice * quantityToSell;
 
   const linkedCar = donorCars.find(
     car => String(car.id) === String(part.donorCarId)
@@ -318,6 +320,7 @@ export default function PartDetailsScreen({
   );
 
   const confirmSale = () => {
+    if (!Number.isFinite(actualPrice) || actualPrice < 0) { Alert.alert('Preț invalid', 'Introdu un preț valid.'); return; }
     if (
       !Number.isInteger(quantityToSell) ||
       quantityToSell < 1 ||
@@ -353,7 +356,8 @@ export default function PartDetailsScreen({
       partName: part.partName,
       qrCode: part.qrCode,
       quantity: quantityToSell,
-      unitPrice,
+      originalUnitPrice: unitPrice,
+      unitPrice: actualPrice,
       total: saleTotal,
       currency: 'RON',
       customerName: customerName.trim(),
@@ -362,6 +366,7 @@ export default function PartDetailsScreen({
 
     setSaleModalVisible(false);
     setSaleQuantity('1');
+    setSalePrice('');
     setCustomerName('');
     setCustomerPhone('');
   };
@@ -415,6 +420,9 @@ export default function PartDetailsScreen({
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
+        {!!part.photos?.[0] && <TouchableOpacity onPress={() => setSelectedPhoto(part.photos[0])}><Image source={{uri:part.photos[0]}} style={{width:"100%",height:220,borderRadius:12,marginBottom:12}} resizeMode="cover" /></TouchableOpacity>}
+        <Text style={styles.headerTitle}>{part.partName}</Text>
+        <Text style={styles.sectionTitle}>{part.price} · {stockQuantity} buc.</Text>
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Datele piesei</Text>
 
@@ -514,7 +522,7 @@ export default function PartDetailsScreen({
               Nu există fotografii pentru această piesă.
             </Text>
           ) : (
-            (part.photos || []).map((uri, index) => (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>{(part.photos || []).map((uri, index) => (
               <TouchableOpacity
                 key={`${uri}-${index}`}
                 activeOpacity={0.9}
@@ -529,13 +537,13 @@ export default function PartDetailsScreen({
                   Fotografia {index + 1} · Apasă pentru mărire
                 </Text>
               </TouchableOpacity>
-            ))
+            ))}</ScrollView>
           )}
         </View>
 
         <TouchableOpacity
           style={styles.sellButton}
-          onPress={() => setSaleModalVisible(true)}
+          onPress={() => { setSalePrice(String(unitPrice)); setSaleModalVisible(true); }}
           disabled={stockQuantity < 1}
         >
           <Text style={styles.sellButtonText}>
@@ -593,6 +601,8 @@ export default function PartDetailsScreen({
               placeholderTextColor="#9CA3AF"
             />
 
+            <Text style={styles.saleLabel}>Preț efectiv pe bucată (RON)</Text>
+            <TextInput style={styles.saleInput} value={salePrice} onChangeText={setSalePrice} keyboardType="decimal-pad" />
             <Text style={styles.saleLabel}>Nume client</Text>
 
             <TextInput
@@ -696,27 +706,33 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   detailRow: {
-    paddingVertical: 9,
+    paddingVertical: 6,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
     borderBottomWidth: 1,
     borderBottomColor: '#293241',
   },
   detailLabel: {
     color: '#9CA3AF',
     fontSize: 12,
-    marginBottom: 4,
+    flex: 1,
   },
   detailValue: {
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '600',
+    flex: 1,
+    textAlign: 'right',
     lineHeight: 20,
   },
   photosSection: {
     marginTop: 4,
   },
   detailPhoto: {
-    width: '100%',
-    height: 260,
+    width: 240,
+    height: 180,
+    marginRight: 10,
     borderRadius: 10,
     backgroundColor: '#202733',
     marginTop: 10,
