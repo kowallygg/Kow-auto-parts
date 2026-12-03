@@ -29,6 +29,7 @@ const emptyCar = {
   engine: '',
   engineCode: '',
   vin: '',
+  colorCode: '',
   date: new Date().toISOString().slice(0, 10),
   amount: '',
   currency: 'EUR',
@@ -125,6 +126,11 @@ export default function AddCarScreen({
   const [expenseForm, setExpenseForm] = useState(emptyExpense);
   const [expenseTarget, setExpenseTarget] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [detail, setDetail] = useState(null);
+  const [editingLot, setEditingLot] = useState(null);
+  const [editingCar, setEditingCar] = useState(null);
+  const editLot = lot => { setEditingLot(lot); setLotForm({name:lot.name || '', date:lot.acquisitionDate || emptyLot.date, amount:String(lot.acquisitionAmount ?? ''), currency:lot.currency || 'RON', rate:String(lot.exchangeRate || 1), notes:lot.notes || ''}); setShowLotForm(true); };
+  const editCar = car => { setEditingCar(car); setCarForm({...emptyCar, ...car, lotId:car.lotId || '', date:car.acquisitionDate || emptyCar.date, amount:String(car.acquisitionAmount ?? ''), rate:String(car.exchangeRate || 1)}); setShowCarForm(true); };
 
   const updateLot = (key, value) => {
     setLotForm(current => ({ ...current, [key]: value }));
@@ -289,7 +295,8 @@ export default function AddCarScreen({
     }
 
     const lot = {
-      id: `LOT-${Date.now()}`,
+      ...(editingLot || {}),
+      id: editingLot?.id || `LOT-${Date.now()}`,
       type: 'lot',
       name: lotForm.name.trim(),
       acquisitionDate: lotForm.date,
@@ -297,10 +304,10 @@ export default function AddCarScreen({
       currency: lotForm.currency,
       exchangeRate: rate,
       acquisitionRon: amount * rate,
-      transportAmount: 0,
-      customsAmount: 0,
-      otherExpensesAmount: 0,
-      expenses: [],
+      transportAmount: editingLot?.transportAmount || 0,
+      customsAmount: editingLot?.customsAmount || 0,
+      otherExpensesAmount: editingLot?.otherExpensesAmount || 0,
+      expenses: editingLot?.expenses || [],
       notes: lotForm.notes.trim(),
       createdAt: new Date().toISOString(),
     };
@@ -309,6 +316,7 @@ export default function AddCarScreen({
       setSaving(true);
       await onSaveLot(lot);
       setLotForm(emptyLot);
+      setEditingLot(null);
       setShowLotForm(false);
       Alert.alert(
         'Salvat',
@@ -332,13 +340,7 @@ export default function AddCarScreen({
       return;
     }
 
-    if (lots.length > 0 && !carForm.lotId) {
-      Alert.alert(
-        'Lot lipsă',
-        'Selectează lotul din care provine mașina.'
-      );
-      return;
-    }
+
 
     const amount = toNumber(carForm.amount);
     const rate =
@@ -355,7 +357,8 @@ export default function AddCarScreen({
     }
 
     const car = {
-      id: `CAR-${Date.now()}`,
+      ...(editingCar || {}),
+      id: editingCar?.id || `CAR-${Date.now()}`,
       type: 'donorCar',
       lotId: carForm.lotId || null,
       brand: carForm.brand.trim(),
@@ -363,14 +366,15 @@ export default function AddCarScreen({
       year: carForm.year.trim(),
       engine: carForm.engine.trim(),
       engineCode: carForm.engineCode.trim(),
-      vin: carForm.vin.trim(),
+      vin: String(carForm.vin || '').trim(),
+      colorCode: String(carForm.colorCode || '').trim(),
       acquisitionDate: carForm.date,
       acquisitionAmount: amount,
       currency: carForm.currency,
       exchangeRate: rate,
       acquisitionRon: amount * rate,
-      allocatedLotCostRon: 0,
-      directExpenses: [],
+      allocatedLotCostRon: editingCar?.allocatedLotCostRon || 0,
+      directExpenses: editingCar?.directExpenses || [],
       notes: carForm.notes.trim(),
       createdAt: new Date().toISOString(),
     };
@@ -383,6 +387,7 @@ export default function AddCarScreen({
         lotId: carForm.lotId,
       });
       setShowCarForm(false);
+      setEditingCar(null);
       Alert.alert(
         'Salvat',
         'Mașina donatoare a fost înregistrată.'
@@ -755,6 +760,7 @@ export default function AddCarScreen({
 
       <Text style={styles.label}>Lot de proveniență</Text>
 
+      <ChoiceRow values={['Fără lot']} selected={carForm.lotId ? '' : 'Fără lot'} onSelect={() => updateCar('lotId', '')} />
       {lots.length === 0 ? (
         <Text style={styles.helper}>
           Nu există loturi. Poți înregistra mașina ca achiziție individuală.
@@ -768,7 +774,7 @@ export default function AddCarScreen({
                 styles.selector,
                 carForm.lotId === lot.id && styles.selectorSelected,
               ]}
-              onPress={() => updateCar('lotId', lot.id)}
+              onPress={() => setCarForm(current => ({...current, lotId:lot.id, date:lot.acquisitionDate || current.date, currency:lot.currency || current.currency, rate:String(lot.exchangeRate || 1)}))}
             >
               <Text style={styles.selectorText}>{lot.name}</Text>
               {carForm.lotId === lot.id ? (
@@ -813,6 +819,7 @@ export default function AddCarScreen({
         onChangeText={value => updateCar('engineCode', value)}
       />
 
+      <Field label="Cod culoare" value={carForm.colorCode} onChangeText={value => updateCar("colorCode", value)} />
       <Field
         label="Serie șasiu (VIN)"
         value={carForm.vin}
@@ -901,7 +908,7 @@ export default function AddCarScreen({
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={goBack} style={styles.backButton}>
+        <TouchableOpacity onPress={() => { if(detail){setDetail(null);setExpenseTarget(null);setShowLotForm(false);setShowCarForm(false);} else goBack(); }} style={styles.backButton}>
           <Text style={styles.backText}>‹ Înapoi</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Proveniență</Text>
@@ -912,7 +919,7 @@ export default function AddCarScreen({
         <TouchableOpacity
           style={[styles.tab, tab === 'lots' && styles.tabActive]}
           onPress={() => {
-            setTab('lots');
+            setTab('lots'); setDetail(null);
             setShowCarForm(false);
             setExpenseTarget(null);
           }}
@@ -923,7 +930,7 @@ export default function AddCarScreen({
         <TouchableOpacity
           style={[styles.tab, tab === 'cars' && styles.tabActive]}
           onPress={() => {
-            setTab('cars');
+            setTab('cars'); setDetail(null);
             setShowLotForm(false);
             setExpenseTarget(null);
           }}
@@ -940,7 +947,7 @@ export default function AddCarScreen({
           <>
             <TouchableOpacity
               style={styles.primaryButton}
-              onPress={() => setShowLotForm(value => !value)}
+              onPress={() => {setEditingLot(null);setLotForm(emptyLot);setShowLotForm(value => !value);}}
             >
               <Text style={styles.primaryButtonText}>
                 {showLotForm ? 'Închide formularul' : '＋ Adaugă lot'}
@@ -957,16 +964,17 @@ export default function AddCarScreen({
                 </Text>
               </View>
             ) : (
-              lots.map(lot => {
+              lots.filter(lot => !detail || detail.id === lot.id).map(lot => {
                 const cars = donorCars.filter(
                   car => String(car.lotId) === String(lot.id)
                 );
 
                 const total = getLotTotalRon(lot);
 
+                if (!detail) return <TouchableOpacity key={lot.id} style={styles.card} onPress={() => setDetail({id:lot.id,type:'lot'})}><Text style={styles.cardTitle}>{lot.name} ›</Text><Text style={styles.meta}>{cars.length} mașini · {money(total)}</Text></TouchableOpacity>;
                 return (
                   <View key={lot.id} style={styles.card}>
-                    <Text style={styles.cardTitle}>{lot.name}</Text>
+                    <Text style={styles.cardTitle}>{lot.name}</Text><TouchableOpacity style={styles.secondaryAction} onPress={() => editLot(lot)}><Text style={styles.secondaryActionText}>Editează lotul</Text></TouchableOpacity>
 
                     <Text style={styles.meta}>
                       Data: {lot.acquisitionDate || 'Nespecificată'}
@@ -1039,7 +1047,7 @@ export default function AddCarScreen({
           <>
             <TouchableOpacity
               style={styles.primaryButton}
-              onPress={() => setShowCarForm(value => !value)}
+              onPress={() => {setEditingCar(null);setCarForm(emptyCar);setShowCarForm(value => !value);}}
             >
               <Text style={styles.primaryButtonText}>
                 {showCarForm ? 'Închide formularul' : '＋ Adaugă mașină donatoare'}
@@ -1058,16 +1066,17 @@ export default function AddCarScreen({
                 </Text>
               </View>
             ) : (
-              donorCars.map(car => {
+              donorCars.filter(car => !detail || detail.id === car.id).map(car => {
                 const lot = lots.find(
                   item => String(item.id) === String(car.lotId)
                 );
 
+                if (!detail) return <TouchableOpacity key={car.id} style={styles.card} onPress={() => setDetail({id:car.id,type:'car'})}><Text style={styles.cardTitle}>{car.brand} {car.model} ›</Text><Text style={styles.meta}>{car.year} · {lot?.name || 'Fără lot'}</Text></TouchableOpacity>;
                 return (
                   <View key={car.id} style={styles.card}>
                     <Text style={styles.cardTitle}>
                       {car.brand} {car.model}
-                    </Text>
+                    </Text><TouchableOpacity style={styles.secondaryAction} onPress={() => editCar(car)}><Text style={styles.secondaryActionText}>Editează mașina</Text></TouchableOpacity><Text style={styles.meta}>Cod culoare: {car.colorCode || 'Nespecificat'}</Text>
 
                     <Text style={styles.meta}>
                       An: {car.year || 'Nespecificat'}
