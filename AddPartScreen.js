@@ -16,6 +16,8 @@ import QrScannerScreen from './QrScannerScreen';
 import CaroserieExterior from './forms/caroserie/CaroserieExterior';
 import BaraFataForm from './forms/caroserie/BaraFataForm';
 
+import { normalizeQr, validQr, codeSuggestions } from './partSearch';
+
 const CATEGORIES = [
   { id: 'motor', label: 'Motor și anexe', icon: '⚙️' },
   { id: 'transmisie', label: 'Transmisie', icon: '🔩' },
@@ -173,6 +175,7 @@ export default function AddPartScreen({
   lots = [],
   donorCars = [],
   stockParts = [],
+  usedQrParts = [],
 }) {
   const [category, setCategory] = useState('');
   const [caroserieOpen, setCaroserieOpen] = useState(false);
@@ -199,18 +202,19 @@ export default function AddPartScreen({
   };
 
   const acceptQrCode = rawCode => {
-    const code = String(rawCode || '').trim();
+    const code = normalizeQr(rawCode);
 
-    if (!code) {
-      Alert.alert('Cod QR invalid', 'Nu am putut citi codul QR.');
+    if (!validQr(code)) {
+      setQrValidated(false);
+      Alert.alert('Cod QR invalid', 'Folosește formatul QR00001, QR100000 etc.');
       return false;
     }
 
     const normalizedCode = code.toUpperCase();
 
-    const duplicate = stockParts.find(part => {
+    const duplicate = [...stockParts, ...usedQrParts].find(part => {
       const existingCode = String(
-        part.qrCode || part.id || ''
+        part.qrCode || part.partId || part.id || ''
       ).trim().toUpperCase();
 
       return existingCode === normalizedCode;
@@ -302,6 +306,8 @@ export default function AddPartScreen({
     setProvenanceMode('car');
     setSelectedCarId(car.id);
     setSelectedLotId(car.lotId || null);
+    const vehicle = { carMake: String(car.brand || ''), carModel: String(car.model || ''), year: String(car.year || ''), colorCode: String(car.colorCode || '') };
+    setForm(current => ({ ...current, ...vehicle, engine: String(car.engine || ''), engineCode: String(car.engineCode || ''), baraFata: { ...(current.baraFata || {}), ...vehicle } }));
   };
 
   const clearProvenance = () => {
@@ -334,6 +340,7 @@ export default function AddPartScreen({
       year: bumper.year || '',
       colorCode: bumper.colorCode || '',
       oemCode: oemCodes.join(', '),
+      producerCode: (bumper.producerCodes || []).filter(Boolean).join(', '),
     }));
 
     setCaroserieOpen(false);
@@ -439,9 +446,9 @@ export default function AddPartScreen({
 
     const normalizedQr = form.qrCode.trim().toUpperCase();
 
-    const qrAlreadyUsed = stockParts.some(part => {
+    const qrAlreadyUsed = [...stockParts, ...usedQrParts].some(part => {
       const existingCode = String(
-        part.qrCode || part.id || ''
+        part.qrCode || part.partId || part.id || ''
       ).trim().toUpperCase();
 
       return existingCode === normalizedQr;
@@ -506,6 +513,7 @@ export default function AddPartScreen({
 
     const newPart = {
       ...form,
+      baraFata: category === 'caroserie' && selectedSubcategory?.id === 'bara_fata' ? form.baraFata : null,
       id: form.qrCode.trim(),
       qrCode: form.qrCode.trim(),
       category,
@@ -590,6 +598,7 @@ export default function AddPartScreen({
               <>
                 <BaraFataForm
                   value={form.baraFata}
+                  stockParts={stockParts}
                   onChange={value => update('baraFata', value)}
                 />
 
@@ -687,7 +696,7 @@ export default function AddPartScreen({
             style={styles.input}
             value={form.qrCode}
             onChangeText={value => update('qrCode', value)}
-            placeholder="Introdu codul de pe etichetă"
+            placeholder="QR00001"
             placeholderTextColor="#7C8494"
             autoCapitalize="characters"
           />
@@ -861,6 +870,7 @@ export default function AddPartScreen({
                     setSelectedSubcategory(null);
                   } else {
                     setCaroserieOpen(false);
+                    setSelectedSubcategory(null);
                   }
                 }}
               >
@@ -886,6 +896,7 @@ export default function AddPartScreen({
             {category === 'caroserie' &&
             selectedSubcategory?.id === 'bara_fata' ? (
               <View style={styles.positionSection}>
+                <ActionButton label="Editează datele barei" onPress={() => setCaroserieOpen(true)} />
                 <Text style={styles.label}>Poziție / parte</Text>
 
                 <View style={styles.positionGrid}>
