@@ -11,175 +11,7 @@ import {
   View,
 } from 'react-native';
 
-const normalizeText = value =>
-  String(value || '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim();
-
-const getCodeLabel = path => {
-  const labels = {
-    oemCode: 'Cod OEM',
-    oemCodes: 'Coduri OEM',
-    producerCode: 'Cod producător',
-    manufacturerCode: 'Cod producător',
-    manufacturerCodes: 'Coduri producător',
-    sensorCodes: 'Coduri senzori',
-    sensorCode: 'Cod senzor',
-    grilleCodes: 'Coduri grile',
-    codes: 'Coduri componente',
-    code: 'Cod componentă',
-    colorCode: 'Cod culoare',
-    left: 'Stânga',
-    right: 'Dreapta',
-    washers: 'Spălătoare faruri',
-    fogLights: 'Proiectoare',
-    grilles: 'Grile',
-    sensors: 'Senzori',
-    extraFeatures: 'Dotări suplimentare',
-  };
-
-  return path
-    .replace(/\[(\d+)\]/g, ' $1')
-    .split('.')
-    .filter(Boolean)
-    .map(part => labels[part] || part)
-    .join(' → ');
-};
-
-const isCodeField = key => {
-  const normalized = normalizeText(key).replace(/[^a-z0-9]/g, '');
-
-  return (
-    normalized === 'code' ||
-    normalized.includes('oem') ||
-    normalized.includes('producercode') ||
-    normalized.includes('manufacturercode') ||
-    normalized.includes('sensorcode') ||
-    normalized.includes('grillecode') ||
-    normalized.includes('partcode') ||
-    normalized.includes('componentcode') ||
-    normalized.includes('cod')
-  );
-};
-
-const getPartCodeMatches = part => {
-  const matches = [];
-  const visited = new Set();
-
-  const walk = (value, path = '', parentIsCode = false) => {
-    if (value === null || value === undefined) return;
-
-    if (typeof value === 'string' || typeof value === 'number') {
-      if (parentIsCode && String(value).trim()) {
-        matches.push({
-          value: String(value).trim(),
-          label: getCodeLabel(path),
-          path,
-        });
-      }
-      return;
-    }
-
-    if (typeof value !== 'object' || visited.has(value)) return;
-
-    visited.add(value);
-
-    if (Array.isArray(value)) {
-      value.forEach((item, index) => {
-        walk(item, `${path}[${index}]`, parentIsCode);
-      });
-      return;
-    }
-
-    Object.entries(value).forEach(([key, child]) => {
-      const childPath = path ? `${path}.${key}` : key;
-      walk(child, childPath, isCodeField(key) || parentIsCode);
-    });
-  };
-
-  walk(part);
-
-  const unique = [];
-  const seen = new Set();
-
-  matches.forEach(match => {
-    const key = `${normalizeText(match.value)}|${match.path}`;
-
-    if (!seen.has(key)) {
-      seen.add(key);
-      unique.push(match);
-    }
-  });
-
-  [
-    ['oemCode', part.oemCode],
-    ['producerCode', part.producerCode],
-    ['qrCode', part.qrCode],
-  ].forEach(([key, value]) => {
-    if (!value) return;
-
-    const normalized = normalizeText(value);
-
-    if (
-      !unique.some(
-        item =>
-          normalizeText(item.value) === normalized &&
-          item.path === key
-      )
-    ) {
-      unique.push({
-        value: String(value).trim(),
-        label: getCodeLabel(key),
-        path: key,
-      });
-    }
-  });
-
-  return unique;
-};
-
-const getPartSearchText = item => {
-  const bumper = item.baraFata || {};
-
-  const generalValues = [
-    item.partName,
-    item.qrCode,
-    item.id,
-    item.oemCode,
-    item.producerCode,
-    item.carMake,
-    item.carModel,
-    item.engine,
-    item.engineCode,
-    item.year,
-    item.transmissionType,
-    item.transmissionCode,
-    item.position,
-    item.axlePosition,
-    item.colorCode,
-    item.wheelType,
-    item.diameter,
-    item.rimWidth,
-    item.offset,
-    item.pcd,
-    item.tireSize,
-    item.category,
-    item.subcategoryName,
-    item.car,
-    bumper.carMake,
-    bumper.carModel,
-    bumper.year,
-    bumper.colorCode,
-  ];
-
-  const codes = getPartCodeMatches(item).map(match => match.value);
-
-  return normalizeText(
-    [...generalValues, ...codes].filter(Boolean).join(' ')
-  );
-};
+import { normalizeText, getPartSearchMatches, matchesPart } from './partSearch';
 
 export default function StockScreen({
   stockParts = [],
@@ -214,7 +46,7 @@ export default function StockScreen({
 
   const filteredParts = normalizedSearch
     ? stockParts.filter(item =>
-        getPartSearchText(item).includes(normalizedSearch)
+        matchesPart(item, searchQuery)
       )
     : stockParts;
 
@@ -314,9 +146,7 @@ export default function StockScreen({
             const isDeleting = deletingId === item.id;
 
             const matchedCodes = normalizedSearch
-              ? getPartCodeMatches(item).filter(match =>
-                  normalizeText(match.value).includes(normalizedSearch)
-                )
+              ? getPartSearchMatches(item, searchQuery)
               : [];
 
             return (
@@ -330,6 +160,8 @@ export default function StockScreen({
                     {item.partName || 'Piesă fără denumire'}
                   </Text>
 
+                  <Text style={styles.matchText}>Cod piesă: {item.qrCode || item.id}</Text>
+                  <Text style={styles.partMeta}>Locație: {item.location || 'Nespecificată'}</Text>
                   <View style={styles.photoRow}>
                     {(item.photos || []).slice(0, 4).map((uri, index) => (
                       <Image
