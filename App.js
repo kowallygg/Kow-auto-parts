@@ -22,6 +22,7 @@ import QrScannerScreen from './QrScannerScreen';
 const STORAGE_KEYS = {
   stock: '@kow_stock_parts',
   usedQr: '@kow_used_qr',
+  lastPart: '@kow_last_part',
   sales: '@kow_sales',
   lots: '@kow_lots',
   donorCars: '@kow_donor_cars',
@@ -73,6 +74,7 @@ export default function App() {
         parsedDonorCars,
         parsedExpenses,
         parsedUsedQr,
+        savedLastPart,
       ] = await Promise.all([
         readArray(STORAGE_KEYS.stock),
         readArray(STORAGE_KEYS.sales),
@@ -80,8 +82,10 @@ export default function App() {
         readArray(STORAGE_KEYS.donorCars),
         readArray(STORAGE_KEYS.expenses),
         readArray(STORAGE_KEYS.usedQr),
+        AsyncStorage.getItem(STORAGE_KEYS.lastPart),
       ]);
 
+      setLastPart(savedLastPart ? JSON.parse(savedLastPart) : parsedStock[0] || null);
       setStockParts(parsedStock);
       setSales(parsedSales);
       setLots(parsedLots);
@@ -115,7 +119,7 @@ export default function App() {
     const updated = [newPart, ...stockParts];
 
     const nextUsed = [...new Set([...usedQr, code])];
-    await AsyncStorage.multiSet([[STORAGE_KEYS.stock, JSON.stringify(updated)], [STORAGE_KEYS.usedQr, JSON.stringify(nextUsed)]]);
+    await AsyncStorage.multiSet([[STORAGE_KEYS.stock, JSON.stringify(updated)], [STORAGE_KEYS.usedQr, JSON.stringify(nextUsed)], [STORAGE_KEYS.lastPart, JSON.stringify({...newPart, photos: [], qrCode: '', id: ''})]]);
     setUsedQr(nextUsed);
     setLastPart(newPart);
     setStockParts(updated);
