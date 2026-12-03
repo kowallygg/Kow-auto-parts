@@ -1,10 +1,2 @@
-export const shortcuts = [
-  ['add', 'Adaugă piesă', 'add'],
-  ['scan', 'Scanează QR', 'scan'],
-  ['stock', 'Stoc piese', 'box'],
-  ['drafts', 'De postat', 'file'],
-  ['cars', 'Mașinile mele', 'car'],
-  ['lots', 'Loturi', 'layers'],
-  ['sales', 'Vânzări', 'sale'],
-  ['settings', 'Setări', 'settings'],
-];
+export const administration = [['cars', 'Mașinile mele'], ['lots', 'Loturi'], ['sales', 'Vânzări'], ['archive', 'Arhivă']];
+export const rubyTabs = [['home', 'Acasă', 'home'], ['stock', 'Stoc', 'box'], ['scan', 'QR', 'scan'], ['sales', 'Vânzări', 'sale'], ['settings', 'Setări', 'settings']];

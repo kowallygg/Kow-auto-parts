@@ -2,8 +2,8 @@ import { theme } from './config/theme';
 
 import { PhotoGallery } from './components/PhotoManager';
 import SaleModal from './components/SaleModal';
-import ShareManager from './components/ShareManager';
-import { allPartPhotos, componentLabel, componentsOf } from './domain/inventory';
+import ShareManager, { sendOnWhatsApp } from './components/ShareManager';
+import { allPartPhotos, availableComponents, componentLabel, componentsOf } from './domain/inventory';
 import React, { useState } from 'react';
 import {
   Alert,
@@ -116,7 +116,7 @@ function DetailRow({ label, value }) {
 function BumperDetailRows({ data }) {
   const bumperType = data.bumperType === 'Alt tip' ? data.customBumperType || data.bumperType : data.bumperType;
   return <>
-    <DetailRow label="Tip piesă" value={data.type === 'completa' ? 'Bară față completă' : data.type === 'goala' ? 'Bară față goală' : data.type} />
+    <DetailRow label="Tip piesă" value={data.type === 'completa' ? 'Bară față completă' : data.type === 'goala' ? 'Bară față goală' : data.type === 'incompleta' ? 'Bară față incompletă' : data.type} />
     <DetailRow label="Culoare" value={data.color} />
     <DetailRow label="Tip bară" value={bumperType} />
     <DetailRow label="Generație" value={data.generation} />
@@ -278,7 +278,7 @@ export default function PartDetailsScreen({
             <Text style={styles.sectionTitle}>{unit.label ? `Dotări · ${unit.label}` : 'Dotări'}</Text>
             {unit.components.map((item, index) => <View key={item.id} style={{ marginBottom: 8 }}>
               <Text style={styles.subTitle}>{index + 1}. {componentLabel(item)}</Text>
-              <DetailRow label="Coduri" value={item.codes} />
+              <DetailRow label="Cod" value={item.codes} />
               <DetailRow label="Detalii" value={item.details} />
               <PhotoGallery photos={item.photos} onPress={setSelectedPhoto} />
             </View>)}
@@ -391,8 +391,9 @@ export default function PartDetailsScreen({
         </View>
 
         <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
-          <Button title="WhatsApp" onPress={() => setShareVisible(true)} />
-          <Button title="Editează" onPress={onEdit} />
+          <Button title="Trimite pe WhatsApp" color={theme.success} onPress={() => sendOnWhatsApp(part, linkedCar)} />
+          {availableComponents(part).length > 0 && <Button title="Trimite doar accesoriu" color={theme.success} onPress={() => setShareVisible(true)} />}
+          <Button title="Editează" color={theme.anthracite} onPress={onEdit} />
         </View>
         <TouchableOpacity
           style={styles.sellButton}
@@ -403,10 +404,10 @@ export default function PartDetailsScreen({
             {stockQuantity > 0 ? 'Vinde piesa' : 'Stoc epuizat'}
           </Text>
         </TouchableOpacity>
-        <TouchableOpacity accessibilityRole="button" onPress={() => Alert.alert('Șterge piesa?', part.partName, [
-          { text: 'Anulează', style: 'cancel' }, { text: 'Șterge din stoc', style: 'destructive', onPress: onDelete },
+        <TouchableOpacity accessibilityRole="button" onPress={() => Alert.alert('Mută piesa în coș?', part.partName, [
+          { text: 'Anulează', style: 'cancel' }, { text: 'Mută în coș', style: 'destructive', onPress: onDelete },
         ])}>
-          <Text style={{ color: '#b91c1c', marginTop: 16 }}>Șterge din stoc</Text>
+          <Text style={{ color: '#b91c1c', marginTop: 16 }}>Mută în coș</Text>
         </TouchableOpacity>
       </ScrollView>
 
@@ -563,7 +564,7 @@ const styles = StyleSheet.create({
     height: '85%',
   },
   sellButton: {
-    backgroundColor: theme.success,
+    backgroundColor: theme.ruby,
     padding: 16,
     borderRadius: 12,
     alignItems: 'center',

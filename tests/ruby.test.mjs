@@ -1,0 +1,141 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, statSync } from 'node:fs';
+import { categoryRegistry, bodyworkSubcategories } from '../config/categories.js';
+import { migrate, putPart, sellPart, unitsOf } from '../domain/inventory.js';
+import { activeStock, allSales, archiveDue, editSale, expired, filteredSales, returnSale, revenueRon, salePart, actOnTrash, trashPart } from '../domain/history.js';
+import { groupQuantity, pdcName, validatePdc } from '../domain/pdc.js';
+import { makeListing } from '../domain/listing.js';
+import { createInventory, snapshotKey } from '../storage/snapshot.js';
+
+const date = '2026-10-28T15:00:00.000Z';
+const now = '2026-12-03T22:00:00.000Z';
+const photo = 'file:///documents/a.jpg';
+const pdc = { id: 'sensor', name: pdcName, codes: ['221-A'], positions: [1, 2], photos: [photo] };
+const stock = { id: 'barcode', qrCode: 'barcode', partName: 'Bară față', category: 'caroserie', subcategory: 'bara_fata', currency: 'RON',
+  lotId: 'original', donorCarId: 'donor', price: '100 RON', quantity: 2, photos: [photo], baraFata: { components: [pdc] } };
+const fixture = () => migrate({ stock: [stock], sales: [], usedQr: [] });
+const saleOf = (state, mode = 'complete') => sellPart(state, { id: 'sale', partId: stock.id, quantity: 1, unitPrice: 75, date,
+  units: [{ id: unitsOf(stock)[0].id, mode }], customerName: 'Client', customerPhone: '070000000' });
+const returnInput = destination => ({ destination, reason: 'Nepotrivire', explanation: 'Descriere retur' });
+
+test('PDC calculează cantitatea din poziții și validează suprapunerea, limitele și grupurile fără poziții', () => {
+  assert.equal(groupQuantity({ ...pdc, quantity: 8 }), 2);
+  assert.equal(validatePdc([pdc, { ...pdc, positions: [], quantity: '2' }], 4), '');
+  assert.match(validatePdc([pdc, { ...pdc, positions: [2] }], 4), /unice/);
+  assert.match(validatePdc([{ ...pdc, positions: [5] }], 4), /intervalul/);
+  assert.match(validatePdc([pdc, { ...pdc, positions: [], quantity: 3 }], 4), /numărul/);
+  assert.equal(saleOf(fixture(), 'bare').drafts[0].quantity, 2);
+});
+
+test('arhivarea după 30 zile păstrează originalul și recuperarea lotului; corecția lasă audit', () => {
+  const sold = saleOf(fixture());
+  assert.equal(expired(date, Date.parse(now)), true);
+  const archived = archiveDue(sold, Date.parse(now));
+  assert.equal(archived.sales.length, 0);
+  assert.equal(archived.archivedSales.length, 1);
+  assert.deepEqual(salePart(archived.archivedSales[0]).photos, [photo]);
+  assert.equal(allSales(archived).reduce((sum, item) => sum + revenueRon(item), 0), 75);
+  const corrected = editSale(archived, 'sale', { reason: 'Preț corect', customerName: 'Client nou', customerPhone: '0711', date, unitPrice: 71 });
+  assert.equal(revenueRon(corrected.archivedSales[0]), 71);
+  assert.equal(corrected.archivedSales[0].audit[0].before.unitPrice, 75);
+  assert.strictEqual(archiveDue(corrected, Date.parse(now)), corrected);
+  assert.strictEqual(sellPart(corrected, { id: 'sale', partId: stock.id }), corrected);
+});
+
+test('returul în stoc reface unitatea exactă, lotul și QR original și inversează venitul o singură dată', () => {
+  const sold = saleOf(fixture());
+  const restored = returnSale(sold, 'sale', returnInput('stock'), now);
+  assert.equal(restored.stock[0].quantity, 2);
+  assert.equal(restored.stock[0].qrCode, stock.qrCode);
+  assert.equal(restored.stock[0].lotId, stock.lotId);
+  assert.equal(revenueRon(restored.sales[0]), 0);
+  assert.equal(restored.sales[0].audit[0].reversedRon, 75);
+  assert.throws(() => returnSale(restored, 'sale', returnInput('stock')), /deja/);
+});
+
+test('returul după vânzare goală păstrează accesoriile în ciorne; returul defect intră direct în arhivă', () => {
+  const sold = saleOf(fixture(), 'bare');
+  const returned = returnSale(sold, 'sale', returnInput('stock'), now);
+  assert.equal(returned.drafts.length, 1);
+  assert.equal(returned.stock[0].units.find(unit => unit.id === unitsOf(stock)[0].id).components.length, 0);
+  const defect = returnSale(archiveDue(sold, Date.parse(now)), 'sale', returnInput('defect'), now);
+  assert.equal(defect.stock[0].quantity, 1);
+  assert.equal(defect.archivedParts[0].kind, 'defect');
+  assert.equal(revenueRon(defect.archivedSales[0]), 0);
+});
+
+test('retipează QR la retur dacă locul original este ocupat; republicarea lasă finanțele intacte', () => {
+  const sold = saleOf(fixture());
+  sold.stock = [{ ...stock, id: 'other', quantity: 1 }];
+  assert.throws(() => returnSale(sold, 'sale', returnInput('stock'), now), /QR/);
+  const returned = returnSale(sold, 'sale', { ...returnInput('stock'), newQr: 'new-retur' }, now);
+  assert.equal(returned.stock.length, 2);
+  assert.equal(returned.stock[0].qrCode, 'new-retur');
+  const part = salePart(sold.sales[0], sold.stock);
+  const republished = putPart(sold, { ...part, id: 'republished', qrCode: 'republished', lotId: 'new-lot' });
+  assert.deepEqual(republished.sales, sold.sales);
+  assert.equal(revenueRon(republished.sales[0]), 75);
+});
+
+test('coșul expiră fără ștergere, recuperarea și arhivarea păstrează fotografiile și QR-ul', () => {
+  const thrown = trashPart(fixture(), stock.id, date);
+  assert.equal(thrown.stock.length, 0);
+  assert.equal(expired(thrown.trash[0].date, Date.parse(now)), true);
+  const [item] = thrown.trash;
+  assert.equal(actOnTrash(thrown, item.id, 'recover').stock[0].qrCode, stock.qrCode);
+  assert.deepEqual(actOnTrash(thrown, item.id, 'archive').archivedParts[0].part.photos, [photo]);
+  assert.deepEqual(actOnTrash(thrown, item.id, 'delete').usedQr, [stock.qrCode]);
+});
+
+test('filtrele lucrează cronologic și cu fotografii, coduri și categorii istorice', () => {
+  const older = saleOf(fixture()).sales[0];
+  const newer = { ...older, id: 'new-sale', date: now };
+  const items = [newer, older];
+  const when = new Date(now);
+  assert.deepEqual(filteredSales(items, { period: 'all', query: '221a', category: 'caroserie', subcategory: 'bara_fata' }, [], when).map(item => item.id), ['sale', 'new-sale']);
+  assert.deepEqual(filteredSales(items, { period: 'today' }, [], when).map(item => item.id), ['new-sale']);
+  assert.deepEqual(filteredSales(items, { period: 'range', from: '2026-10-01', to: '2026-10-30' }, [], when).map(item => item.id), ['sale']);
+  assert.equal(activeStock({ quantity: 0 }), false);
+  assert.equal(activeStock({}), true);
+});
+
+test('starea SQLite veche primește colecții noi și eșecul returului nu inversează încasarea', async () => {
+  const sold = saleOf(fixture());
+  const { archivedSales, archivedParts, trash, ...old } = sold;
+  const data = new Map([[snapshotKey, JSON.stringify(old)]]);
+  let fail = true;
+  const adapter = { getItem: async key => data.get(key), setItem: async (key, value) => {
+    if (fail) { fail = false; throw new Error('IO'); }
+    data.set(key, value);
+  } };
+  const store = createInventory(adapter);
+  assert.deepEqual((await store.load()).trash, []);
+  await assert.rejects(store.update(state => returnSale(state, 'sale', returnInput('defect'), now)), /IO/);
+  assert.equal(revenueRon(JSON.parse(data.get(snapshotKey)).sales[0]), 75);
+  await store.update(state => returnSale(state, 'sale', returnInput('defect'), now));
+  const reopened = await createInventory(adapter).load();
+  assert.equal(revenueRon(reopened.sales[0]), 0);
+  assert.equal(reopened.archivedParts.length, 1);
+});
+
+test('WhatsApp include linii goale și numai fotografiile alese pentru accesoriile selectate', () => {
+  const chosen = [pdc, { name: 'Proiector', codes: ['LIGHT'], photos: ['file:///light.jpg'] }];
+  const listing = makeListing({ ...stock, location: 'Secret', quantity: 9, photos: ['file:///whole.jpg'] }, { brand: 'BMW' }, chosen);
+  assert.match(listing.message, /221-A\n\nProiector/);
+  assert.doesNotMatch(listing.message, /Secret|9 buc/);
+  assert.deepEqual(listing.photos, [photo, 'file:///light.jpg']);
+});
+
+test('toate cheile grafice predefinite folosesc WebP local cu dimensiune sub 30 KB', () => {
+  const registry = readFileSync(new URL('../config/partAssets.js', import.meta.url), 'utf8');
+  const menus = ['add', 'scan', 'stock', 'drafts', 'cars', 'lots', 'sales', 'archive', 'settings'].map(key => `menu-${key}`);
+  const keys = [...categoryRegistry, ...bodyworkSubcategories].map(item => item.id).concat(menus);
+  assert.equal(new Set(keys).size, 38);
+  for (const key of keys) {
+    assert.ok(registry.includes(`'${key}': local(require('../assets/ruby/${key}.webp'))`));
+    const file = new URL(`../assets/ruby/${key}.webp`, import.meta.url);
+    assert.ok(statSync(file).size < 30_000);
+    assert.equal(readFileSync(file).subarray(8, 12).toString(), 'WEBP');
+  }
+});

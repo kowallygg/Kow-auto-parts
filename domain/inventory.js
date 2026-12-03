@@ -1,3 +1,5 @@
+import { groupQuantity, isPdc } from './pdc.js';
+
 export const fold = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 export const normalizeQr = value => String(value ?? '');
 export const validQr = value => normalizeQr(value).trim().length > 0;
@@ -51,7 +53,7 @@ export function migrate(state) {
   const stock = state.stock.map(part => part.baraFata && !part.baraFata.components
     ? { ...part, baraFata: { ...part.baraFata, schemaVersion: 1, components: componentsOf(part) } }
     : part);
-  return { ...state, version: 1, stock, usedQr, legacyQr, drafts: state.drafts || [] };
+  return { ...state, version: 1, stock, usedQr, legacyQr, drafts: state.drafts || [], archivedSales: state.archivedSales || [], archivedParts: state.archivedParts || [], trash: state.trash || [] };
 }
 
 export const matchesLegacyQr = (legacy, qr) => legacy.includes(qr.trim().toUpperCase());
@@ -83,8 +85,8 @@ export function unitsOf(part) {
 }
 
 export function sellPart(state, request) {
-  if (state.sales.some(sale => sale.id === request.id && sale.partId === request.partId)) return state;
-  if (state.sales.some(sale => sale.id === request.id)) throw new Error('Identificator de vânzare duplicat.');
+  if ([...state.sales, ...(state.archivedSales || [])].some(sale => sale.id === request.id && sale.partId === request.partId)) return state;
+  if ([...state.sales, ...(state.archivedSales || [])].some(sale => sale.id === request.id)) throw new Error('Identificator de vânzare duplicat.');
   const part = state.stock.find(item => item.id === request.partId);
   if (!part) throw new Error('Piesa nu mai există în stoc.');
   const units = unitsOf(part);
@@ -108,11 +110,11 @@ export function sellPart(state, request) {
     for (const component of unit.components.filter(item => !kept.includes(item))) {
       const id = `${request.id}/${drafts.length + 1}`;
       drafts.push({
-        ...part, id, qrCode: '', parentQr: qrOf(part), parentUnitId: unit.id,
+        ...part, id, saleId: request.id, qrCode: '', parentQr: qrOf(part), parentUnitId: unit.id,
         partName: componentLabel(component), subcategory: component.group || component.id,
         subcategoryName: component.group || component.name, baraFata: null, units: undefined, components: [],
         oemCode: (component.codes || []).join(', '), oemCodes: component.codes || [], producerCode: '', producerCodes: [], photos: component.photos || [],
-        type: undefined, quantity: 1, price: '', position: component.position || part.position,
+        type: undefined, quantity: isPdc(component) ? groupQuantity(component) : component.quantity || 1, price: '', position: component.position || part.position,
         compatibility: part.compatibility || (part.baraFata ? { from: part.baraFata.compatibleFrom, to: part.baraFata.compatibleTo } : undefined),
         observations: [part.observations, component.details].filter(Boolean).join('\n'),
       });
@@ -125,7 +127,8 @@ export function sellPart(state, request) {
   if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) throw new Error('Curs valutar invalid.');
   const total = Math.round(price * soldUnits.length * 100) / 100;
   const sale = {
-    ...request, units: soldUnits, quantity: soldUnits.length, total, totalRon: Math.round(total * exchangeRate * 100) / 100, exchangeRate,
+    ...request, originalPart: { ...part, units: units.filter(unit => picks.some(pick => pick.id === unit.id)), quantity: soldUnits.length },
+    units: soldUnits, quantity: soldUnits.length, total, totalRon: Math.round(total * exchangeRate * 100) / 100, exchangeRate,
     originalUnitPrice: Number(String(part.price || '0').match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(',', '.') || 0),
     unitPrice: price, currency, qrCode: qrOf(part), lotId: part.lotId || state.donorCars?.find(car => car.id === part.donorCarId)?.lotId || null, donorCarId: part.donorCarId || null,
     date: request.date || new Date().toISOString(),

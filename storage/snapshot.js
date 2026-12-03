@@ -10,8 +10,8 @@ export function createInventory(storage) {
       const saved = await storage.getItem(snapshotKey);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed.version !== 1 || ['stock', 'sales', 'usedQr', 'drafts'].some(key => !Array.isArray(parsed[key]))) throw new Error('Date inventar invalide.');
-        state = parsed;
+        if (parsed.version !== 1 || ['stock', 'sales', 'usedQr', 'drafts'].some(key => !Array.isArray(parsed[key])) || ['archivedSales', 'archivedParts', 'trash'].some(key => parsed[key] != null && !Array.isArray(parsed[key]))) throw new Error('Date inventar invalide.');
+        state = { ...parsed, archivedSales: parsed.archivedSales || [], archivedParts: parsed.archivedParts || [], trash: parsed.trash || [] };
         return state;
       }
       const keys = { stock: 'stock_parts', sales: 'sales', usedQr: 'used_qr', lastPart: 'last_part' };

@@ -1,0 +1,48 @@
+import React, { useState } from 'react';
+import { Alert, Button, ScrollView, Text, View } from 'react-native';
+import HistoryList, { HistoryChoice } from './components/HistoryList';
+import SmartInput from './components/SmartInput';
+import { PhotoGallery } from './components/PhotoManager';
+import { matchesPart } from './partSearch';
+import { allPartPhotos, qrOf } from './domain/inventory';
+import { expired } from './domain/history';
+import { theme } from './config/theme';
+
+export default function ArchiveScreen({ state, goBack, onOpenSale, onRestock, onTrash, initialTab }) {
+  const [tab, setTab] = useState(initialTab || 'sales');
+  const [query, setQuery] = useState('');
+  const [codes, setCodes] = useState({});
+  const run = async (item, action) => {
+    try { await onTrash(item.id, action, codes[item.id]); }
+    catch (error) { Alert.alert('Acțiunea nu a fost salvată', error.message); }
+  };
+  const items = tab === 'trash' ? state.trash : state.archivedParts;
+  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingTop: 44, gap: 8, flexGrow: 1, backgroundColor: theme.background }}>
+    <Button title="Înapoi" color={theme.anthracite} onPress={goBack} />
+    <Text style={{ fontSize: 24, fontWeight: '800' }}>Arhivă și coș</Text>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+      {[['sales', 'Vânzări arhivate'], ['parts', 'Piese arhivate'], ['trash', `Coș (${state.trash.length})`]].map(([key, label]) =>
+        <HistoryChoice key={key} label={label} checked={tab === key} onPress={() => setTab(key)} />)}
+    </View>
+    {tab === 'sales' ? <HistoryList sales={state.archivedSales} stock={state.stock} onOpen={onOpenSale} /> : <>
+      <SmartInput label="Caută nume, QR sau cod" value={query} onChangeText={setQuery} />
+      {items.filter(item => !query.trim() || matchesPart(item.part, query)).map(item => {
+        const red = item.kind === 'defect' || (tab === 'trash' && expired(item.date));
+        return <View key={item.id} style={{ gap: 6, padding: 11, backgroundColor: red ? theme.dangerSurface : theme.surface, borderRadius: 10 }}>
+          <Text style={{ fontWeight: '800', color: red ? theme.danger : theme.text }}>{item.part.partName}</Text>
+          <Text>{qrOf(item.part)} · {item.date?.slice(0, 10)} {red ? tab === 'trash' ? '· Expirat' : '· Defectă' : ''}</Text>
+          {!!item.part.defectDetails && <Text>{item.part.defectDetails}</Text>}
+          <PhotoGallery photos={allPartPhotos(item.part)} />
+          {tab === 'trash' ? <>
+            <SmartInput label="QR nou, dacă e necesar" value={codes[item.id] || ''} onChangeText={value => setCodes(current => ({ ...current, [item.id]: value }))} autoCapitalize="none" />
+            <Button title="Recuperează" color={theme.success} onPress={() => run(item, 'recover')} />
+            <Button title="Arhivează" color={theme.anthracite} onPress={() => run(item, 'archive')} />
+            <Button title="Șterge definitiv" color={theme.danger} onPress={() => Alert.alert('Ștergere definitivă', item.part.partName, [
+              { text: 'Renunță', style: 'cancel' }, { text: 'Șterge', style: 'destructive', onPress: () => run(item, 'delete') },
+            ])} />
+          </> : <Button title="Adaugă din nou în stoc" color={theme.success} onPress={() => onRestock(item.part)} />}
+        </View>;
+      })}
+    </>}
+  </ScrollView>;
+}

@@ -1,3 +1,4 @@
+import { theme } from './config/theme';
 import React from 'react';
 import { Button, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { PhotoGallery } from './components/PhotoManager';
@@ -21,8 +22,8 @@ export default function DePostat({ drafts, goBack, onOpen }) {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 16, paddingTop: 48, backgroundColor: '#fff', flexGrow: 1, gap: 10 },
-  title: { fontSize: 24, fontWeight: '700', color: '#0f172a' },
-  name: { fontSize: 17, fontWeight: '700', color: '#0f172a' },
-  card: { padding: 12, borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 10, gap: 6 },
+  content: { padding: 16, paddingTop: 48, backgroundColor: theme.background, flexGrow: 1, gap: 10 },
+  title: { fontSize: 24, fontWeight: '700', color: theme.text },
+  name: { fontSize: 17, fontWeight: '700', color: theme.text },
+  card: { padding: 12, borderWidth: 1, borderColor: theme.border, borderRadius: 10, gap: 6 },
 });

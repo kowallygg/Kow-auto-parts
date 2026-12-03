@@ -1,3 +1,4 @@
+import { theme } from '../config/theme';
 import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { findSuggestions } from '../domain/catalog';
@@ -32,7 +33,7 @@ export default function SmartInput({ catalog, label, entries = [], entryLabel = 
 
 const styles = StyleSheet.create({
   group: { marginVertical: 3 },
-  label: { color: '#334155', marginBottom: 4, fontWeight: '600' },
-  input: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, padding: 9, color: '#0f172a', backgroundColor: '#fff', minHeight: 40 },
-  option: { padding: 8, backgroundColor: '#f1f5f9', marginTop: 2 },
+  label: { color: theme.muted, marginBottom: 4, fontWeight: '600' },
+  input: { borderWidth: 1, borderColor: theme.border, borderRadius: 8, padding: 9, color: theme.text, backgroundColor: theme.surface, minHeight: 40 },
+  option: { padding: 8, backgroundColor: theme.mutedSurface, marginTop: 2 },
 });

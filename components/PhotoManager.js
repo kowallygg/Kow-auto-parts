@@ -1,8 +1,9 @@
+import { theme } from '../config/theme';
 import React, { useState } from 'react';
 import { Button, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { collectPhotos } from '../services/photos';
 
-export function PhotoGallery({ photos = [], onRemove, onPress, extraAction }) {
+export function PhotoGallery({ photos = [], onRemove, onPress }) {
   const [zoom, setZoom] = useState(null);
   return <>
     <ScrollView horizontal keyboardShouldPersistTaps="handled">
@@ -10,8 +11,8 @@ export function PhotoGallery({ photos = [], onRemove, onPress, extraAction }) {
         <Pressable accessibilityRole="button" accessibilityLabel={`Fotografia ${index + 1}`} onPress={() => onPress ? onPress(uri) : setZoom(uri)}>
           <Image source={{ uri }} style={styles.thumb} />
         </Pressable>
-        {extraAction && <Button title={extraAction.label} onPress={() => extraAction.onPress(uri)} />}
-        {onRemove && <Button color="#b91c1c" title="Șterge" onPress={() => onRemove(index)} />}
+        {onRemove && <Pressable accessibilityRole="button" accessibilityLabel={`Elimină fotografia ${index + 1}`}
+          hitSlop={8} style={styles.remove} onPress={() => onRemove(index)}><Text style={styles.removeText}>×</Text></Pressable>}
       </View>)}
     </ScrollView>
     <Modal visible={!!zoom} onRequestClose={() => setZoom(null)}>
@@ -23,7 +24,7 @@ export function PhotoGallery({ photos = [], onRemove, onPress, extraAction }) {
   </>;
 }
 
-export default function PhotoManager({ photos = [], onChange, parentPhotos = [], extraAction }) {
+export default function PhotoManager({ photos = [], onChange, parentPhotos = [] }) {
   const [selection, setSelection] = useState(null);
   const [busy, setBusy] = useState(false);
   const add = async camera => {
@@ -35,7 +36,7 @@ export default function PhotoManager({ photos = [], onChange, parentPhotos = [],
     } finally { setBusy(false); }
   };
   return <View style={styles.section}>
-    <PhotoGallery photos={photos} extraAction={extraAction} onRemove={index => onChange(photos.filter((_, i) => i !== index))} />
+    <PhotoGallery photos={photos} onRemove={index => onChange(photos.filter((_, i) => i !== index))} />
     <View style={styles.row}>
       <Button title="Cameră" disabled={busy} onPress={() => add(true)} />
       <Button title="Galerie" disabled={busy} onPress={() => add(false)} />
@@ -63,8 +64,10 @@ export default function PhotoManager({ photos = [], onChange, parentPhotos = [],
 }
 
 const styles = StyleSheet.create({
+  remove: { position: 'absolute', top: 5, right: 5, width: 25, height: 25, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: theme.surface },
+  removeText: { color: '#b91c1c', fontSize: 21, lineHeight: 23, fontWeight: '700' },
   thumb: { width: 92, height: 75, margin: 4, borderRadius: 8 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   section: { gap: 6, paddingVertical: 6 },
-  modal: { flexGrow: 1, padding: 18, backgroundColor: '#fff' },
+  modal: { flexGrow: 1, padding: 18, backgroundColor: theme.surface },
 });

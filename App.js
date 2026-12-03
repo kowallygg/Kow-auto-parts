@@ -4,11 +4,11 @@ import React, { useState, useEffect } from 'react';
 import {
   Alert,
   ActivityIndicator,
+  AppState,
+  Button,
   StatusBar,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -20,8 +20,11 @@ import StockScreen from './StockScreen';
 import PartDetailsScreen from './PartDetailsScreen';
 import SalesScreen from './SalesScreen';
 import DePostat from './DePostat';
-import Icon from './components/Icon';
-import { shortcuts } from './config/navigation';
+import HomeScreen, { RubyTabBar } from './HomeScreen';
+import SaleDetailsScreen from './SaleDetailsScreen';
+import ArchiveScreen from './ArchiveScreen';
+import { Brand } from './components/RubyControls';
+import { activeStock, allSales, archiveDue, editSale, returnSale, salePart, actOnTrash, trashPart, revenueRon, filteredSales } from './domain/history';
 import { putPart, sellPart, qrOf, matchesLegacyQr } from './domain/inventory';
 import { createInventory } from './storage/snapshot';
 import { sqliteSnapshot } from './storage/sqliteSnapshot';
@@ -52,7 +55,13 @@ import { normalizeText, getPartSearchMatches, matchesPart, normalizeQr, validQr 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState('home');
   const [stockParts, setStockParts] = useState([]);
-  const [sales, setSales] = useState([]);
+  const [ledger, setLedger] = useState({ stock: [], sales: [], archivedSales: [], archivedParts: [], trash: [] });
+  const sales = allSales(ledger);
+  const active = stockParts.filter(activeStock);
+  const [saleId, setSaleId] = useState(null);
+  const [saleReturnScreen, setSaleReturnScreen] = useState('sales');
+  const [restock, setRestock] = useState(null);
+  const [restockReturn, setRestockReturn] = useState('archive');
   const [legacyQr, setLegacyQr] = useState([]);
   const [usedQr, setUsedQr] = useState([]);
   const [drafts, setDrafts] = useState([]);
@@ -72,6 +81,14 @@ export default function App() {
     loadStock();
   }, []);
 
+  useEffect(() => {
+    if (isLoading || loadError) return undefined;
+    const sweep = () => inventory.update(archiveDue).then(syncInventory).catch(error => console.log('Arhivare amânată', error));
+    const subscription = AppState?.addEventListener?.('change', state => { if (state === 'active') sweep(); });
+    const timer = setInterval(sweep, 60 * 1000);
+    return () => { subscription?.remove(); clearInterval(timer); };
+  }, [isLoading, loadError]);
+
   const loadStock = async () => {
     setIsLoading(true);
     setLoadError(false);
@@ -84,10 +101,11 @@ export default function App() {
       const [nextSnapshot, nextLots, nextCars] = await Promise.all([
         persistLegacyPhotos(snapshot, photoMap), persistLegacyPhotos(parsedLots, photoMap), persistLegacyPhotos(parsedDonorCars, photoMap),
       ]);
-      if (nextSnapshot !== snapshot) await inventory.update(() => nextSnapshot);
+      const swept = archiveDue(nextSnapshot);
+      if (swept !== snapshot) await inventory.update(() => swept);
       if (nextLots !== parsedLots) await saveArray(STORAGE_KEYS.lots, nextLots);
       if (nextCars !== parsedDonorCars) await saveArray(STORAGE_KEYS.donorCars, nextCars);
-      syncInventory(nextSnapshot);
+      syncInventory(swept);
       setLots(nextLots);
       setDonorCars(nextCars);
       setExpenses(parsedExpenses);
@@ -105,7 +123,7 @@ export default function App() {
 
   const syncInventory = snapshot => {
     setStockParts(snapshot.stock);
-    setSales(snapshot.sales);
+    setLedger(snapshot);
     setUsedQr(snapshot.usedQr);
     setLegacyQr(snapshot.legacyQr || []);
     setDrafts(snapshot.drafts);
@@ -128,7 +146,7 @@ export default function App() {
 
   const handleDeletePart = async id => {
     try {
-      const snapshot = await inventory.update(state => ({ ...state, stock: state.stock.filter(part => part.id !== id) }));
+      const snapshot = await inventory.update(state => trashPart(state, id));
       syncInventory(snapshot);
 
       if (
@@ -161,7 +179,7 @@ export default function App() {
       car => String(car.lotId) === String(id)
     );
 
-    const hasParts = [...stockParts, ...drafts].some(part => {
+    const hasParts = [...stockParts, ...drafts, ...ledger.archivedParts.map(item => item.part), ...ledger.trash.map(item => item.part)].some(part => {
       if (String(part.lotId) === String(id)) return true;
 
       const car = donorCars.find(
@@ -205,7 +223,7 @@ export default function App() {
   };
 
   const handleDeleteDonorCar = async id => {
-    const hasParts = [...stockParts, ...drafts].some(
+    const hasParts = [...stockParts, ...drafts, ...ledger.archivedParts.map(item => item.part), ...ledger.trash.map(item => item.part)].some(
       part => String(part.donorCarId) === String(id)
     );
 
@@ -264,13 +282,15 @@ export default function App() {
       return persisted;
     });
     syncInventory(snapshot);
-    setSelectedPart(snapshot.stock.find(part => part.id === request.partId));
+    const remaining = snapshot.stock.find(part => part.id === request.partId);
+    setSelectedPart(remaining);
+    if (!activeStock(remaining)) setCurrentScreen(detailsReturnScreen);
   };
 
   const handleMainQrScanned = code => {
     const scanned = normalizeQr(code);
-    const foundPart = validQr(scanned) && (stockParts.find(part => qrOf(part) === scanned) ||
-      (matchesLegacyQr(legacyQr, scanned) && stockParts.find(part => qrOf(part) === scanned.trim().toUpperCase())));
+    const foundPart = validQr(scanned) && (active.find(part => qrOf(part) === scanned) ||
+      (matchesLegacyQr(legacyQr, scanned) && active.find(part => qrOf(part) === scanned.trim().toUpperCase())));
     if (!foundPart) {
       Alert.alert('Piesa nu a fost găsită', 'Nu există nicio piesă în stoc cu acest cod QR.');
       setCurrentScreen('home');
@@ -286,7 +306,7 @@ export default function App() {
   const normalizedSearch = normalizeText(searchQuery);
 
   const allSearchResults = normalizedSearch
-    ? stockParts.filter(part =>
+    ? active.filter(part =>
         matchesPart(part, searchQuery)
       )
     : [];
@@ -332,6 +352,39 @@ export default function App() {
     );
   }
 
+  const navigate = screen => {
+    setSearchQuery('');
+    setCurrentScreen(screen);
+  };
+  const nav = content => <View style={{ flex: 1, backgroundColor: theme.background }}>
+    <StatusBar barStyle="dark-content" backgroundColor={theme.background} />
+    <View style={{ flex: 1 }}>{content}</View>
+    <RubyTabBar current={currentScreen} navigateTo={navigate} />
+  </View>;
+  const openSale = sale => {
+    setSaleId(sale.id);
+    setSaleReturnScreen(currentScreen === 'archive' ? 'archive' : 'sales');
+    setCurrentScreen('sale-details');
+  };
+  const beginRestock = part => {
+    setRestock(part);
+    setRestockReturn(currentScreen);
+    setCurrentScreen('restock');
+  };
+  const mutate = async transform => { syncInventory(await inventory.update(state => archiveDue(transform(state)))); };
+
+  if (currentScreen === 'archive') return nav(<ArchiveScreen state={ledger} goBack={() => navigate('home')}
+    onOpenSale={openSale} onRestock={beginRestock} onTrash={(id, action, qr) => mutate(state => actOnTrash(state, id, action, qr))} />);
+  if (currentScreen === 'sale-details') {
+    const sale = sales.find(item => item.id === saleId);
+    if (!sale) return <Button title="Înapoi" onPress={() => navigate(saleReturnScreen)} />;
+    return <SaleDetailsScreen key={saleId} sale={sale} part={salePart(sale, stockParts)}
+      archived={ledger.archivedSales.some(item => item.id === saleId)}
+      goBack={() => navigate(saleReturnScreen)} onRestock={() => beginRestock(salePart(sale, stockParts))}
+      onEdit={changes => mutate(state => editSale(state, saleId, changes))}
+      onReturn={changes => mutate(state => returnSale(state, saleId, changes))} />;
+  }
+
   // ECRAN SCANARE QR
 
   if (currentScreen === 'scan') {
@@ -350,19 +403,20 @@ export default function App() {
     setCurrentScreen('draft-edit');
   }} />;
 
-  if (currentScreen === 'settings') return <View style={styles.container}>
+  if (currentScreen === 'settings') return nav(<View style={styles.container}>
     <TouchableOpacity onPress={() => setCurrentScreen('home')}><Text style={styles.moreResultsText}>‹ Înapoi</Text></TouchableOpacity>
+    <Brand compact />
     <Text style={styles.headerTitle}>Setări</Text>
-    <Text style={styles.headerSub}>Temă luminoasă · Stoc și vânzări în RON</Text>
-  </View>;
+    <Text style={styles.headerSub}>Temă fixă Ruby GT</Text>
+  </View>);
 
-  if (['add', 'edit', 'draft-edit'].includes(currentScreen)) {
+  if (['add', 'edit', 'draft-edit', 'restock'].includes(currentScreen)) {
     return (
       <AddPartScreen
         key={currentScreen}
         mode={currentScreen}
-        existingPart={currentScreen === 'edit' ? selectedPart : currentScreen === 'draft-edit' ? editingDraft : null}
-        goBack={() => setCurrentScreen(currentScreen === 'edit' ? 'details' : currentScreen === 'draft-edit' ? 'drafts' : 'home')}
+        existingPart={currentScreen === 'edit' ? selectedPart : currentScreen === 'draft-edit' ? editingDraft : currentScreen === 'restock' ? restock : null}
+        goBack={() => setCurrentScreen(currentScreen === 'edit' ? 'details' : currentScreen === 'draft-edit' ? 'drafts' : currentScreen === 'restock' ? restockReturn : 'home')}
         onSaveDraft={handleSaveDraft}
         onSavePartToStock={handleSavePartToStock}
         lots={lots}
@@ -394,9 +448,9 @@ export default function App() {
   // STOC
 
   if (currentScreen === 'stock') {
-    return (
+    return nav(
       <StockScreen
-        stockParts={stockParts}
+        stockParts={active}
         goBack={() => setCurrentScreen('home')}
         onOpenPart={part => {
           setSelectedPart(part);
@@ -410,9 +464,11 @@ export default function App() {
   // VÂNZĂRI
 
   if (currentScreen === 'sales') {
-    return (
+    return nav(
       <SalesScreen
         sales={sales}
+        activeSales={ledger.sales}
+        onOpenSale={openSale}
         lots={lots}
         donorCars={donorCars}
         expenses={expenses}
@@ -442,30 +498,17 @@ export default function App() {
     );
   }
 
-  // PAGINA PRINCIPALĂ
-
-  return (
-    <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#fff" />
-      <View style={styles.headerBox}>
-        <Text style={styles.headerTitle}>KOW AUTO PARTS</Text>
-        <Text style={styles.headerSub}>
-          Gestionare Stoc & Piese Auto
-        </Text>
-      </View>
-
-      <View style={styles.searchContainer}>
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Caută denumire, OEM, producător, QR..."
-          placeholderTextColor="#6B7280"
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          autoCorrect={false}
-          returnKeyType="search"
-        />
-
-        {normalizedSearch ? (
+  const valuations = {};
+  for (const part of active) {
+    const currency = part.currency || String(part.price || '').match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON';
+    const value = Number(String(part.price || '0').match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(',', '.')) || 0;
+    valuations[currency] = (valuations[currency] || 0) + value * Number(part.quantity ?? 1);
+  }
+  const todayRevenue = filteredSales(sales, { period: 'today' }, stockParts).reduce((sum, sale) => sum + revenueRon(sale), 0);
+  return <HomeScreen navigateTo={navigate} valuations={valuations} todayRevenue={todayRevenue}
+    count={active.reduce((count, part) => count + Number(part.quantity ?? 1), 0)} draftCount={drafts.length}
+    query={searchQuery} onQueryChange={setSearchQuery}
+    results={normalizedSearch ? (
           <View style={styles.searchResults}>
             <Text style={styles.searchResultsTitle}>
               {searchResults.length > 0
@@ -537,26 +580,7 @@ export default function App() {
               </Text>
             ) : null}
           </View>
-        ) : null}
-      </View>
-
-      <ScrollView
-        style={styles.homeScroll}
-        contentContainerStyle={styles.homeScrollContent}
-        keyboardShouldPersistTaps="handled"
-      >
-        {shortcuts.map(([screen, label, icon]) => (
-          <TouchableOpacity key={screen} accessibilityRole="button" style={styles.shortcut} onPress={() => {
-            setSearchQuery('');
-            setCurrentScreen(screen);
-          }}>
-            <Icon name={icon} />
-            <Text style={styles.shortcutText}>{label}{screen === 'drafts' ? ` (${drafts.length})` : ''}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-    </View>
-  );
+        ) : null} />;
 }
 
 const styles = StyleSheet.create({
@@ -688,14 +712,5 @@ const styles = StyleSheet.create({
     fontSize: 11,
     marginTop: 8,
     textAlign: 'center',
-  },
-  homeScroll: {
-    flex: 1,
-  },
-  shortcut: { width: '48%', minHeight: 75, padding: 10, justifyContent: 'center', gap: 5, borderWidth: 1, borderColor: theme.border, borderRadius: 10 },
-  shortcutText: { color: theme.muted, fontWeight: '700' },
-  homeScrollContent: {
-    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8,
-    paddingBottom: 30,
   },
 });

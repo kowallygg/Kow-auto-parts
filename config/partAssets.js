@@ -1,3 +1,46 @@
-// Populate with local require() references when approved photographs are supplied.
-// Each entry should include its source and redistribution license.
-export const partAssets = {};
+const provenance = {
+  source: 'Ilustrație fotorealistă generată pentru proiect cu OpenAI ImageGen',
+  license: 'Asset generat pentru proiect, fără fotografie terță incorporată',
+};
+
+const local = source => ({ source, ...provenance });
+export const partAssets = {
+  'motor': local(require('../assets/ruby/motor.webp')),
+  'transmisie': local(require('../assets/ruby/transmisie.webp')),
+  'suspensie': local(require('../assets/ruby/suspensie.webp')),
+  'mecanica': local(require('../assets/ruby/mecanica.webp')),
+  'punti': local(require('../assets/ruby/punti.webp')),
+  'frane': local(require('../assets/ruby/frane.webp')),
+  'interior': local(require('../assets/ruby/interior.webp')),
+  'caroserie': local(require('../assets/ruby/caroserie.webp')),
+  'roti': local(require('../assets/ruby/roti.webp')),
+  'bara_fata': local(require('../assets/ruby/bara_fata.webp')),
+  'bara_spate': local(require('../assets/ruby/bara_spate.webp')),
+  'fata_completa': local(require('../assets/ruby/fata_completa.webp')),
+  'aripa_fata': local(require('../assets/ruby/aripa_fata.webp')),
+  'aripa_spate': local(require('../assets/ruby/aripa_spate.webp')),
+  'capota': local(require('../assets/ruby/capota.webp')),
+  'portbagaj': local(require('../assets/ruby/portbagaj.webp')),
+  'usa': local(require('../assets/ruby/usa.webp')),
+  'prag': local(require('../assets/ruby/prag.webp')),
+  'grila': local(require('../assets/ruby/grila.webp')),
+  'carenaj': local(require('../assets/ruby/carenaj.webp')),
+  'scuturi': local(require('../assets/ruby/scuturi.webp')),
+  'geamuri': local(require('../assets/ruby/geamuri.webp')),
+  'oglinzi': local(require('../assets/ruby/oglinzi.webp')),
+  'faruri': local(require('../assets/ruby/faruri.webp')),
+  'stopuri': local(require('../assets/ruby/stopuri.webp')),
+  'maner': local(require('../assets/ruby/maner.webp')),
+  'eleron': local(require('../assets/ruby/eleron.webp')),
+  'ornament': local(require('../assets/ruby/ornament.webp')),
+  'bandou': local(require('../assets/ruby/bandou.webp')),
+  'menu-add': local(require('../assets/ruby/menu-add.webp')),
+  'menu-scan': local(require('../assets/ruby/menu-scan.webp')),
+  'menu-stock': local(require('../assets/ruby/menu-stock.webp')),
+  'menu-drafts': local(require('../assets/ruby/menu-drafts.webp')),
+  'menu-cars': local(require('../assets/ruby/menu-cars.webp')),
+  'menu-lots': local(require('../assets/ruby/menu-lots.webp')),
+  'menu-sales': local(require('../assets/ruby/menu-sales.webp')),
+  'menu-archive': local(require('../assets/ruby/menu-archive.webp')),
+  'menu-settings': local(require('../assets/ruby/menu-settings.webp')),
+};

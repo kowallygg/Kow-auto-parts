@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import PartArt from '../../components/PartArt';
+import { RubyButton } from '../../components/RubyControls';
 import { bodyworkSubcategories } from '../../config/categories';
 import { fold } from '../../domain/inventory';
 
@@ -123,20 +123,8 @@ export default function CaroserieExterior({
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.grid}>
           {subcategories.map(item => (
-            <TouchableOpacity
-              key={item.id}
-              style={styles.categoryButton}
-              onPress={() => selectSubcategory(item)}
-              activeOpacity={0.75}
-            >
-              <View style={styles.iconContainer}>
-                <PartArt id={item.id} />
-              </View>
-
-              <Text style={styles.categoryText}>
-                {item.name}
-              </Text>
-            </TouchableOpacity>
+            <RubyButton key={item.id} style={styles.categoryButton} label={item.name} art={item.id}
+              small haptic onPress={() => selectSubcategory(item)} />
           ))}
         </View>
 

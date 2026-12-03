@@ -1,3 +1,5 @@
+import HistoryList from './components/HistoryList';
+import { revenueRon } from './domain/history';
 import { theme } from './config/theme';
 
 import React, { useMemo, useState } from 'react';
@@ -15,21 +17,6 @@ const toNumber = value => {
 };
 
 const money = value => `${toNumber(value).toFixed(2)} RON`;
-
-const formatDate = value => {
-  if (!value) return 'Dată indisponibilă';
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Dată indisponibilă';
-
-  return date.toLocaleString('ro-RO', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-};
 
 const originalMoney = (amount, currency) =>
   `${toNumber(amount).toFixed(2)} ${currency || 'RON'}`;
@@ -67,10 +54,12 @@ export default function SalesScreen({
   expenses = [],
   stockParts = [],
   goBack,
+  activeSales = sales,
+  onOpenSale,
 }) {
-  const [tab, setTab] = useState('overview');
+  const [tab, setTab] = useState('history');
 
-  const getSaleTotal = sale => toNumber(sale.totalRon ?? (sale.currency && sale.currency !== 'RON' ? toNumber(sale.total) * toNumber(sale.exchangeRate) : sale.total));
+  const getSaleTotal = revenueRon;
 
   const getLotSales = lotId =>
     sales.filter(sale => String(sale.lotId) === String(lotId));
@@ -163,7 +152,7 @@ export default function SalesScreen({
   const totalQuantitySold = useMemo(
     () =>
       sales.reduce(
-        (sum, sale) => sum + toNumber(sale.quantity),
+        (sum, sale) => sum + (sale.returnedAt ? 0 : toNumber(sale.quantity)),
         0
       ),
     [sales]
@@ -463,87 +452,6 @@ export default function SalesScreen({
     </>
   );
 
-  const renderHistory = () => (
-    <>
-      <SectionTitle>Istoric vânzări</SectionTitle>
-
-      {sales.length === 0 ? (
-        <View style={styles.emptyCard}>
-          <Text style={styles.emptyIcon}></Text>
-          <Text style={styles.emptyTitle}>Nu există încă vânzări</Text>
-          <Text style={styles.helper}>
-            Vânzările înregistrate din detaliile pieselor vor apărea aici.
-          </Text>
-        </View>
-      ) : (
-        sales.map(sale => {
-          const car = donorCars.find(
-            item => String(item.id) === String(sale.donorCarId)
-          );
-          const lot = lots.find(
-            item => String(item.id) === String(sale.lotId)
-          );
-
-          return (
-            <View key={sale.id} style={styles.saleCard}>
-              <View style={styles.cardHeader}>
-                <Text style={styles.saleBadge}>VÂNZARE</Text>
-                <Text style={styles.saleDate}>
-                  {formatDate(sale.date)}
-                </Text>
-              </View>
-
-              <Text style={styles.cardTitle}>
-                {sale.partName || 'Piesă fără denumire'}
-              </Text>
-
-              <InfoRow
-                label="Cantitate vândută"
-                value={String(sale.quantity ?? 0)}
-              />
-              <InfoRow
-                label="Preț / bucată"
-                value={originalMoney(sale.unitPrice, sale.currency)}
-              />
-              {sale.originalUnitPrice != null && <InfoRow label="Preț inițial / bucată" value={originalMoney(sale.originalUnitPrice, sale.currency)} />}
-              <InfoRow
-                label="Client"
-                value={sale.customerName || 'Nespecificat'}
-              />
-              <InfoRow
-                label="Telefon"
-                value={sale.customerPhone || 'Nespecificat'}
-              />
-
-              {sale.qrCode ? (
-                <InfoRow label="Cod QR" value={sale.qrCode} />
-              ) : null}
-
-              <InfoRow
-                label="Lot"
-                value={lot?.name || 'Neasociat'}
-              />
-              <InfoRow
-                label="Mașină donatoare"
-                value={
-                  car
-                    ? `${car.brand || ''} ${car.model || ''}`.trim()
-                    : 'Neasociată'
-                }
-              />
-
-              <View style={styles.totalBox}>
-                <Text style={styles.totalLabel}>Total încasat</Text>
-                <Text style={styles.totalValue}>
-                  {originalMoney(sale.total, sale.currency)}
-                </Text>
-              </View>
-            </View>
-          );
-        })
-      )}
-    </>
-  );
 
   return (
     <View style={styles.container}>
@@ -564,7 +472,7 @@ export default function SalesScreen({
         {tab === 'overview' ? renderOverview() : null}
         {tab === 'lots' ? renderLots() : null}
         {tab === 'cars' ? renderCars() : null}
-        {tab === 'history' ? renderHistory() : null}
+        {tab === 'history' ? <HistoryList sales={activeSales} stock={stockParts} onOpen={onOpenSale} /> : null}
       </ScrollView>
     </View>
   );

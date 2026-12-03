@@ -1,3 +1,4 @@
+import YearSelect from './components/YearSelect';
 import { theme } from './config/theme';
 
 import PhotoManager, { PhotoGallery } from './components/PhotoManager';
@@ -786,12 +787,7 @@ export default function AddCarScreen({
         placeholder="E65 740d"
       />
 
-      <Field
-        label="An fabricație"
-        catalog="year" entries={donorCars.map(car => car.year).filter(Boolean)} value={carForm.year}
-        onChangeText={value => updateCar('year', value)}
-        keyboardType="numeric"
-      />
+      <YearSelect label="An fabricație" value={carForm.year} onChange={value => updateCar('year', value)} />
 
       <Field
         label="Motorizare"

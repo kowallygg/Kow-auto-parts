@@ -9,10 +9,11 @@ const paths = {
   car: 'M4 16v-5l2-5h12l2 5v5H4zm0-5h16M6 16v3m12-3v3m-11-6h2m6 0h2',
   layers: 'M3 8l9-5 9 5-9 5zm0 4l9 5 9-5M3 16l9 5 9-5',
   sale: 'M3 6h18v12H3zm0 4h18m-14 4h3',
+  home: 'M3 11l9-8 9 8v9h-6v-6H9v6H3z',
   settings: 'M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6m-7 0v6',
 };
-export default function Icon({ name, size = 23 }) {
+export default function Icon({ name, size = 23, color = '#334155' }) {
   return <Svg width={size} height={size} viewBox="0 0 24 24" accessibilityElementsHidden>
-    <Path d={paths[name] || paths.file} fill="none" stroke="#334155" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    <Path d={paths[name] || paths.file} fill="none" stroke={color} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
   </Svg>;
 }

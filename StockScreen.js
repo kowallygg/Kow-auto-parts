@@ -1,3 +1,4 @@
+import { MetalSurface } from './components/RubyControls';
 import { theme } from './config/theme';
 
 import React, { useState } from 'react';
@@ -114,7 +115,6 @@ export default function StockScreen({
                   <View style={{ flex: 1 }}>
                     <Text style={styles.partTitle}>{item.partName || 'Piesă fără denumire'}</Text>
                     <Text style={styles.partMeta}>{getCarName(item)}</Text>
-                    <Text style={styles.partMeta}>QR: {item.qrCode || item.id}</Text>
                     {!!oemCode && <Text style={styles.partMeta}>OEM: {oemCode}</Text>}
                     {!!item.producerCode && <Text style={styles.partMeta}>Producător: {item.producerCode}</Text>}
                     {!!colorCode && <Text style={styles.partMeta}>Cod vopsea: {colorCode}</Text>}
@@ -124,7 +124,11 @@ export default function StockScreen({
                 {matchedCodes.map((match, index) => <Text key={index} style={styles.matchText}>
                   Cod găsit: {match.value}{match.component ? ` · Componentă: ${match.component}` : ` · ${match.label}`}
                 </Text>)}
-                <Text style={styles.partMeta}>{item.location || 'Locație nespecificată'} · {item.quantity ?? 1} buc.</Text>
+                <View style={styles.stockBand}>
+                  <MetalSurface tone="dark" />
+                  <Text style={styles.bandText}>QR: {item.qrCode || item.id}</Text>
+                  <Text style={styles.bandText}>{item.location || 'Locație nespecificată'} · {item.quantity ?? 1} buc.</Text>
+                </View>
               </TouchableOpacity>
             );
           })
@@ -138,7 +142,8 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: theme.background,
-    padding: 16,
+    padding: 14,
+    paddingTop: 36,
   },
   header: {
     flexDirection: 'row',
@@ -256,8 +261,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: 'bold',
   },
+  stockBand: { overflow: 'hidden', borderRadius: 8, padding: 8, marginTop: 6, gap: 2, backgroundColor: theme.anthracite },
+  bandText: { color: theme.inverse, fontWeight: '600' },
   partPrice: {
-    color: theme.success,
+    color: theme.ruby,
     fontSize: 14,
     fontWeight: 'bold',
   },
