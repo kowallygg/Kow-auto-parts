@@ -176,6 +176,7 @@ export default function AddPartScreen({
   donorCars = [],
   stockParts = [],
   usedQrParts = [],
+  lastPart = null,
 }) {
   const [category, setCategory] = useState('');
   const [caroserieOpen, setCaroserieOpen] = useState(false);
@@ -238,6 +239,18 @@ export default function AddPartScreen({
     return true;
   };
 
+  const reuseLastPart = () => {
+    if (!lastPart) return;
+    const next = {...INITIAL_FORM};
+    Object.keys(next).forEach(key => { if (lastPart[key] != null) next[key] = lastPart[key]; });
+    Object.assign(next, {qrCode:'', quantity:'1', price:String(lastPart.price || '').replace(/\s*RON$/i,''), donorCarId:null, lotId:null});
+    setForm(next); setPhotos([]); setQrValidated(false); setCategory(lastPart.category || '');
+    setSelectedSubcategory(lastPart.subcategory ? {id:lastPart.subcategory,name:lastPart.subcategoryName} : null);
+    setSelectedCarId(lastPart.donorCarId || null); setSelectedLotId(lastPart.lotId || null); setProvenanceMode(lastPart.donorCarId ? 'car' : lastPart.lotId ? 'lot' : 'none'); setCaroserieOpen(false);
+  };
+  const scanSelectedPhoto = async uri => {
+    try { const codes = await Camera.scanFromURLAsync(uri,['qr']); if (!codes?.length) { Alert.alert('Cod QR negăsit','Alege o fotografie mai clară.'); return; } if (codes.length !== 1) { Alert.alert('Mai multe coduri QR','Alege o fotografie cu o singură etichetă.'); return; } acceptQrCode(codes[0].data); } catch (e) { Alert.alert('Eroare','Nu am putut citi fotografia.'); }
+  };
   const validateQr = () => {
     acceptQrCode(form.qrCode);
   };
@@ -663,6 +676,7 @@ export default function AddPartScreen({
         keyboardShouldPersistTaps="handled"
       >
         <Section title="1. Fotografii și cod QR">
+          {lastPart ? <ActionButton label="Folosește datele ultimei piese" onPress={reuseLastPart} /> : null}
           <View style={styles.buttonRow}>
             <ActionButton
               label="＋ Adaugă poze"
@@ -678,7 +692,7 @@ export default function AddPartScreen({
             {photos.map((uri, index) => (
               <TouchableOpacity
                 key={`${uri}-${index}`}
-                onPress={() => removePhoto(index)}
+                onPress={() => Alert.alert('Fotografie','Alege acțiunea',[{text:'Citește QR',onPress:()=>scanSelectedPhoto(uri)},{text:'Elimină',style:'destructive',onPress:()=>removePhoto(index)},{text:'Anulează',style:'cancel'}])}
               >
                 <Image source={{ uri }} style={styles.photo} />
                 <Text style={styles.removePhoto}>Elimină</Text>
@@ -687,7 +701,7 @@ export default function AddPartScreen({
           </View>
 
           <Text style={styles.helper}>
-            Atinge o fotografie pentru a o elimina.
+            Atinge o fotografie pentru a citi QR sau a o elimina.
           </Text>
 
           <Text style={styles.label}>Cod QR unic al piesei</Text>
@@ -883,14 +897,15 @@ export default function AddPartScreen({
 
         {category ? (
           <Section title="4. Datele piesei">
-            {visibleFields.map(([label, key]) => (
-              <Field
-                key={key}
+            {(selectedSubcategory?.id === 'bara_fata' ? visibleFields : [...visibleFields, ['Cod producător','producerCode']]).map(([label, key]) => (
+              <View key={key}><Field
                 label={label}
                 value={form[key]}
                 onChangeText={value => update(key, value)}
                 keyboardType={key === 'year' ? 'numeric' : 'default'}
               />
+              {['oemCode','producerCode'].includes(key) && codeSuggestions(stockParts, form[key]).map(code => <ActionButton key={code} label={code} onPress={() => update(key,code)} />)}
+              </View>
             ))}
 
             {category === 'caroserie' &&
