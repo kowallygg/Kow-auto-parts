@@ -21,6 +21,7 @@ import QrScannerScreen from './QrScannerScreen';
 
 const STORAGE_KEYS = {
   stock: '@kow_stock_parts',
+  usedQr: '@kow_used_qr',
   sales: '@kow_sales',
   lots: '@kow_lots',
   donorCars: '@kow_donor_cars',
@@ -44,6 +45,8 @@ export default function App() {
   const [currentScreen, setCurrentScreen] = useState('home');
   const [stockParts, setStockParts] = useState([]);
   const [sales, setSales] = useState([]);
+  const [usedQr, setUsedQr] = useState([]);
+  const [lastPart, setLastPart] = useState(null);
   const [lots, setLots] = useState([]);
   const [donorCars, setDonorCars] = useState([]);
   const [expenses, setExpenses] = useState([]);
@@ -69,12 +72,14 @@ export default function App() {
         parsedLots,
         parsedDonorCars,
         parsedExpenses,
+        parsedUsedQr,
       ] = await Promise.all([
         readArray(STORAGE_KEYS.stock),
         readArray(STORAGE_KEYS.sales),
         readArray(STORAGE_KEYS.lots),
         readArray(STORAGE_KEYS.donorCars),
         readArray(STORAGE_KEYS.expenses),
+        readArray(STORAGE_KEYS.usedQr),
       ]);
 
       setStockParts(parsedStock);
@@ -82,6 +87,7 @@ export default function App() {
       setLots(parsedLots);
       setDonorCars(parsedDonorCars);
       setExpenses(parsedExpenses);
+      setUsedQr([...new Set([...parsedUsedQr, ...parsedStock.map(p=>normalizeQr(p.qrCode || p.id)), ...parsedSales.map(p=>normalizeQr(p.qrCode || p.partId))].filter(validQr))]);
     } catch (e) {
       console.log('Eroare la citirea datelor', e);
       setLoadError(true);
@@ -105,10 +111,13 @@ export default function App() {
 
   const handleSavePartToStock = async newPart => {
     const code = normalizeQr(newPart.qrCode);
-    if (!validQr(code) || [...stockParts, ...sales].some(p => normalizeQr(p.qrCode || p.partId || p.id) === code)) throw new Error('Cod QR invalid sau deja utilizat');
+    if (!validQr(code) || usedQr.includes(code) || [...stockParts, ...sales].some(p => normalizeQr(p.qrCode || p.partId || p.id) === code)) throw new Error('Cod QR invalid sau deja utilizat');
     const updated = [newPart, ...stockParts];
 
-    await saveStockToStorage(updated);
+    const nextUsed = [...new Set([...usedQr, code])];
+    await AsyncStorage.multiSet([[STORAGE_KEYS.stock, JSON.stringify(updated)], [STORAGE_KEYS.usedQr, JSON.stringify(nextUsed)]]);
+    setUsedQr(nextUsed);
+    setLastPart(newPart);
     setStockParts(updated);
   };
 
@@ -118,7 +127,7 @@ export default function App() {
         part => String(part.id) !== String(id)
       );
 
-      await saveStockToStorage(updated);
+      await AsyncStorage.multiSet([[STORAGE_KEYS.stock, JSON.stringify(updated)], [STORAGE_KEYS.usedQr, JSON.stringify(usedQr)]]);
       setStockParts(updated);
 
       if (
@@ -140,7 +149,7 @@ export default function App() {
   // LOTURI
 
   const handleSaveLot = async newLot => {
-    const updated = [newLot, ...lots];
+    const updated = lots.some(l => l.id === newLot.id) ? lots.map(l => l.id === newLot.id ? newLot : l) : [newLot, ...lots];
 
     await saveArray(STORAGE_KEYS.lots, updated);
     setLots(updated);
@@ -188,7 +197,7 @@ export default function App() {
   // MAȘINI DONATOARE
 
   const handleSaveDonorCar = async newCar => {
-    const updated = [newCar, ...donorCars];
+    const updated = donorCars.some(c => c.id === newCar.id) ? donorCars.map(c => c.id === newCar.id ? newCar : c) : [newCar, ...donorCars];
 
     await saveArray(STORAGE_KEYS.donorCars, updated);
     setDonorCars(updated);
@@ -429,7 +438,8 @@ export default function App() {
         lots={lots}
         donorCars={donorCars}
         stockParts={stockParts}
-        usedQrParts={sales}
+        usedQrParts={[...sales, ...usedQr.map(qrCode => ({qrCode}))]}
+        lastPart={lastPart}
       />
     );
   }
