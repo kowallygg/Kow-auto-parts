@@ -1,3 +1,4 @@
+import CustomerFields from './CustomerFields';
 import AppHeader, { confirmDiscard } from './AppHeader';
 import { Button, Pressable, Text, View } from './Chrome';
 import React, { useRef, useState } from 'react';
@@ -15,7 +16,7 @@ function Choice({ label, checked, onPress, radio = false }) {
     accessibilityState={{ checked }} onPress={onPress}><Text>{label}</Text></Pressable>;
 }
 
-export default function SaleModal({ part, onClose, onSell }) {
+export default function SaleModal({ part, onClose, onSell, customerSales }) {
   const units = unitsOf(part);
   const initialPrice = String(part.price || '0').match(/\d+(?:[.,]\d+)?/)?.[0] || '0';
   const currency = part.currency || String(part.price || '').match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON';
@@ -92,10 +93,9 @@ export default function SaleModal({ part, onClose, onSell }) {
             onPress={() => setPick({ ...pick, components: checked ? pick.components.filter(id => id !== item.id) : [...pick.components, item.id] })} />;
         })}
       </View>}
-      <SmartInput label={`Preț efectiv pe bucată (${currency})`} value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
+      <SmartInput label={`Preț vânzare pe bucată (${currency})`} value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
       {currency !== 'RON' && <SmartInput label={`Curs ${currency} → RON`} value={exchangeRate} onChangeText={setExchangeRate} keyboardType="decimal-pad" />}
-      <SmartInput label="Client" value={customerName} onChangeText={setCustomerName} />
-      <SmartInput label="Telefon client" value={customerPhone} onChangeText={setCustomerPhone} keyboardType="phone-pad" />
+      <CustomerFields sales={customerSales} name={customerName} phone={customerPhone} onName={setCustomerName} onPhone={setCustomerPhone} />
       <QuantityStep label="Cantitate vândută" value={quantity} max={units.length} onChange={setQuantity} />
       <Text style={styles.title}>Total {Number.isFinite(total) ? total.toFixed(2) : '—'} {currency}</Text>
       <Button title={busy ? 'Se salvează…' : 'Confirmă vânzarea'} disabled={busy} color={theme.ruby} onPress={confirm} />

@@ -2,6 +2,16 @@ import React from 'react';
 import Svg, { Path } from 'react-native-svg';
 
 const paths = {
+  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 8a8 7 0 0 1 16 0z',
+  phone: 'M4 3l4 1 2 5-2 2c1 2 3 4 5 5l2-2 5 2 1 4c-8 5-22-9-17-17Z',
+  pin: 'M12 22S4 13 4 9a8 8 0 0 1 16 0c0 4-8 13-8 13zm0-10a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
+  calendar: 'M4 6h16v15H4zM4 10h16M8 3v5m8-5v5M8 14h2m4 0h2m-8 3h2',
+  barcode: 'M4 4v16m3-16v16m3-16v16m5-16v16m2-16v16m3-16v16',
+  engine: 'M5 8h4l2-3h4l2 3h3v10h-9l-3-3H5zm-3 1v6m0-3h3m8-7V2',
+  search: 'M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14zm5-2 6 6',
+  filter: 'M3 4h18l-7 8v7l-4 2v-9z',
+  sort: 'M8 4v16m-4-4 4 4 4-4m4 4V4m-4 4 4-4 4 4',
+
   back: 'M15 4l-8 8 8 8', chevron: 'M9 5l7 7-7 7', check: 'M4 13l5 5L20 6',
   trash: 'M4 6h16M9 6V3h6v3M6 6l1 14h10l1-14M10 10v6m4-6v6',
   report: 'M3 20h18M6 16v-4h3v4m3 0V8h3v8m3 0V4h3v12',

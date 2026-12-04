@@ -1,24 +1,30 @@
 import React, { useRef } from 'react';
-import { Animated, Image, Pressable, Vibration } from 'react-native';
+import { Animated, Image, Pressable, Vibration, View } from 'react-native';
 import { branding } from '../config/branding';
 import { theme } from '../config/theme';
-import { ChromeFinish, Text } from './Chrome';
+import { ChromeFinish, SurfaceTone, Text, foreground } from './Chrome';
 import Icon from './Icon';
 import PartArt from './PartArt';
 
 export const MetalSurface = ChromeFinish;
 
-export function RubyButton({ label, onPress, art, icon, tone = 'dark', style, small = false, horizontal = false, haptic = false }) {
+export function RubyButton({ label, onPress, art, icon, tone = 'silver', style, small = false, horizontal = false, haptic = false }) {
   const scale = useRef(new Animated.Value(1)).current;
   const animate = value => Animated.spring(scale, { toValue: value, useNativeDriver: true, speed: 28, bounciness: 2 }).start();
+  const ink = tone === 'silver' ? theme.ink : theme.inverse;
   return <Animated.View style={[style, { transform: [{ scale }], borderRadius: 16, backgroundColor: theme.black, elevation: 3 }]}>
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPressIn={() => animate(0.96)} onPressOut={() => animate(1)}
       onPress={() => { if (haptic) Vibration?.vibrate?.(9); onPress(); }}
       style={{ minHeight: small ? 53 : 55, borderRadius: 16, gap: 5, paddingVertical: 7, paddingHorizontal: 5,
         flexDirection: !small || horizontal ? 'row' : 'column', justifyContent: 'center', alignItems: 'center' }}>
-      <MetalSurface tone={tone === 'metal' ? 'dark' : tone} />
-      {art ? <PartArt id={art} width={small ? 70 : 104} height={small ? 48 : 62} /> : <Icon name={icon || 'box'} color={theme.text} />}
-      <Text style={{ fontSize: small ? 12 : 16, fontWeight: '800', textAlign: 'center', flexShrink: 1 }}>{label}</Text>
+      <MetalSurface tone={tone} />
+      <SurfaceTone.Provider value={tone === 'silver' ? 'light' : 'dark'}>
+      <View style={[foreground, { flexDirection: !small || horizontal ? 'row' : 'column', justifyContent: 'center',
+        alignItems: 'center', maxWidth: '100%', gap: 5 }]}>
+      {art ? <PartArt id={art} width={small ? 70 : 104} height={small ? 48 : 62} /> : <Icon name={icon || 'box'} color={ink} />}
+      <Text style={{ color: ink, fontSize: small ? 12 : 18, fontWeight: '800', textAlign: 'center', flexShrink: 1 }}>{label}</Text>
+      </View>
+      </SurfaceTone.Provider>
     </Pressable>
   </Animated.View>;
 }

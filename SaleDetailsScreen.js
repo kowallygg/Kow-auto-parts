@@ -49,7 +49,7 @@ export default function SaleDetailsScreen({ sale, part, archived, onEdit, onRetu
       <Text>QR: {qrOf(part)} · Cantitate: {sale.quantity || 0}</Text>
       <Text>{[part.carMake, part.carModel, part.year, part.oemCode, part.producerCode].filter(Boolean).join(' · ')}</Text>
       <Text>{[part.lotName || part.lotId, part.donorCarName, part.location, part.defectDetails].filter(Boolean).join(' · ')}</Text>
-      <Text>Preț inițial: {currencyText(sale.originalUnitPrice, sale.currency)} · Preț efectiv: {currencyText(sale.unitPrice, sale.currency)}</Text>
+      <Text>Preț inițial: {currencyText(sale.originalUnitPrice, sale.currency)} · Preț vânzare: {currencyText(sale.unitPrice, sale.currency)}</Text>
       <Text>Total: {currencyText(sale.total, sale.currency)}</Text>
       {sale.units?.map(unit => <Text key={unit.id}>{unit.label}: {unit.components.map(componentLabel).join(', ') || 'fără accesorii'}</Text>)}
       {!!sale.returnedAt && <Text style={{ color: theme.danger }}>Returnată la {sale.returnedAt} · {sale.returnReason} · {sale.returnExplanation}</Text>}
@@ -62,7 +62,7 @@ export default function SaleDetailsScreen({ sale, part, archived, onEdit, onRetu
       <SmartInput label="Dată (AAAA-LL-ZZ sau ISO)" value={date} onChangeText={setDate} />
       <SmartInput label="Client" value={customerName} onChangeText={setName} />
       <SmartInput label="Telefon client" value={customerPhone} onChangeText={setPhone} keyboardType="phone-pad" />
-      <SmartInput label="Preț efectiv" value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
+      <SmartInput label="Preț vânzare" value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
       {sale.currency && sale.currency !== 'RON' && <SmartInput label="Curs spre RON" value={rate} onChangeText={setRate} keyboardType="decimal-pad" />}
       <Button title="Salvează corecția" color={theme.success} disabled={busy || !price.trim()} onPress={() => run(() => onEdit({
         date, customerName, customerPhone, reason, unitPrice: Number(price.replace(',', '.')), exchangeRate: Number(rate.replace(',', '.')),

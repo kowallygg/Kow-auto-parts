@@ -1,3 +1,5 @@
+import InventoryCard, { Info, Price, Status } from './InventoryCard';
+import Icon from './Icon';
 import { Button, Pressable, Text, View } from './Chrome';
 import React, { useState } from 'react';
 
@@ -6,17 +8,18 @@ import { filteredSales, revenueRon, salePart } from '../domain/history';
 import { theme } from '../config/theme';
 
 const periods = [['all', 'Toate'], ['today', 'Azi'], ['week', '7 zile'], ['month', 'Luna curentă'], ['range', 'Interval']];
-export const currencyText = (value, currency = 'RON') => `${Number(value || 0).toFixed(2)} ${currency}`;
+export const currencyText = (value, currency = 'RON') => `${Number(value || 0).toLocaleString('ro-RO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
 
 export function HistoryChoice({ label, checked, onPress }) {
   return <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: checked }}
-    style={{ backgroundColor: checked ? theme.anthracite : theme.surface, borderRadius: 8, minHeight: 44, padding: 10, justifyContent: 'center' }}>
-    <Text style={{ color: checked ? theme.inverse : theme.text }}>{label}</Text>
+    style={{ backgroundColor: checked ? theme.ruby : theme.surface, borderRadius: 8, minHeight: 44, padding: 10, justifyContent: 'center' }}>
+    <Text style={{ color: checked ? theme.inverse : theme.ink }}>{label}</Text>
   </Pressable>;
 }
 
 export default function HistoryList({ sales, stock, onOpen }) {
-  const [filters, setFilters] = useState({ period: 'all', query: '', from: '', to: '', reverse: false, category: '', subcategory: '' });
+  const [showFilters, setShowFilters] = useState(false);
+  const [filters, setFilters] = useState({ period: 'all', query: '', from: '', to: '', reverse: true, category: '', subcategory: '' });
   const update = (key, value) => setFilters(current => ({ ...current, [key]: value, ...(key === 'category' ? { subcategory: '' } : {}) }));
   const items = sales.map(sale => salePart(sale, stock));
   const options = (key, label, entries) => [...new Map(entries.filter(item => item[key]).map(item => [item[key], item[label] || item[key]]))];
@@ -32,7 +35,13 @@ export default function HistoryList({ sales, stock, onOpen }) {
   const visible = usable ? filteredSales(sales, filters, stock) : [];
   const row = { flexDirection: 'row', flexWrap: 'wrap', gap: 5 };
   return <View style={{ gap: 8 }}>
-    <SmartInput label="Caută cod, QR sau nume" value={filters.query} onChangeText={value => update('query', value)} />
+    <Button title={filters.reverse ? 'Cele mai noi → cele mai vechi' : 'Cele mai vechi → cele mai noi'} color={theme.anthracite} icon="sort"
+      onPress={() => update('reverse', !filters.reverse)} />
+    <View style={{ flexDirection: 'row', gap: 6 }}>
+      <View style={{ flex: 1 }}><SmartInput placeholder="Caută cod, QR sau nume" value={filters.query} onChangeText={value => update('query', value)} search /></View>
+      <Button title="Filtre" icon="filter" onPress={() => setShowFilters(!showFilters)} />
+    </View>
+    {showFilters && <>
     <View style={row}>{periods.map(([key, label]) => <HistoryChoice key={key} label={label} checked={filters.period === key} onPress={() => update('period', key)} />)}</View>
     {filters.period === 'range' && <>
       <SmartInput label="De la (AAAA-LL-ZZ)" value={filters.from} onChangeText={value => update('from', value)} />
@@ -45,13 +54,21 @@ export default function HistoryList({ sales, stock, onOpen }) {
     {!!subs.length && <View style={row}>
       {[['', 'Toate subcategoriile'], ...subs].map(([key, label]) => <HistoryChoice key={key} label={label} checked={filters.subcategory === key} onPress={() => update('subcategory', key)} />)}
     </View>}
-    <Button title={filters.reverse ? 'Nou → vechi' : 'Vechi → nou'} color={theme.anthracite} onPress={() => update('reverse', !filters.reverse)} />
-    <Text style={{ fontWeight: '700' }}>{visible.length} vânzări · {currencyText(visible.reduce((sum, item) => sum + revenueRon(item), 0))}</Text>
-    {visible.map(sale => <Pressable accessibilityRole="button" key={sale.id} onPress={() => onOpen(sale)}
-      style={{ backgroundColor: theme.surface, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: theme.border }}>
-      <Text style={{ fontWeight: '700' }}>{salePart(sale, stock).partName}</Text>
-      <Text>{[sale.date ? new Date(sale.date).toLocaleDateString('ro-RO') : '', sale.qrCode, sale.customerName].filter(Boolean).join(' · ')}</Text>
-      <Text style={{ color: sale.returnedAt ? theme.danger : theme.ruby }}>{sale.returnedAt ? 'Returnată / anulată' : currencyText(sale.total, sale.currency)}</Text>
-    </Pressable>)}
+    </>}
+    <Text style={{ fontWeight: '800' }}>Ultimele vânzări ({visible.length}) · {currencyText(visible.reduce((sum, item) => sum + revenueRon(item), 0))}</Text>
+    {visible.map(sale => <InventoryCard key={sale.id} part={salePart(sale, stock)}
+      onOpen={() => onOpen(sale)}
+      heading={sale.date && Number.isFinite(Date.parse(sale.date)) ? <Text style={{ color: theme.ink, fontSize: 10 }}>
+        {new Date(sale.date).toLocaleDateString('ro-RO')}{'\n'}{new Date(sale.date).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' })}
+      </Text> : null}
+      footer={<Pressable onPress={() => onOpen(sale)} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 5 }} accessibilityRole="button">
+        <Info icon="user">{sale.customerName || 'Client nespecificat'}</Info>
+        <Info icon="phone">{sale.customerPhone || 'Telefon nespecificat'}</Info>
+        <Icon name="chevron" size={15} color={theme.ink} />
+      </Pressable>}>
+      <Status>Vândut</Status>
+      <Price>{currencyText(sale.total, sale.currency)}</Price>
+    </InventoryCard>)}
+
   </View>;
 }

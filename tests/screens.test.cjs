@@ -131,7 +131,7 @@ test('ecranele conectează stocul vechi, editarea defectului, vânzarea și publ
 
   await press(screen, 'Vinde piesa', 'TouchableOpacity');
   await press(screen, 'Gol', 'Pressable');
-  await change(screen, 'Preț efectiv pe bucată (RON)', '91,50');
+  await change(screen, 'Preț vânzare pe bucată (RON)', '91,50');
   await change(screen, 'Client', 'Client Test');
   await change(screen, 'Telefon client', '0700000000');
   await press(screen, 'Confirmă vânzarea', 'Button');
@@ -253,7 +253,7 @@ test('Ruby GT ascunde stocul epuizat și permite corecția și returul defect di
   assert.equal(screen.root.findAllByType('Image').some(node => node.props.source.uri === 'file:///original.jpg'), true);
   await press(screen, 'Editează vânzarea', 'Button');
   await change(screen, 'Motiv', 'Corectare');
-  await change(screen, 'Preț efectiv', '80');
+  await change(screen, 'Preț vânzare', '80');
   await press(screen, 'Salvează corecția', 'Button');
   assert.equal(env.snapshot().archivedSales[0].total, 80);
   await press(screen, 'Anulare / retur', 'Button');
@@ -325,4 +325,62 @@ test('toate butoanele de catalog randează fotografia asociată și au fallback 
   await act(async () => photos[0].props.onError());
   assert.equal(screen.root.findAllByType('Image').length, items.length - 1);
   assert.ok(screen.root.findAllByType('Path').length);
+});
+
+test('autocomplete memorează la confirmare și regăsește valoarea după remontare', async () => {
+  const env = fixture();
+  const SmartInput = env.load('components/SmartInput.js').default;
+  const form = initial => {
+    const [value, setValue] = React.useState(initial);
+    return React.createElement(SmartInput, { label: 'Marcă', catalog: 'carMake', value, onChangeText: setValue });
+  };
+  let screen;
+  await act(async () => { screen = render(React.createElement(form, '')); });
+  const input = screen.root.findByType('TextInput');
+  await act(async () => input.props.onChangeText('BMW'));
+  assert.equal(env.values.get('@kow_catalog_carMake'), undefined);
+  await act(async () => input.props.onEndEditing({ nativeEvent: { text: 'BMW' } }));
+  assert.deepEqual(JSON.parse(env.values.get('@kow_catalog_carMake')), [{ value: 'BMW', label: '' }]);
+  await act(async () => { screen = render(React.createElement(form, '')); });
+  await act(async () => screen.root.findByType('TextInput').props.onFocus({}));
+  await change(screen, 'Marcă', 'BM');
+  await press(screen, 'BMW', 'Pressable');
+  assert.equal(screen.root.findByType('TextInput').props.value, 'BMW');
+});
+
+test('autocomplete clienți găsește omonimii și completează perechea', async () => {
+  const env = fixture();
+  const CustomerFields = env.load('components/CustomerFields.js').default;
+  const sales = [
+    { customerName: 'Ion Popescu', customerPhone: '0711 111 111' },
+    { customerName: 'Ion Popescu', customerPhone: '0722 222 222' },
+  ];
+  function Form() {
+    const [name, onName] = React.useState('');
+    const [phone, onPhone] = React.useState('');
+    return React.createElement(CustomerFields, { sales, name, onName, phone, onPhone });
+  }
+  let screen;
+  await act(async () => { screen = render(React.createElement(Form)); });
+  await change(screen, 'Client', 'Ion');
+  assert.ok(screen.root.findAllByType('Text').some(node => text(node) === 'Ion Popescu · 0711 111 111'));
+  await press(screen, 'Ion Popescu · 0722 222 222', 'Pressable');
+  assert.deepEqual(screen.root.findAllByType('TextInput').map(node => node.props.value), ['Ion Popescu', '0722 222 222']);
+});
+
+test('cardurile de vânzări pornesc cu cele noi și pot inversa ordinea păstrând căutarea', async () => {
+  const env = fixture();
+  const History = env.load('components/HistoryList.js').default;
+  const sales = [
+    { id: 'old', date: '2021-08-03T11:00:00Z', partName: 'Bară veche', quantity: 1, total: 70 },
+    { id: 'new', date: '2024-08-03T11:00:00Z', partName: 'Bară nouă', quantity: 1, total: 90 },
+  ];
+  let screen;
+  await act(async () => { screen = render(React.createElement(History, { sales, stock: [], onOpen() {} })); });
+  const cards = () => screen.root.findAllByType('Pressable').map(node => node.props.accessibilityLabel).filter(label => label?.startsWith('Bară'));
+  assert.deepEqual(cards(), ['Bară nouă', 'Bară veche']);
+  await change(screen, 'Caută cod, QR sau nume', 'Bară');
+  await press(screen, 'Cele mai noi → cele mai vechi', 'Pressable');
+  assert.deepEqual(cards(), ['Bară veche', 'Bară nouă']);
+  assert.equal(screen.root.findByType('TextInput').props.value, 'Bară');
 });

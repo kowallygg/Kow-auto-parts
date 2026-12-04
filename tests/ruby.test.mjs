@@ -165,3 +165,32 @@ test('retururile succesive păstrează motivul, QR-ul opțional și auditul fiec
   assert.equal(returned.stock[0].qrCode, 'new-tag');
   assert.equal(returned.stock[0].lotId, stock.lotId);
 });
+
+test('defectele se pot republica cu QR nou și istoricul rămâne identic', async () => {
+  const { asNewStock } = await import('../domain/inventory.js');
+  const sold = saleOf(fixture());
+  const returned = returnSale(sold, 'sale', returnInput('defect'), now);
+  const old = returned.returnedDefects[0].part;
+  const newPart = asNewStock(old);
+  assert.equal(newPart.condition, 'Stare bună');
+  assert.equal(newPart.returns, undefined);
+  assert.equal(newPart.dateAdded, '');
+  assert.deepEqual(newPart.photos, old.photos);
+  assert.throws(() => putPart(returned, { ...newPart, qrCode: old.qrCode }), /QR/);
+  const updated = putPart(returned, { ...newPart, id: 'republished-defect', qrCode: 'republished-defect', quantity: 3 });
+  assert.equal(unitsOf(updated.stock[0]).length, 3);
+  assert.deepEqual(updated.returnAudit, returned.returnAudit);
+  assert.deepEqual(updated.returnedDefects, returned.returnedDefects);
+  assert.equal(allSales(updated).length, 0);
+});
+
+test('clientul se caută după cifrele telefonului și se deduplică după pereche', async () => {
+  const { customerSuggestions } = await import('../domain/customers.js');
+  const sales = [
+    { customerName: 'Ion Popescu', customerPhone: '0722 111 111' },
+    { customerName: 'Ion Popescu', customerPhone: '0722 222 222' },
+    { customerName: 'ION POPESCU', customerPhone: '0722111111' },
+  ];
+  assert.equal(customerSuggestions(sales, 'ion', 'name').length, 2);
+  assert.deepEqual(customerSuggestions(sales, '222222', 'phone'), [{ name: 'Ion Popescu', phone: '0722 222 222' }]);
+});

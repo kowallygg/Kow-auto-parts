@@ -16,18 +16,21 @@ export default function SmartInput({ catalog, label, entries = [], entryLabel = 
   }, [catalog]);
   const query = fold(props.value);
   const matches = focused && catalog ? findSuggestions([...entries, ...stored], query) : [];
+  const commit = value => {
+    if (catalog && fold(value)) remember(catalog, value, entryLabel).then(setStored)
+      .catch(() => Alert.alert('Eroare', 'Valoarea nu a putut fi memorată.'));
+  };
   return <View style={styles.group}>
     {!!label && <Text style={styles.label}>{label}</Text>}
     <TextInput placeholderTextColor="#64748b" accessibilityLabel={label || props.placeholder} {...props} style={[styles.input, props.style]}
       onFocus={event => { setFocused(true); props.onFocus?.(event); }}
-      onBlur={event => { setFocused(false); props.onBlur?.(event); }} />
+      onBlur={event => { setFocused(false); props.onBlur?.(event); }}
+      onEndEditing={event => { commit(event.nativeEvent?.text ?? props.value); props.onEndEditing?.(event); }} />
     {focused && !!catalog && <>
-      {matches.map(item => <Pressable key={JSON.stringify([item.value, item.label])} style={styles.option} onPress={() => props.onChangeText(item.value)}>
+      {matches.map(item => <Pressable key={JSON.stringify([item.value, item.label])} style={styles.option} onPress={() => { props.onChangeText(item.value); commit(item.value); setFocused(false); }}>
         <Text>{[item.value, item.label].filter(Boolean).join(' · ')}</Text>
       </Pressable>)}
-      {!!query && <Pressable style={styles.option} onPress={() => remember(catalog, props.value, entryLabel).then(setStored).catch(() => Alert.alert('Eroare', 'Valoarea nu a putut fi memorată.'))}>
-        <Text>+ Memorează valoarea</Text>
-      </Pressable>}
+
     </>}
   </View>;
 }
@@ -36,5 +39,5 @@ const styles = StyleSheet.create({
   group: { marginVertical: 3 },
   label: { color: theme.muted, marginBottom: 4, fontWeight: '600' },
   input: { borderWidth: 1, borderColor: theme.border, borderRadius: 8, padding: 9, color: theme.text, backgroundColor: theme.surface, minHeight: 40 },
-  option: { padding: 8, backgroundColor: theme.mutedSurface, marginTop: 2 },
+  option: { padding: 8, borderRadius: 12, backgroundColor: theme.mutedSurface, marginTop: 2 },
 });

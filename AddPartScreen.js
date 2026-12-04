@@ -10,7 +10,7 @@ import CaroserieExterior from './forms/caroserie/CaroserieExterior';
 import BaraFataForm from './forms/caroserie/BaraFataForm';
 
 import { normalizeQr, validQr, codeEntries } from './partSearch';
-import { fold, qrOf, unitsOf, matchesLegacyQr, componentsOf, codesOf } from './domain/inventory';
+import { fold, qrOf, matchesLegacyQr, componentsOf, codesOf } from './domain/inventory';
 import { RubyButton } from './components/RubyControls';
 import SmartInput from './components/SmartInput';
 import { CodeList } from './components/ComponentForm';
@@ -94,8 +94,7 @@ export default function AddPartScreen({
   const [category, setCategory] = useState(existingPart?.category || seed?.category || '');
   const [categories, setCategories] = useState([]);
   const [newCategory, setNewCategory] = useState('');
-  const [unitIndex, setUnitIndex] = useState(null);
-  const [unitRows, setUnitRows] = useState(existingPart?.units);
+  const historicalUnits = isEdit ? existingPart?.units : undefined;
   useEffect(() => { readCatalog('categories').then(setCategories).catch(() => {}); }, []);
   const mainCategories = [...categoryRegistry, ...categories.map(({ value }) => ({ id: 'custom:' + fold(value), label: value }))];
   const addCategory = async () => {
@@ -103,7 +102,6 @@ export default function AddPartScreen({
     if (!label || mainCategories.some(item => fold(item.label) === fold(label))) return;
     try {
       setCategories(await remember('categories', label));
-      setUnitRows(undefined);
       setCategory('custom:' + fold(label));
       setSelectedSubcategory(null);
       setNewCategory('');
@@ -126,11 +124,11 @@ export default function AddPartScreen({
   const [provenanceMode, setProvenanceMode] = useState(existingPart?.donorCarId ? 'car' : existingPart?.lotId ? 'lot' : 'none');
   const [selectedLotId, setSelectedLotId] = useState(existingPart?.lotId || null);
   const [selectedCarId, setSelectedCarId] = useState(existingPart?.donorCarId || null);
-  const draftState = JSON.stringify([category, selectedSubcategory, form, photos, provenanceMode, selectedLotId, selectedCarId, unitRows]);
+  const draftState = JSON.stringify([category, selectedSubcategory, form, photos, provenanceMode, selectedLotId, selectedCarId]);
   const initialDraft = useRef(draftState);
   useRouteBack(() => {
     if (qrScannerVisible) setQrScannerVisible(false);
-    else if (caroserieOpen) { setChoosingSubcategory(false); setCaroserieOpen(false); setUnitIndex(null); }
+    else if (caroserieOpen) { setChoosingSubcategory(false); setCaroserieOpen(false); }
     else if (!isSaving) confirmDiscard(initialDraft.current !== draftState, goBack);
     return true;
   });
@@ -185,7 +183,6 @@ export default function AddPartScreen({
     if (next.baraFata) next.baraFata = {
       ...next.baraFata, components: componentsOf(lastPart).map(item => ({ ...item, photos: [] })),
     };
-    setUnitRows(undefined);
     setForm(next); setPhotos([]); setQrValidated(false); setCategory(lastPart.category || '');
     setSelectedSubcategory(lastPart.subcategory ? {id:lastPart.subcategory,name:lastPart.subcategoryName} : null);
     setSelectedCarId(lastPart.donorCarId || null); setSelectedLotId(lastPart.lotId || null); setProvenanceMode(lastPart.donorCarId ? 'car' : lastPart.lotId ? 'lot' : 'none'); setCaroserieOpen(false);
@@ -362,15 +359,9 @@ export default function AddPartScreen({
       return;
     }
 
-    if (!isRestock && unitRows && unitRows.length !== quantity) {
-      Alert.alert('Cantitate invalidă', 'Cantitatea trebuie să corespundă exemplarelor fizice configurate.');
-      return;
-    }
-
     if (form.baraFata && selectedSubcategory?.id === 'bara_fata') {
-      const equipment = unitRows || [{ components: componentsOf(form) }];
-      const errors = equipment.map(unit => validatePdc(unit.components, unit.pdcTotal ?? (unitRows ? undefined : form.baraFata.pdcTotal ?? form.baraFata.sensorCount))).filter(Boolean);
-      if (errors.length) { Alert.alert('Grupuri PDC', errors[0]); return; }
+      const error = validatePdc(componentsOf(form), form.baraFata.pdcTotal ?? form.baraFata.sensorCount);
+      if (error) { Alert.alert('Grupuri PDC', error); return; }
       if (Number(form.baraFata.compatibleFrom) > Number(form.baraFata.compatibleTo) && form.baraFata.compatibleTo) {
         Alert.alert('Compatibilitate', 'Anul final trebuie să fie cel puțin egal cu anul de început.');
         return;
@@ -407,9 +398,12 @@ export default function AddPartScreen({
       baraFata: category === 'caroserie' && selectedSubcategory?.id === 'bara_fata' ? form.baraFata : null,
       id: isEdit ? existingPart.id : form.qrCode,
       qrCode: form.qrCode,
-      units: isRestock && unitRows?.length ? Array.from({ length: quantity }, (_, index) => ({
-        ...unitRows[index % unitRows.length], id: `${form.qrCode}/${index + 1}`, label: `Unitatea ${index + 1}`,
-      })) : unitRows,
+      units: historicalUnits && form.baraFata !== existingPart?.baraFata
+        ? historicalUnits.map(unit => JSON.stringify(componentsOf(existingPart)) === JSON.stringify(componentsOf(form)) ? unit : {
+          ...unit, ...(unit.originalComponents ? {} : { originalComponents: unit.components }),
+          components: componentsOf(form), pdcTotal: form.baraFata?.pdcTotal,
+        })
+        : historicalUnits,
       category,
       subcategory: selectedSubcategory?.id || '',
       subcategoryName: selectedSubcategory?.name || '',
@@ -479,20 +473,15 @@ export default function AddPartScreen({
             {selectedSubcategory.id === 'bara_fata' ? (
               <>
                 <BaraFataForm
-                  value={unitIndex === null ? form.baraFata : { ...form.baraFata, components: unitRows[unitIndex].components, pdcTotal: unitRows[unitIndex].pdcTotal, sensorCount: undefined }}
+                  value={form.baraFata}
                   photos={photos}
-                  equipmentOnly={unitIndex !== null}
-                  identificationOnly={unitIndex === null && !!unitRows}
                   stockParts={stockParts}
-                  onChange={value => {
-                    if (unitIndex === null) update('baraFata', value);
-                    else setUnitRows(rows => rows.map((unit, index) => index === unitIndex ? { ...unit, components: value.components, pdcTotal: value.pdcTotal } : unit));
-                  }}
+                  onChange={value => update('baraFata', value)}
                 />
 
                 <TouchableOpacity
                   style={styles.saveButton}
-                  onPress={unitIndex === null ? continueFromBaraFata : () => { setUnitIndex(null); setCaroserieOpen(false); }}
+                  onPress={continueFromBaraFata}
                 >
                   <Text style={styles.saveButtonText}>
                     ✓ Salvează datele și continuă
@@ -715,10 +704,9 @@ export default function AddPartScreen({
           <View style={styles.categoryGrid}>
             {mainCategories.map(item => (
               <RubyButton key={item.id} art={item.id} label={item.label} style={styles.categoryButton}
-                small haptic tone={category === item.id ? 'dark' : 'metal'}
+                small haptic tone={category === item.id ? 'ruby' : 'silver'}
                 onPress={() => {
                   if (item.id === category) return;
-                  setUnitRows(undefined);
                   setCategory(item.id);
                   setSelectedSubcategory(null);
                   setCaroserieOpen(item.id === 'caroserie');
@@ -752,12 +740,6 @@ export default function AddPartScreen({
             selectedSubcategory?.id === 'bara_fata' ? (
               <View style={styles.positionSection}>
                 <ActionButton label="Editează datele barei" onPress={() => setCaroserieOpen(true)} />
-                {(unitRows || Number(form.quantity) > 1) && (unitRows || unitsOf({ ...form, id: 'new' })).map((unit, index) =>
-                  <ActionButton key={unit.id} label={`Echipare · ${unit.label}`} onPress={() => {
-                    if (!unitRows) setUnitRows(unitsOf({ ...form, id: form.qrCode || String(Date.now()) }));
-                    setUnitIndex(index);
-                    setCaroserieOpen(true);
-                  }} />)}
                 <Text style={styles.label}>Poziție / parte</Text>
 
                 <View style={styles.positionGrid}>
@@ -898,7 +880,7 @@ export default function AddPartScreen({
           <Field
             label="Cantitate în stoc"
             value={form.quantity}
-            onChangeText={value => { if (!isEdit && (!unitRows || isRestock)) update('quantity', value); }}
+            onChangeText={value => { if (!isEdit) update('quantity', value); }}
             keyboardType="number-pad"
             placeholder="1"
           />

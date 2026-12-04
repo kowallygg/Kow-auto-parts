@@ -138,3 +138,28 @@ export function sellPart(state, request) {
     sales: [sale, ...state.sales], drafts: [...drafts, ...state.drafts], usedQr: [...new Set([...state.usedQr, sale.qrCode])],
   };
 }
+
+export function asNewStock(part, clearDefect = true) {
+  const { returns, parentQr, parentUnitId, returnedAt, returnReason, returnDestination, units, ...data } = part;
+  const unit = units?.[0];
+  const equipment = unit ? {
+    ...(part.baraFata ? { baraFata: { ...part.baraFata, components: unit.components, pdcTotal: unit.pdcTotal ?? part.baraFata.pdcTotal } }
+      : { components: unit.components }),
+  } : {};
+  return { ...data, ...equipment, id: '', qrCode: '', condition: clearDefect ? 'Stare bună' : part.condition, defectDetails: clearDefect ? '' : part.defectDetails, dateAdded: '' };
+}
+
+export function stockSummary(parts) {
+  const values = {};
+  let quantity = 0;
+  for (const part of parts) {
+    const units = Number(part.quantity ?? 1);
+    const raw = String(part.price || '');
+    const currency = part.currency || raw.match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON';
+    let amount = raw.match(/\d[\d.,\s]*/)?.[0].replace(/\s/g, '') || '0';
+    if (amount.includes(',')) amount = amount.replace(/\./g, '').replace(',', '.');
+    values[currency] = (values[currency] || 0) + (Number(amount) || 0) * units;
+    quantity += units;
+  }
+  return { values, quantity };
+}

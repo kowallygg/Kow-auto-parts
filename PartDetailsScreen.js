@@ -142,6 +142,7 @@ export default function PartDetailsScreen({
   part,
   goBack,
   onSellPart,
+  customerSales,
   onEdit,
   onDelete,
   lots = [],
@@ -426,7 +427,7 @@ export default function PartDetailsScreen({
         </View>
       </Modal>
 
-      {saleModalVisible && <SaleModal part={part} onSell={onSellPart} onClose={() => setSaleModalVisible(false)} />}
+      {saleModalVisible && <SaleModal part={part} customerSales={customerSales} onSell={onSellPart} onClose={() => setSaleModalVisible(false)} />}
       {shareVisible && <ShareManager part={part} donor={linkedCar} onClose={() => setShareVisible(false)} />}
     </View>
   );

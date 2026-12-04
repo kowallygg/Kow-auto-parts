@@ -1,3 +1,4 @@
+import { asNewStock, stockSummary } from './domain/inventory';
 import AppHeader, { RouteBack } from './components/AppHeader';
 import ReturnedDefectsScreen from './ReturnedDefectsScreen';
 import CaroserieExterior from './forms/caroserie/CaroserieExterior';
@@ -379,15 +380,15 @@ export default function App() {
     setSaleId(sale.id);
     setCurrentScreen('sale-details');
   };
-  const beginRestock = part => {
-    setRestock(part);
+  const beginRestock = (part, clean = false) => {
+    setRestock(asNewStock(part, clean));
     setCurrentScreen('restock');
   };
   const mutate = async transform => { syncInventory(await inventory.update(state => archiveDue(transform(state)))); };
 
   const renderScreen = screen => {
-  if (screen === 'defects') return <ReturnedDefectsScreen items={ledger.returnedDefects || []}
-    onDelete={id => mutate(state => deleteReturnedDefect(state, id))} />;
+  if (screen === 'defects') return nav(<ReturnedDefectsScreen items={ledger.returnedDefects || []} onRestock={part => beginRestock(part, true)}
+    onDelete={id => mutate(state => deleteReturnedDefect(state, id))} />, screen);
   if (screen === 'categories') return <ScrollView contentContainerStyle={{ padding: 14, gap: 8 }}>
     {categoryRegistry.map(item => <RubyButton key={item.id} label={item.label} art={item.id}
       onPress={() => { setCatalogTitle(item.label); setCatalogSeed({ category: item.id }); setCurrentScreen(item.id === 'caroserie' ? 'bodywork' : 'add'); }} />)}
@@ -458,6 +459,7 @@ export default function App() {
         part={selectedPart}
         goBack={pop}
         onSellPart={handleSellPart}
+        customerSales={[...sales, ...(ledger.returnAudit || [])]}
         onEdit={() => setCurrentScreen('edit')}
         onDelete={() => handleDeletePart(selectedPart.id)}
         lots={lots}
@@ -518,15 +520,10 @@ export default function App() {
     );
   }
 
-  const valuations = {};
-  for (const part of active) {
-    const currency = part.currency || String(part.price || '').match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON';
-    const value = Number(String(part.price || '0').match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(',', '.')) || 0;
-    valuations[currency] = (valuations[currency] || 0) + value * Number(part.quantity ?? 1);
-  }
+  const { values: valuations, quantity } = stockSummary(active);
   const todayRevenue = filteredSales(sales, { period: 'today' }, stockParts).reduce((sum, sale) => sum + revenueRon(sale), 0);
   return <HomeScreen navigateTo={navigate} valuations={valuations} todayRevenue={todayRevenue}
-    count={active.reduce((count, part) => count + Number(part.quantity ?? 1), 0)} draftCount={drafts.length}
+    count={quantity} draftCount={drafts.length}
     query={searchQuery} onQueryChange={setSearchQuery}
     results={normalizedSearch ? (
           <View style={styles.searchResults}>
@@ -602,7 +599,7 @@ export default function App() {
           </View>
         ) : null} />;
   };
-  const names = { stock: 'Stoc piese', sales: 'Vânzări și rapoarte', archive: 'Arhivă și coș', defects: 'Piese defecte returnate',
+  const names = { stock: 'Stoc piese', sales: 'Vânzări', archive: 'Arhivă și coș', defects: 'Piese defecte returnate',
     settings: 'Setări', drafts: 'De postat', categories: 'Categorii', bodywork: catalogTitle, scan: 'Scanează QR',
     add: 'Adaugă piesă', edit: 'Editează piesa', 'draft-edit': 'Editează ciorna', restock: 'Adaugă din nou în stoc',
     details: 'Detalii piesă', 'sale-details': 'Detalii vânzare', cars: 'Mașini', lots: 'Loturi' };
@@ -617,7 +614,9 @@ export default function App() {
         return <RouteBack.Provider key={screen} value={registerByScreen.current[screen]}>
           <View style={{ flex: 1, display: screen === currentScreen ? 'flex' : 'none' }} accessibilityElementsHidden={screen !== currentScreen}
             importantForAccessibility={screen === currentScreen ? 'auto' : 'no-hide-descendants'}>
-            {screen !== 'home' && <AppHeader title={names[screen]} onBack={handleBack} />}
+            {['stock', 'sales', 'defects'].includes(screen) && <View style={{ paddingHorizontal: 8 }}><Brand /></View>}
+            {screen !== 'home' && <AppHeader title={names[screen]} onBack={handleBack}
+              action={screen === 'stock' ? { title: 'Adaugă piesă', onPress: () => navigate('add') } : undefined} />}
             {(screen !== 'scan' || currentScreen === 'scan') && renderScreen(screen)}
           </View>
         </RouteBack.Provider>;
