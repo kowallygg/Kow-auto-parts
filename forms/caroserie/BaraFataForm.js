@@ -1,5 +1,6 @@
+import { Button, Pressable, Text, View } from '../../components/Chrome';
 import React, { useEffect, useState } from 'react';
-import { Alert, Button, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
 import { bumperGroups, bumperTypes } from '../../config/bumper';
 import { codesOf, componentsOf, fold, identity } from '../../domain/inventory';
 import { readCatalog, remember } from '../../storage/catalog';
@@ -151,6 +152,6 @@ const styles = StyleSheet.create({
   section: { backgroundColor: theme.surface, padding: 10, marginVertical: 6, borderWidth: 1, borderColor: theme.border, borderRadius: 10 },
   title: { color: theme.text, fontWeight: '700', fontSize: 16, marginBottom: 6 },
   option: { flexDirection: 'row', gap: 8, alignItems: 'center', minHeight: 44, flexWrap: 'wrap', borderBottomWidth: 1, borderColor: '#f1f5f9' },
-  checkbox: { width: 18, height: 18, borderWidth: 1, borderColor: '#64748b', borderRadius: 4 },
+  checkbox: { width: 18, height: 18, borderWidth: 1, bordercolor: theme.text, borderRadius: 4 },
   checked: { backgroundColor: '#15803d', borderColor: '#15803d' },
 });

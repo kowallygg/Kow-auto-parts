@@ -2,6 +2,10 @@ import React from 'react';
 import Svg, { Path } from 'react-native-svg';
 
 const paths = {
+  back: 'M15 4l-8 8 8 8', chevron: 'M9 5l7 7-7 7', check: 'M4 13l5 5L20 6',
+  trash: 'M4 6h16M9 6V3h6v3M6 6l1 14h10l1-14M10 10v6m4-6v6',
+  report: 'M3 20h18M6 16v-4h3v4m3 0V8h3v8m3 0V4h3v12',
+  truck: 'M2 5h12v12H2zm12 4h4l4 4v4h-8M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm12 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
   add: 'M12 5v14M5 12h14',
   scan: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6m4-3h10',
   box: 'M3 7l9-4 9 4v10l-9 4-9-4V7zm0 0l9 4 9-4m-9 4v10',

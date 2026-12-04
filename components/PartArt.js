@@ -1,11 +1,14 @@
-import React from 'react';
-import { Image, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Image, View } from 'react-native';
 import { partAssets } from '../config/partAssets';
+import Icon from './Icon';
 
 export default function PartArt({ id, width = 90, height = 66 }) {
   const item = partAssets[id];
-  return item ? <Image source={item.source} resizeMode="contain" accessibilityIgnoresInvertColors style={{ width, height }} /> :
-    <View style={{ minHeight: 34, justifyContent: 'center' }}>
-      <Text style={{ color: '#475569', fontSize: 11 }}>Imagine indisponibilă</Text>
-    </View>;
+  const [unavailable, setUnavailable] = useState(null);
+  return <View style={{ width, height, maxWidth: '100%', padding: 3, borderRadius: 10, backgroundColor: '#343941', alignItems: 'center', justifyContent: 'center' }}>
+    {item && unavailable !== id ? <Image source={item.source} resizeMode="contain" resizeMethod="scale"
+      onError={() => setUnavailable(id)} accessibilityIgnoresInvertColors style={{ width: '100%', height: '100%' }} /> :
+      <Icon name="box" color="#E4E8EF" size={28} />}
+  </View>;
 }

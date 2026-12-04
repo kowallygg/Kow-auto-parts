@@ -1,51 +1,30 @@
 import React, { useRef } from 'react';
-import { Animated, Image, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { Animated, Image, Pressable, Vibration } from 'react-native';
 import { branding } from '../config/branding';
 import { theme } from '../config/theme';
+import { ChromeFinish, Text } from './Chrome';
 import Icon from './Icon';
 import PartArt from './PartArt';
 
-const tones = {
-  metal: ['#FFFFFF', '#E6E8EB', '#B4B8C0', theme.text],
-  ruby: ['#C84352', '#9B111E', '#630711', theme.inverse],
-  dark: ['#4C525B', '#292D33', '#08090B', theme.inverse],
-};
+export const MetalSurface = ChromeFinish;
 
-export function MetalSurface({ tone = 'metal' }) {
-  const [light, center, dark] = tones[tone];
-  return <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
-    <Defs><LinearGradient id="finish" x1="0%" y1="0%" x2="0%" y2="100%">
-      <Stop offset="0" stopColor={light} /><Stop offset="0.35" stopColor={center} />
-      <Stop offset="0.39" stopColor={center} /><Stop offset="1" stopColor={dark} />
-    </LinearGradient></Defs>
-    <Rect width="100%" height="100%" fill="url(#finish)" />
-  </Svg>;
-}
-
-export function RubyButton({ label, onPress, art, icon, tone = 'metal', style, small = false, haptic = false }) {
+export function RubyButton({ label, onPress, art, icon, tone = 'dark', style, small = false, horizontal = false, haptic = false }) {
   const scale = useRef(new Animated.Value(1)).current;
   const animate = value => Animated.spring(scale, { toValue: value, useNativeDriver: true, speed: 28, bounciness: 2 }).start();
-  const color = tones[tone][3];
-  return <Animated.View style={[styles.shell, style, { transform: [{ scale }] }]}>
+  return <Animated.View style={[style, { transform: [{ scale }], borderRadius: 16, backgroundColor: theme.black, elevation: 3 }]}>
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPressIn={() => animate(0.96)} onPressOut={() => animate(1)}
       onPress={() => { if (haptic) Vibration?.vibrate?.(9); onPress(); }}
-      style={[styles.button, small && styles.small, { borderColor: tone === 'metal' ? '#fff' : tones[tone][0] }]}>
-      <MetalSurface tone={tone} />
-      {art ? <PartArt id={art} width={small ? 56 : 104} height={small ? 42 : 62} /> : icon && <Icon name={icon} color={color} />}
-      <Text style={{ color, fontSize: small ? 12 : 16, fontWeight: '800', textAlign: 'center' }}>{label}</Text>
+      style={{ minHeight: small ? 53 : 55, borderRadius: 16, gap: 5, paddingVertical: 7, paddingHorizontal: 5,
+        flexDirection: !small || horizontal ? 'row' : 'column', justifyContent: 'center', alignItems: 'center' }}>
+      <MetalSurface tone={tone === 'metal' ? 'dark' : tone} />
+      {art ? <PartArt id={art} width={small ? 70 : 104} height={small ? 48 : 62} /> : <Icon name={icon || 'box'} color={theme.text} />}
+      <Text style={{ fontSize: small ? 12 : 16, fontWeight: '800', textAlign: 'center', flexShrink: 1 }}>{label}</Text>
     </Pressable>
   </Animated.View>;
 }
 
 export function Brand({ compact = false }) {
-  const source = compact ? branding.compact : branding.full;
-  return <Image source={source} resizeMode="contain" accessibilityLabel={compact ? "KOW" : "KOW Auto Parts, Professional Inventory"}
-    style={{ width: compact ? 116 : 230, maxWidth: '100%', aspectRatio: compact ? 800 / 149 : 2, flexShrink: 1 }} />;
+  return <Image source={compact ? branding.compact : branding.panorama} resizeMode="contain"
+    accessibilityLabel={compact ? 'KOW' : 'KOW Auto Parts, Professional Inventory'}
+    style={{ width: compact ? 116 : '100%', aspectRatio: compact ? 800 / 149 : 853 / 224 }} />;
 }
-
-const styles = StyleSheet.create({
-  shell: { borderRadius: 12, backgroundColor: '#757B84', elevation: 4, shadowColor: '#08090B', shadowOpacity: 0.3, shadowRadius: 5, shadowOffset: { width: 0, height: 3 } },
-  button: { minHeight: 54, gap: 7, padding: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 12, overflow: 'hidden' },
-  small: { minHeight: 48, paddingVertical: 5, paddingHorizontal: 3, flexDirection: 'column', gap: 2 },
-});

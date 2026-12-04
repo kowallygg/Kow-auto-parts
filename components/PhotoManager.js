@@ -1,6 +1,7 @@
+import { Button, Pressable, Text, View } from './Chrome';
 import { theme } from '../config/theme';
 import React, { useState } from 'react';
-import { Button, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Modal, ScrollView, StyleSheet } from 'react-native';
 import { collectPhotos } from '../services/photos';
 
 export function PhotoGallery({ photos = [], onRemove, onPress }) {

@@ -1,5 +1,7 @@
+import AppHeader from './AppHeader';
+import { Button, Pressable, Text, View } from './Chrome';
 import React, { useState } from 'react';
-import { Alert, Button, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Modal, ScrollView } from 'react-native';
 import { componentLabel, unitsOf } from '../domain/inventory';
 import { makeListing } from '../domain/listing';
 import { shareListing } from '../services/share';
@@ -22,9 +24,8 @@ export default function ShareManager({ part, donor, onClose }) {
     if (await sendOnWhatsApp(part, donor, options.filter(option => selected.includes(option.key)).map(option => option.item))) onClose();
   };
   return <Modal animationType="slide" onRequestClose={onClose}>
-    <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 44, gap: 10, flexGrow: 1, backgroundColor: theme.background }}>
-      <Button title="Închide" onPress={onClose} />
-      <Text style={{ fontSize: 19, fontWeight: '700' }}>Trimite doar accesoriu</Text>
+    <AppHeader title="Trimite doar accesoriu" onBack={onClose} />
+    <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 8, gap: 10, flexGrow: 1, backgroundColor: theme.background }}>
       {options.map(({ key, item, unit }) => {
         const checked = selected.includes(key);
         return <Pressable key={key} accessibilityRole="checkbox" accessibilityState={{ checked }}

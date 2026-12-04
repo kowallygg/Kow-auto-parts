@@ -1,5 +1,6 @@
+import { Button, Text, View } from './components/Chrome';
 import React, { useState } from 'react';
-import { Alert, Button, ScrollView, Text, View } from 'react-native';
+import { Alert, ScrollView } from 'react-native';
 import HistoryList, { HistoryChoice } from './components/HistoryList';
 import SmartInput from './components/SmartInput';
 import { PhotoGallery } from './components/PhotoManager';
@@ -17,8 +18,7 @@ export default function ArchiveScreen({ state, goBack, onOpenSale, onRestock, on
     catch (error) { Alert.alert('Acțiunea nu a fost salvată', error.message); }
   };
   const items = tab === 'trash' ? state.trash : state.archivedParts;
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingTop: 44, gap: 8, flexGrow: 1, backgroundColor: theme.background }}>
-    <Button title="Înapoi" color={theme.anthracite} onPress={goBack} />
+  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingTop: 8, gap: 8, flexGrow: 1, backgroundColor: theme.background }}>
     <Text style={{ fontSize: 24, fontWeight: '800' }}>Arhivă și coș</Text>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
       {[['sales', 'Vânzări arhivate'], ['parts', 'Piese arhivate'], ['trash', `Coș (${state.trash.length})`]].map(([key, label]) =>

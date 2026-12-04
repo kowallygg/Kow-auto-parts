@@ -87,6 +87,7 @@ function restore(state, part, preferredQr, newQr, allowMerge = false) {
     const combined = [...unitsOf(existing), ...units];
     if (new Set(combined.map(unit => unit.id)).size !== combined.length) throw new Error('Unitățile se suprapun. Folosește un QR nou.');
     return { stock: state.stock.map(item => item === existing ? { ...item, quantity: combined.length, units: combined,
+      returns: [...new Map([...(item.returns || []), ...(part.returns || [])].map(record => [record.saleId, record])).values()],
       photos: [...new Set([...(item.photos || []), ...(part.photos || [])])] } : item), usedQr: state.usedQr };
   }
   const id = newQr || existing?.id || (state.stock.some(item => item.id === part.id) ? identity() : part.id);
@@ -94,22 +95,48 @@ function restore(state, part, preferredQr, newQr, allowMerge = false) {
   return { stock: [saved, ...state.stock.filter(item => item !== existing && item.id !== id)], usedQr: [...new Set([...state.usedQr, qr])] };
 }
 
+export function migrateReturns(state) {
+  const historical = allSales(state).filter(sale => sale.returnedAt);
+  const oldDefects = state.archivedParts.filter(item => item.kind === 'defect');
+  if (state.returnAudit && state.returnedDefects && !historical.length && !oldDefects.length) return state;
+  return { ...state,
+    sales: state.sales.filter(sale => !sale.returnedAt),
+    archivedSales: state.archivedSales.filter(sale => !sale.returnedAt),
+    archivedParts: state.archivedParts.filter(item => item.kind !== 'defect'),
+    returnAudit: [...(state.returnAudit || []), ...historical],
+    returnedDefects: [...(state.returnedDefects || []), ...oldDefects],
+  };
+}
+
 export function returnSale(state, id, input, now = new Date().toISOString()) {
-  return changeSale(state, id, sale => {
-    if (sale.returnedAt) throw new Error('Vânzarea a fost deja anulată sau returnată.');
-    if (!['stock', 'defect'].includes(input.destination) || !input.reason?.trim() || !input.explanation?.trim()) {
-      throw new Error('Completează motivul, explicația și destinația returului.');
-    }
-    const original = salePart(sale, state.stock);
-    const part = { ...original, units: sale.units || unitsOf(original).map(unit => ({ ...unit, id: `retur/${sale.id}/${unit.id}` })) };
-    const entry = { ...sale, returnedAt: now, returnDestination: input.destination, returnReason: input.reason.trim(),
-      returnExplanation: input.explanation.trim(), originalPart: sale.originalPart || original,
-      audit: audit(sale, 'Retur', now, { reason: input.reason.trim(), buyer: sale.customerName, reversedRon: revenueRon(sale) }) };
-    if (input.destination === 'stock') return { entry, ...restore(state, part, qrOf(part), input.newQr || '', true) };
-    return { entry, archivedParts: [{ id: `retur/${id}`, date: now, kind: 'defect',
-      part: { ...part, condition: 'Defectă', defectDetails: [part.defectDetails, input.explanation.trim()].filter(Boolean).join('\n') },
-    }, ...state.archivedParts] };
-  });
+  state = migrateReturns(state);
+  if (state.returnAudit.some(item => item.id === id)) throw new Error('Vânzarea a fost deja anulată sau returnată.');
+  const sale = allSales(state).find(item => item.id === id);
+  if (!sale) throw new Error('Vânzarea nu mai există.');
+  const reason = input.reason?.trim();
+  if (!['stock', 'defect'].includes(input.destination) || !reason) throw new Error('Completează motivul și destinația returului.');
+  const original = salePart(sale, state.stock);
+  const originalUnits = unitsOf(original);
+  const units = sale.units || originalUnits.map(unit => ({ ...unit, id: `retur/${sale.id}/${unit.id}` }));
+  const record = { saleId: id, date: now, reason };
+  const part = { ...original, units, returns: [...(original.returns || []), record] };
+  const preferredQr = qrOf(part);
+  const newQr = input.newQr && input.newQr !== preferredQr ? input.newQr : '';
+  if (newQr && (!validQr(newQr) || state.usedQr.includes(newQr) || matchesLegacyQr(state.legacyQr || [], newQr)
+    || state.stock.some(item => item.id === newQr || qrOf(item) === newQr))) throw new Error('Noul QR este deja folosit sau invalid.');
+  const entry = { ...sale, returnedAt: now, returnDestination: input.destination, returnReason: reason,
+    returnQr: newQr || preferredQr, originalPart: sale.originalPart || original,
+    audit: audit(sale, 'Retur', now, { reason, buyer: sale.customerName, reversedRon: revenueRon(sale) }) };
+  const next = { ...state, sales: state.sales.filter(item => item.id !== id),
+    archivedSales: state.archivedSales.filter(item => item.id !== id), returnAudit: [entry, ...state.returnAudit] };
+  if (input.destination === 'stock') return { ...next, ...restore(state, part, preferredQr, newQr, true) };
+  return { ...next, usedQr: [...new Set([...state.usedQr, newQr || preferredQr].filter(validQr))],
+    returnedDefects: [{ id: `retur/${id}`, date: now, reason, kind: 'defect',
+      part: { ...part, qrCode: newQr || preferredQr, condition: 'Defectă' } }, ...state.returnedDefects] };
+}
+
+export function deleteReturnedDefect(state, id) {
+  return { ...state, returnedDefects: state.returnedDefects.filter(item => item.id !== id) };
 }
 
 export function trashPart(state, id, now = new Date().toISOString()) {

@@ -1,5 +1,5 @@
 const provenance = {
-  source: 'Ilustrație fotorealistă generată pentru proiect cu OpenAI ImageGen',
+  provenance: 'Ilustrație fotorealistă generată pentru proiect cu OpenAI ImageGen',
   license: 'Asset generat pentru proiect, fără fotografie terță incorporată',
 };
 

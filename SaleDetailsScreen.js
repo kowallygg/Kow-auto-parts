@@ -1,5 +1,9 @@
+import AppHeader, { useRouteBack, confirmDiscard } from './components/AppHeader';
+import { Button, Text, View } from './components/Chrome';
+import QrScannerScreen from './QrScannerScreen';
+import { Modal } from 'react-native';
 import React, { useRef, useState } from 'react';
-import { Alert, Button, ScrollView, Text, View } from 'react-native';
+import { Alert, ScrollView } from 'react-native';
 import SmartInput from './components/SmartInput';
 import { PhotoGallery } from './components/PhotoManager';
 import { currencyText } from './components/HistoryList';
@@ -14,10 +18,18 @@ export default function SaleDetailsScreen({ sale, part, archived, onEdit, onRetu
   const [customerName, setName] = useState(sale.customerName || '');
   const [customerPhone, setPhone] = useState(sale.customerPhone || '');
   const [reason, setReason] = useState('');
-  const [explanation, setExplanation] = useState('');
+  const [scanner, setScanner] = useState(false);
   const [newQr, setNewQr] = useState('');
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
+  useRouteBack(() => {
+    if (scanner) setScanner(false);
+    else if (mode && !busy) confirmDiscard(!!(reason || newQr || (mode === 'edit' &&
+      (date !== sale.date || price !== String(sale.unitPrice ?? 0) || customerName !== (sale.customerName || '') ||
+       customerPhone !== (sale.customerPhone || '') || rate !== String(sale.exchangeRate ?? '')))), () => setMode(''));
+    else if (!busy) goBack();
+    return true;
+  });
   const run = async action => {
     if (lock.current) return;
     lock.current = true;
@@ -27,9 +39,8 @@ export default function SaleDetailsScreen({ sale, part, archived, onEdit, onRetu
     finally { lock.current = false; setBusy(false); }
   };
   return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{
-    padding: 16, paddingTop: 44, gap: 9, flexGrow: 1, backgroundColor: theme.background,
+    padding: 16, paddingTop: 8, gap: 9, flexGrow: 1, backgroundColor: theme.background,
   }}>
-    <Button title="Înapoi" color={theme.anthracite} onPress={goBack} />
     <Text style={{ fontSize: 24, fontWeight: '800' }}>{part.partName}</Text>
     <PhotoGallery photos={allPartPhotos(sale.originalPart || part)} />
     <View style={{ padding: 12, borderRadius: 12, backgroundColor: theme.surface, gap: 5 }}>
@@ -58,10 +69,15 @@ export default function SaleDetailsScreen({ sale, part, archived, onEdit, onRetu
       }))} />
     </>}
     {mode === 'return' && <>
-      <SmartInput label="Explicații" value={explanation} onChangeText={setExplanation} multiline />
+      <Text>QR actual: {qrOf(part)}</Text>
       <SmartInput label="QR nou, doar dacă originalul e indisponibil" value={newQr} onChangeText={setNewQr} autoCapitalize="none" />
-      <Button title="Reintrodu în stoc" color={theme.success} disabled={busy} onPress={() => run(() => onReturn({ destination: 'stock', reason, explanation, newQr }))} />
-      <Button title="Marchează ca defectă" color={theme.danger} disabled={busy} onPress={() => run(() => onReturn({ destination: 'defect', reason, explanation }))} />
+      <Button title="Scanează QR nou" onPress={() => setScanner(true)} />
+      {scanner && <Modal onRequestClose={() => setScanner(false)}>
+        <AppHeader title="Scanează QR nou" onBack={() => setScanner(false)} />
+        <QrScannerScreen onClose={() => setScanner(false)} onCodeScanned={code => { setNewQr(code); setScanner(false); }} />
+      </Modal>}
+      <Button title="Reintrodu în stoc" color={theme.success} disabled={busy} onPress={() => run(() => onReturn({ destination: 'stock', reason, newQr }))} />
+      <Button title="Marchează ca defectă" color={theme.danger} disabled={busy} onPress={() => run(() => onReturn({ destination: 'defect', reason, newQr }))} />
     </>}
     {!!sale.audit?.length && <View style={{ gap: 6 }}>
       <Text style={{ fontWeight: '800' }}>Istoric corecții și retururi</Text>

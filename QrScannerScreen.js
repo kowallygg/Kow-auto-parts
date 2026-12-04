@@ -1,13 +1,8 @@
+import { Text, TouchableOpacity, View } from './components/Chrome';
 import { theme } from './config/theme';
 
 import React, { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, StyleSheet } from 'react-native';
 import { CameraView, Camera } from 'expo-camera';
 
 export default function QrScannerScreen({ onCodeScanned, onClose }) {

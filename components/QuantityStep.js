@@ -1,5 +1,6 @@
+import { Button, Text, TextInput, View } from './Chrome';
 import React from 'react';
-import { Button, Text, TextInput, View } from 'react-native';
+
 import { theme } from '../config/theme';
 
 export default function QuantityStep({ label, value, onChange, min = 1, max }) {

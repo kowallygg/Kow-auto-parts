@@ -1,15 +1,10 @@
+import { Text, TouchableOpacity, View } from './components/Chrome';
 import HistoryList from './components/HistoryList';
 import { revenueRon } from './domain/history';
 import { theme } from './config/theme';
 
 import React, { useMemo, useState } from 'react';
-import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 
 const toNumber = value => {
   const number = Number(String(value ?? '0').replace(',', '.'));
@@ -455,13 +450,7 @@ export default function SalesScreen({
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={goBack} style={styles.backButton}>
-          <Text style={styles.backButtonText}>‹ Înapoi</Text>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Financiar</Text>
-        <View style={{ width: 60 }} />
-      </View>
+
 
       {renderTabs()}
 
@@ -653,7 +642,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   saleBadge: {
-    color: theme.success,
+    color: theme.positiveText,
     backgroundColor: 'rgba(16, 185, 129, 0.12)',
     paddingHorizontal: 9,
     paddingVertical: 5,
@@ -679,7 +668,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   totalValue: {
-    color: theme.success,
+    color: theme.positiveText,
     fontSize: 21,
     fontWeight: '800',
     marginTop: 4,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import { categoryRegistry, bodyworkSubcategories } from '../config/categories.js';
 import { migrate, putPart, sellPart, unitsOf } from '../domain/inventory.js';
-import { activeStock, allSales, archiveDue, editSale, expired, filteredSales, returnSale, revenueRon, salePart, actOnTrash, trashPart } from '../domain/history.js';
+import { activeStock, allSales, archiveDue, editSale, expired, filteredSales, returnSale, revenueRon, salePart, actOnTrash, trashPart, migrateReturns, deleteReturnedDefect } from '../domain/history.js';
 import { groupQuantity, pdcName, validatePdc } from '../domain/pdc.js';
 import { makeListing } from '../domain/listing.js';
 import { createInventory, snapshotKey } from '../storage/snapshot.js';
@@ -49,8 +49,8 @@ test('returul în stoc reface unitatea exactă, lotul și QR original și invers
   assert.equal(restored.stock[0].quantity, 2);
   assert.equal(restored.stock[0].qrCode, stock.qrCode);
   assert.equal(restored.stock[0].lotId, stock.lotId);
-  assert.equal(revenueRon(restored.sales[0]), 0);
-  assert.equal(restored.sales[0].audit[0].reversedRon, 75);
+  assert.equal(revenueRon(restored.returnAudit[0]), 0);
+  assert.equal(restored.returnAudit[0].audit[0].reversedRon, 75);
   assert.throws(() => returnSale(restored, 'sale', returnInput('stock')), /deja/);
 });
 
@@ -61,8 +61,8 @@ test('returul după vânzare goală păstrează accesoriile în ciorne; returul 
   assert.equal(returned.stock[0].units.find(unit => unit.id === unitsOf(stock)[0].id).components.length, 0);
   const defect = returnSale(archiveDue(sold, Date.parse(now)), 'sale', returnInput('defect'), now);
   assert.equal(defect.stock[0].quantity, 1);
-  assert.equal(defect.archivedParts[0].kind, 'defect');
-  assert.equal(revenueRon(defect.archivedSales[0]), 0);
+  assert.equal(defect.returnedDefects[0].kind, 'defect');
+  assert.equal(revenueRon(defect.returnAudit[0]), 0);
 });
 
 test('retipează QR la retur dacă locul original este ocupat; republicarea lasă finanțele intacte', () => {
@@ -104,19 +104,20 @@ test('starea SQLite veche primește colecții noi și eșecul returului nu inver
   const sold = saleOf(fixture());
   const { archivedSales, archivedParts, trash, ...old } = sold;
   const data = new Map([[snapshotKey, JSON.stringify(old)]]);
-  let fail = true;
+  let fail = false;
   const adapter = { getItem: async key => data.get(key), setItem: async (key, value) => {
     if (fail) { fail = false; throw new Error('IO'); }
     data.set(key, value);
   } };
   const store = createInventory(adapter);
   assert.deepEqual((await store.load()).trash, []);
+  fail = true;
   await assert.rejects(store.update(state => returnSale(state, 'sale', returnInput('defect'), now)), /IO/);
   assert.equal(revenueRon(JSON.parse(data.get(snapshotKey)).sales[0]), 75);
   await store.update(state => returnSale(state, 'sale', returnInput('defect'), now));
   const reopened = await createInventory(adapter).load();
-  assert.equal(revenueRon(reopened.sales[0]), 0);
-  assert.equal(reopened.archivedParts.length, 1);
+  assert.equal(revenueRon(reopened.returnAudit[0]), 0);
+  assert.equal(reopened.returnedDefects.length, 1);
 });
 
 test('WhatsApp include linii goale și numai fotografiile alese pentru accesoriile selectate', () => {
@@ -138,4 +139,29 @@ test('toate cheile grafice predefinite folosesc WebP local cu dimensiune sub 30 
     assert.ok(statSync(file).size < 30_000);
     assert.equal(readFileSync(file).subarray(8, 12).toString(), 'WEBP');
   }
+});
+
+test('migrarea retururilor istorice mută doar defectele și ascunde tranzacțiile vechi fără să inverseze încasările din nou', () => {
+  const sold = saleOf(fixture());
+  const entry = { ...sold.sales[0], returnedAt: now, returnReason: 'Vechi', returnDestination: 'defect' };
+  const old = { ...sold, sales: [entry], archivedParts: [{ id: 'legacy', kind: 'defect', part: stock, date: now }] };
+  const next = migrateReturns(old);
+  assert.equal(next.sales.length, 0);
+  assert.deepEqual(next.returnAudit, [entry]);
+  assert.equal(next.returnedDefects.length, 1);
+  assert.equal(next.archivedParts.length, 0);
+  assert.strictEqual(migrateReturns(next), next);
+  assert.equal(deleteReturnedDefect(next, 'legacy').returnAudit.length, 1);
+});
+
+test('retururile succesive păstrează motivul, QR-ul opțional și auditul fiecărei operații', () => {
+  const sold = saleOf(fixture());
+  const next = returnSale(sold, 'sale', { reason: 'Primul motiv', destination: 'stock' }, now);
+  const second = sellPart(next, { id: 'second', partId: stock.id, quantity: 1, unitPrice: 40 });
+  const returned = returnSale(second, 'second', { reason: 'Al doilea motiv', destination: 'stock', newQr: 'new-tag' }, now);
+  assert.equal(allSales(returned).length, 0);
+  assert.equal(returned.returnAudit.length, 2);
+  assert.deepEqual(returned.stock[0].returns.map(item => item.reason), ['Primul motiv', 'Al doilea motiv']);
+  assert.equal(returned.stock[0].qrCode, 'new-tag');
+  assert.equal(returned.stock[0].lotId, stock.lotId);
 });

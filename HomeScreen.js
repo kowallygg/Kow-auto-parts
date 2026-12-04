@@ -1,5 +1,6 @@
+import { Text, View } from './components/Chrome';
 import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { Brand, MetalSurface, RubyButton } from './components/RubyControls';
 import SmartInput from './components/SmartInput';
@@ -11,7 +12,7 @@ import { administration, rubyTabs } from './config/navigation';
 export function RubyTabBar({ navigateTo, current }) {
   return <View style={styles.nav}>
     {rubyTabs.map(([screen, label, icon]) => <RubyButton key={screen} style={{ flex: 1 }} label={label} icon={icon} small
-      tone={screen === 'scan' ? 'ruby' : screen === current ? 'metal' : 'dark'} haptic onPress={() => navigateTo(screen)} />)}
+      tone={screen === current ? 'ruby' : 'dark'} haptic onPress={() => navigateTo(screen)} />)}
   </View>;
 }
 
@@ -20,7 +21,6 @@ export default function HomeScreen({ navigateTo, valuations, todayRevenue, count
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <View style={styles.header}>
         <Brand />
-        <RubyButton label="Setări" art="menu-settings" small onPress={() => navigateTo('settings')} />
       </View>
       <View style={styles.cockpit}>
         <MetalSurface tone="dark" />
@@ -41,15 +41,14 @@ export default function HomeScreen({ navigateTo, valuations, todayRevenue, count
       </View>
       <SmartInput label="Caută în stoc" placeholder="Denumire, OEM, producător, QR…" value={query} onChangeText={onQueryChange} returnKeyType="search" autoCorrect={false} />
       {results}
-      <RubyButton label="Adaugă piesă" art="menu-add" tone="ruby" haptic onPress={() => navigateTo('add')} />
+      <RubyButton label="Adaugă piesă" icon="add" tone="ruby" haptic onPress={() => navigateTo('add')} />
       <View style={styles.row}>
-        {[['scan', 'Scanează QR'], ['stock', 'Stoc piese']].map(([screen, label]) => <RubyButton key={screen} style={styles.half}
-          label={label} art={`menu-${screen}`} small haptic onPress={() => navigateTo(screen)} />)}
+        <RubyButton style={styles.half} label={`De postat (${draftCount})`} icon="truck" tone="green" small horizontal onPress={() => navigateTo('drafts')} />
+        <RubyButton style={styles.half} label="Stoc piese" icon="box" small horizontal onPress={() => navigateTo('stock')} />
       </View>
-      <RubyButton label={`De postat (${draftCount})`} art="menu-drafts" onPress={() => navigateTo('drafts')} />
       <Text style={styles.section}>Administrare</Text>
       <View style={styles.row}>
-        {administration.map(([screen, label]) => <RubyButton key={screen} style={styles.half} label={label} art={`menu-${screen}`} small onPress={() => navigateTo(screen)} />)}
+        {administration.map(([screen, label, icon], index) => <RubyButton key={screen} style={index < 4 ? styles.quarter : styles.half} label={label} icon={icon} small onPress={() => navigateTo(screen)} />)}
       </View>
     </ScrollView>
     <RubyTabBar current="home" navigateTo={navigateTo} />
@@ -58,7 +57,7 @@ export default function HomeScreen({ navigateTo, valuations, todayRevenue, count
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: theme.background },
-  content: { padding: 13, paddingTop: 40, paddingBottom: 18, gap: 10 },
+  content: { padding: 13, paddingTop: 5, paddingBottom: 18, gap: 10 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   cockpit: { borderRadius: 15, overflow: 'hidden', flexDirection: 'row', gap: 5, alignItems: 'center', padding: 12, borderWidth: 1, borderColor: '#747982' },
   metricLabel: { color: '#E1E4E9', fontSize: 12, fontWeight: '700' },
@@ -66,6 +65,7 @@ const styles = StyleSheet.create({
   dial: { width: 102, height: 102, alignItems: 'center', justifyContent: 'center' },
   count: { color: theme.inverse, fontSize: 28, fontWeight: '900', maxWidth: 82 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' },
+  quarter: { width: '23%' },
   half: { width: '48.5%' },
   section: { fontSize: 18, fontWeight: '900', color: theme.text, marginTop: 2 },
   nav: { padding: 7, paddingBottom: 10, backgroundColor: theme.anthracite, gap: 4, flexDirection: 'row' },

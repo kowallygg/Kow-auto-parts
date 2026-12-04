@@ -1,5 +1,6 @@
+import { Button, Pressable, Text, View } from './Chrome';
 import React, { useState } from 'react';
-import { Button, Pressable, Text, View } from 'react-native';
+
 import PhotoManager from './PhotoManager';
 import SmartInput from './SmartInput';
 import QuantityStep from './QuantityStep';
@@ -48,7 +49,6 @@ export default function ComponentForm({ item, onChange, onRemove, parentPhotos, 
         <QuantityStep label="Cantitate grup" value={item.quantity ?? 1} max={Number(pdcTotal) || undefined} onChange={value => update('quantity', value)} />}
     </> : <SmartInput label="Poziție" value={item.position || ''} catalog="component-position" entries={['Stânga', 'Dreapta', 'Centru']} onChangeText={value => update('position', value)} />}
     <CodeList values={item.codes} onChange={value => update('codes', value)} entries={codeEntries} entryLabel={item.name} />
-    <SmartInput label="Detalii" value={item.details || ''} onChangeText={value => update('details', value)} multiline />
     <PhotoManager photos={item.photos} parentPhotos={parentPhotos} onChange={value => update('photos', value)} />
     <Button title="Elimină exemplarul" color="#b91c1c" onPress={onRemove} />
   </View>;

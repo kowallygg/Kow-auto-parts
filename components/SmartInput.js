@@ -1,6 +1,7 @@
+import { Pressable, Text, TextInput, View } from './Chrome';
 import { theme } from '../config/theme';
 import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
 import { findSuggestions } from '../domain/catalog';
 import { fold } from '../domain/inventory';
 import { readCatalog, remember } from '../storage/catalog';

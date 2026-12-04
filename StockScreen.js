@@ -1,16 +1,9 @@
+import { Text, TextInput, TouchableOpacity, View } from './components/Chrome';
 import { MetalSurface } from './components/RubyControls';
 import { theme } from './config/theme';
 
 import React, { useState } from 'react';
-import {
-  Image,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Image, ScrollView, StyleSheet } from 'react-native';
 
 import { normalizeText, getPartSearchMatches, matchesPart } from './partSearch';
 
@@ -51,17 +44,7 @@ export default function StockScreen({
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={goBack} style={styles.backButton}>
-          <Text style={styles.backButtonText}>‹ Înapoi</Text>
-        </TouchableOpacity>
 
-        <Text style={styles.headerTitle}>
-          Stoc piese ({stockParts.length})
-        </Text>
-
-        <View style={{ width: 60 }} />
-      </View>
 
       <TextInput
         style={styles.searchInput}
@@ -257,7 +240,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   quantity: {
-    color: theme.success,
+    color: theme.positiveText,
     fontSize: 14,
     fontWeight: 'bold',
   },

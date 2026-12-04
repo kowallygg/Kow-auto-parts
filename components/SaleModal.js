@@ -1,5 +1,7 @@
+import AppHeader, { confirmDiscard } from './AppHeader';
+import { Button, Pressable, Text, View } from './Chrome';
 import React, { useRef, useState } from 'react';
-import { Alert, Button, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, ScrollView, StyleSheet } from 'react-native';
 import { componentLabel, identity, unitsOf } from '../domain/inventory';
 import { theme } from '../config/theme';
 import SmartInput from './SmartInput';
@@ -62,9 +64,13 @@ export default function SaleModal({ part, onClose, onSell }) {
     } finally { saving.current = false; setBusy(false); }
   };
 
-  return <Modal onRequestClose={() => { if (!saving.current) onClose(); }} animationType="slide">
+  const dismiss = () => {
+    if (saving.current) return;
+    confirmDiscard(!!(customerName || customerPhone || price !== initialPrice || quantity !== '1' || Object.keys(config).length || chosen.length && distinct), onClose);
+  };
+  return <Modal onRequestClose={dismiss} animationType="slide">
+    <AppHeader title="Înregistrează vânzarea" onBack={dismiss} />
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-      <Text style={styles.title}>Înregistrează vânzarea</Text>
       {units.length > 1 && !needsExact && <Button title={manualUnits ? 'Folosește ordinea din stoc' : 'Alege unități exacte'}
         color={theme.anthracite} onPress={() => setManualUnits(!manualUnits)} />}
       {distinct && <>
@@ -93,13 +99,13 @@ export default function SaleModal({ part, onClose, onSell }) {
       <QuantityStep label="Cantitate vândută" value={quantity} max={units.length} onChange={setQuantity} />
       <Text style={styles.title}>Total {Number.isFinite(total) ? total.toFixed(2) : '—'} {currency}</Text>
       <Button title={busy ? 'Se salvează…' : 'Confirmă vânzarea'} disabled={busy} color={theme.ruby} onPress={confirm} />
-      <Button title="Anulează" disabled={busy} onPress={onClose} />
+      <Button title="Anulează" disabled={busy} onPress={dismiss} />
     </ScrollView>
   </Modal>;
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 16, paddingTop: 44, gap: 8, flexGrow: 1, backgroundColor: theme.background },
+  content: { padding: 16, paddingTop: 8, gap: 8, flexGrow: 1, backgroundColor: theme.background },
   card: { borderWidth: 1, borderColor: theme.border, padding: 8, borderRadius: 8, gap: 4, backgroundColor: theme.surface },
   title: { color: theme.text, fontSize: 18, fontWeight: '700' },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },

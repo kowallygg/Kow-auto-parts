@@ -13,7 +13,8 @@ function render(element) { const screen = create(element); screens.push(screen);
 afterEach(async () => { await act(async () => screens.splice(0).forEach(screen => screen.unmount())); });
 const native = new Proxy({
   Alert: { alert() {} },
-  StyleSheet: { create: styles => styles },
+  StyleSheet: { create: styles => styles, flatten: style => Array.isArray(style) ? Object.assign({}, ...style.flat(Infinity).filter(Boolean)) : style },
+  Pressable: ({ children, ...props }) => React.createElement('Pressable', props, typeof children === 'function' ? children({ pressed: false }) : children),
   TurboModuleRegistry: { get: () => null },
   StatusBar: 'StatusBar',
   Animated: { View: 'AnimatedView', Value: class {}, spring: () => ({ start() {} }) },
@@ -27,6 +28,7 @@ function fixture() {
   const alerts = [];
   const temporaryPhoto = 'file:///cache/camera.jpg';
   let permission = true;
+  let back;
   const modules = new Map();
   const storage = {
     getItem: async key => values.get(key) ?? null,
@@ -34,7 +36,8 @@ function fixture() {
   };
   const external = {
     react: React,
-    'react-native': new Proxy({ Alert: { alert: (...args) => alerts.push(args) } }, { get: (target, key) => target[key] || native[key] }),
+    'react-native': new Proxy({ Alert: { alert: (...args) => alerts.push(args) },
+      BackHandler: { addEventListener: (_event, handler) => { back = handler; return { remove() {} }; }, exitApp() {} } }, { get: (target, key) => target[key] || native[key] }),
     'react-native-svg': { __esModule: true, default: 'Svg', Path: 'Path', Circle: 'Circle', Rect: 'Rect', Defs: 'Defs', LinearGradient: 'LinearGradient', Stop: 'Stop' },
     '@react-native-async-storage/async-storage': storage,
     'expo-sqlite': {
@@ -82,15 +85,19 @@ function fixture() {
     return module.exports;
   }
   return { load: file => load(path.join(root, file)), values, snapshot: () => JSON.parse(payload),
-    copied, alerts, denyPhotos: () => { permission = false; } };
+    copied, alerts, back: () => back(), denyPhotos: () => { permission = false; } };
 }
 
 function text(node) {
   return typeof node === 'string' ? node : (node?.children || []).map(text).join('');
 }
 function press(screen, label, type, occurrence = 0) {
-  const choices = screen.root.findAll(node => typeof node.type === 'string' &&
-    (!type || node.type === type) && typeof node.props.onPress === 'function' &&
+  const visible = node => {
+    for (let item = node; item; item = item.parent) if (item.props.accessibilityElementsHidden && item.type === 'View') return false;
+    return true;
+  };
+  const choices = screen.root.findAll(node => visible(node) && typeof node.type === 'string' &&
+    (!type || node.type === type || node.type === 'Pressable' && ['TouchableOpacity', 'Button'].includes(type)) && typeof node.props.onPress === 'function' &&
     (node.props.title === label || node.props.accessibilityLabel === label || text(node) === label));
   assert.ok(choices[occurrence], `Control absent: ${label}`);
   return act(async () => { await choices[occurrence].props.onPress(); });
@@ -131,7 +138,7 @@ test('ecranele conectează stocul vechi, editarea defectului, vânzarea și publ
   assert.equal(env.snapshot().stock[0].quantity, 0);
   assert.equal(env.snapshot().sales[0].total, 91.5);
   assert.deepEqual(env.snapshot().drafts[0].photos, ['file:///main.jpg']);
-  await press(screen, '‹ Înapoi', 'TouchableOpacity');
+  await press(screen, 'Înapoi', 'Pressable');
   await press(screen, 'De postat (1)', 'Pressable');
   await press(screen, 'Editează ciorna', 'Button');
   await change(screen, 'Introdu codul QR', 'https://example.test/Foto/aB');
@@ -196,7 +203,7 @@ test('loturile și mașinile salvează fotografii persistente și permit elimina
   let screen;
   await act(async () => { screen = render(React.createElement(App)); });
   await press(screen, 'Loturi', 'Pressable');
-  const lot = screen.root.findAllByType('TouchableOpacity').find(node => text(node).startsWith('Lot test ›'));
+  const lot = screen.root.findAllByType('Pressable').find(node => text(node).startsWith('Lot test ›'));
   assert.ok(lot);
   await act(async () => lot.props.onPress());
   await press(screen, 'Editează lotul', 'TouchableOpacity');
@@ -207,7 +214,7 @@ test('loturile și mașinile salvează fotografii persistente și permit elimina
   const savedLot = JSON.parse(env.values.get('@kow_lots'))[0];
   assert.deepEqual(savedLot.photos, [env.copied[0].to]);
   await press(screen, 'MAȘINI (1)', 'TouchableOpacity');
-  const car = screen.root.findAllByType('TouchableOpacity').find(node => text(node).startsWith('BMW E46 ›'));
+  const car = screen.root.findAllByType('Pressable').find(node => text(node).startsWith('BMW E46 ›'));
   assert.ok(car);
   await act(async () => car.props.onPress());
   await press(screen, 'Editează mașina', 'TouchableOpacity');
@@ -237,7 +244,7 @@ test('Ruby GT ascunde stocul epuizat și permite corecția și returul defect di
   let screen;
   await act(async () => { screen = render(React.createElement(App)); });
   await press(screen, 'Stoc piese', 'Pressable');
-  assert.equal(screen.root.findAllByType('TouchableOpacity').some(node => node.props.accessibilityLabel === 'Bară vândută'), false);
+  assert.equal(screen.root.findAllByType('Pressable').some(node => node.props.accessibilityLabel === 'Bară vândută'), false);
   await press(screen, 'Acasă', 'Pressable');
   await press(screen, 'Arhivă', 'Pressable');
   const saleCard = screen.root.findAllByType('Pressable').find(node => text(node).startsWith('Bară vândută'));
@@ -251,10 +258,9 @@ test('Ruby GT ascunde stocul epuizat și permite corecția și returul defect di
   assert.equal(env.snapshot().archivedSales[0].total, 80);
   await press(screen, 'Anulare / retur', 'Button');
   await change(screen, 'Motiv', 'Defect');
-  await change(screen, 'Explicații', 'Prindere fisurată');
   await press(screen, 'Marchează ca defectă', 'Button');
-  assert.equal(env.snapshot().archivedParts[0].kind, 'defect');
-  assert.equal(env.snapshot().archivedSales[0].audit.length, 2);
+  assert.equal(env.snapshot().returnedDefects[0].kind, 'defect');
+  assert.equal(env.snapshot().returnAudit[0].audit.length, 2);
 });
 
 test('formularul barei păstrează generația istorică și oferă tip incomplet și poziții PDC fără dubluri', async () => {
@@ -280,4 +286,43 @@ test('formularul barei păstrează generația istorică și oferă tip incomplet
   assert.equal(options.length, 2);
   assert.equal(options[0].props.accessibilityState.checked, true);
   assert.equal(options[1].props.disabled, true);
+});
+
+test('Android Back confirmă abandonarea, revine la căutarea din stoc și cere confirmare la ieșire', async () => {
+  const env = fixture();
+  const App = env.load('App.js').default;
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  await press(screen, 'Stoc piese', 'Pressable');
+  const search = screen.root.findAllByType('TextInput').find(node => String(node.props.placeholder).includes('Caută piesă'));
+  assert.ok(search);
+  await act(async () => search.props.onChangeText('OEM 123'));
+  await act(async () => env.back());
+  await press(screen, 'Adaugă piesă', 'Pressable');
+  await change(screen, 'Introdu codul QR', 'TEST');
+  await act(async () => env.back());
+  const warning = env.alerts.at(-1);
+  assert.equal(warning[0], 'Abandonezi modificările?');
+  await act(async () => warning[2].find(item => item.text === 'Abandonează').onPress());
+  await act(async () => env.back());
+  assert.equal(env.alerts.at(-1)[0], 'Închizi aplicația?');
+});
+
+test('toate butoanele de catalog randează fotografia asociată și au fallback vectorial la eșec', async () => {
+  const env = fixture();
+  const { categoryRegistry, bodyworkSubcategories } = env.load('config/categories.js');
+  const { RubyButton } = env.load('components/RubyControls.js');
+  const items = [...categoryRegistry, ...bodyworkSubcategories];
+  let screen;
+  await act(async () => {
+    screen = render(React.createElement(React.Fragment, null, items.map(item =>
+      React.createElement(RubyButton, { key: item.id, art: item.id, label: item.label || item.name, onPress() {} }))));
+  });
+  const photos = screen.root.findAllByType('Image');
+  assert.equal(photos.length, items.length);
+  assert.deepEqual(photos.map(photo => photo.props.source), items.map(item => `../assets/ruby/${item.id}.webp`));
+  assert.ok(photos.every(photo => photo.props.resizeMode === 'contain' && photo.props.style.width === '100%'));
+  await act(async () => photos[0].props.onError());
+  assert.equal(screen.root.findAllByType('Image').length, items.length - 1);
+  assert.ok(screen.root.findAllByType('Path').length);
 });

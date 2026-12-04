@@ -1,5 +1,6 @@
+import { Button, Pressable, Text, View } from './Chrome';
 import React, { useState } from 'react';
-import { Button, Pressable, Text, View } from 'react-native';
+
 import SmartInput from './SmartInput';
 import { filteredSales, revenueRon, salePart } from '../domain/history';
 import { theme } from '../config/theme';

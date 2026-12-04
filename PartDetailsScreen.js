@@ -1,3 +1,5 @@
+import { useRouteBack } from './components/AppHeader';
+import { Button, Text, TouchableOpacity, View } from './components/Chrome';
 import { theme } from './config/theme';
 
 import { PhotoGallery } from './components/PhotoManager';
@@ -5,17 +7,7 @@ import SaleModal from './components/SaleModal';
 import ShareManager, { sendOnWhatsApp } from './components/ShareManager';
 import { allPartPhotos, availableComponents, componentLabel, componentsOf } from './domain/inventory';
 import React, { useState } from 'react';
-import {
-  Alert,
-  Button,
-  Image,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Alert, Image, Modal, ScrollView, StyleSheet } from 'react-native';
 
 const FIELD_LABELS = {
   partName: 'Denumire piesă',
@@ -159,16 +151,18 @@ export default function PartDetailsScreen({
   const [saleModalVisible, setSaleModalVisible] = useState(false);
   const [shareVisible, setShareVisible] = useState(false);
 
+  useRouteBack(() => {
+    if (selectedPhoto) setSelectedPhoto(null);
+    else if (saleModalVisible || shareVisible) return true;
+    else goBack();
+    return true;
+  });
   if (!part) {
     return (
       <View style={styles.container}>
         <Text style={styles.emptyText}>
           Piesa nu a fost găsită.
         </Text>
-
-        <TouchableOpacity onPress={goBack} style={styles.backButton}>
-          <Text style={styles.backText}>‹ Înapoi</Text>
-        </TouchableOpacity>
       </View>
     );
   }
@@ -239,16 +233,13 @@ export default function PartDetailsScreen({
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={goBack} style={styles.backButton}>
-          <Text style={styles.backText}>‹ Înapoi</Text>
-        </TouchableOpacity>
 
-        <Text style={styles.headerTitle}>Detalii piesă</Text>
-        <View style={{ width: 64 }} />
-      </View>
 
       <ScrollView contentContainerStyle={styles.content}>
+        {part.returns?.map(record => <View key={record.saleId} style={{ backgroundColor: theme.dangerSurface, borderRadius: 16, padding: 10 }}>
+          <Text style={{ color: theme.danger, fontWeight: '800' }}>PIESĂ RETURNATĂ</Text>
+          <Text>{record.date.slice(0, 10)} · {record.reason}</Text>
+        </View>)}
         {!!gallery[0] && <TouchableOpacity onPress={() => setSelectedPhoto(gallery[0])}><Image source={{uri:gallery[0]}} style={{width:"100%",height:220,borderRadius:12,marginBottom:12}} resizeMode="cover" /></TouchableOpacity>}
         <Text style={styles.headerTitle}>{part.partName}</Text>
         <Text style={styles.sectionTitle}>{part.price} · {stockQuantity} buc.</Text>
@@ -308,7 +299,7 @@ export default function PartDetailsScreen({
             <View style={{ flexDirection: 'row', gap: 6 }}>
               {[['Raft', 'shelf'], ['Coloană', 'column'], ['Nivel', 'level']].map(([label, key]) =>
                 <View key={key} style={{ borderColor: '#cbd5e1', borderWidth: 1, borderRadius: 8, padding: 6, flex: 1 }}>
-                  <Text style={{ color: '#334155' }}>{label}</Text>
+                  <Text style={{ color: theme.text }}>{label}</Text>
                   <Text>{part[key] || '—'}</Text>
                 </View>)}
             </View>

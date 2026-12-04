@@ -1,15 +1,8 @@
+import { Text, TextInput, TouchableOpacity, View } from '../../components/Chrome';
 import { theme } from '../../config/theme';
 
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  TextInput,
-  StyleSheet,
-  ScrollView,
-  Alert,
-} from 'react-native';
+import { StyleSheet, ScrollView, Alert } from 'react-native';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { RubyButton } from '../../components/RubyControls';
@@ -108,17 +101,7 @@ export default function CaroserieExterior({
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={goBack} style={styles.backButton}>
-          <Text style={styles.backText}>‹ Înapoi</Text>
-        </TouchableOpacity>
 
-        <Text style={styles.title}>{categoryName}</Text>
-
-        <Text style={styles.subtitle}>
-          Alege subcategoria piesei
-        </Text>
-      </View>
 
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.grid}>
@@ -198,18 +181,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
 
-  categoryButton: {
-    width: '48%',
-    minHeight: 112,
-    backgroundColor: theme.surface,
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 10,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: theme.border,
-  },
+  categoryButton: { width: '48%', marginBottom: 8 },
 
   iconContainer: {
     width: 55,

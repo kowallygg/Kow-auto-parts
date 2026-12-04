@@ -1,17 +1,14 @@
+import AppHeader, { RouteBack } from './components/AppHeader';
+import ReturnedDefectsScreen from './ReturnedDefectsScreen';
+import CaroserieExterior from './forms/caroserie/CaroserieExterior';
+import { categoryRegistry } from './config/categories';
+import { RubyButton } from './components/RubyControls';
+import { BackHandler, PanResponder, SafeAreaView, ScrollView } from 'react-native';
+import { Text, TouchableOpacity, View } from './components/Chrome';
 import { theme } from './config/theme';
 
-import React, { useState, useEffect } from 'react';
-import {
-  Alert,
-  ActivityIndicator,
-  AppState,
-  Button,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { Alert, ActivityIndicator, AppState, StatusBar, StyleSheet } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import AddPartScreen from './AddPartScreen';
@@ -24,7 +21,7 @@ import HomeScreen, { RubyTabBar } from './HomeScreen';
 import SaleDetailsScreen from './SaleDetailsScreen';
 import ArchiveScreen from './ArchiveScreen';
 import { Brand } from './components/RubyControls';
-import { activeStock, allSales, archiveDue, editSale, returnSale, salePart, actOnTrash, trashPart, revenueRon, filteredSales } from './domain/history';
+import { activeStock, allSales, archiveDue, editSale, returnSale, deleteReturnedDefect, salePart, actOnTrash, trashPart, revenueRon, filteredSales } from './domain/history';
 import { putPart, sellPart, qrOf, matchesLegacyQr } from './domain/inventory';
 import { createInventory } from './storage/snapshot';
 import { sqliteSnapshot } from './storage/sqliteSnapshot';
@@ -53,15 +50,39 @@ const readArray = async key => {
 import { normalizeText, getPartSearchMatches, matchesPart, normalizeQr, validQr } from './partSearch';
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState('home');
+  const [routes, setRoutes] = useState(['home']);
+  const currentScreen = routes[routes.length - 1];
+  const localBack = useRef({});
+  const registerByScreen = useRef({});
+  const setCurrentScreen = screen => setRoutes(stack => stack.includes(screen)
+    ? stack.slice(0, stack.indexOf(screen) + 1) : [...stack, screen]);
+  const pop = () => setRoutes(stack => stack.length > 1 ? stack.slice(0, -1) : stack);
+  const handleBack = () => {
+    if (localBack.current[currentScreen]?.()) return true;
+    if (currentScreen !== 'home') pop();
+    else Alert.alert('Închizi aplicația?', '', [
+      { text: 'Rămâi', style: 'cancel' }, { text: 'Ieși', onPress: () => BackHandler.exitApp() },
+    ]);
+    return true;
+  };
+  useEffect(() => {
+    const listener = BackHandler?.addEventListener?.('hardwareBackPress', handleBack);
+    return () => listener?.remove();
+  }, [currentScreen]);
+  const edgeGesture = PanResponder?.create?.({
+    onMoveShouldSetPanResponder: (_event, gesture) => gesture.x0 < 25 && gesture.dx > 32 && Math.abs(gesture.dy) < 18,
+    onPanResponderRelease: (_event, gesture) => { if (gesture.dx > 55) handleBack(); },
+  });
   const [stockParts, setStockParts] = useState([]);
   const [ledger, setLedger] = useState({ stock: [], sales: [], archivedSales: [], archivedParts: [], trash: [] });
   const sales = allSales(ledger);
   const active = stockParts.filter(activeStock);
   const [saleId, setSaleId] = useState(null);
-  const [saleReturnScreen, setSaleReturnScreen] = useState('sales');
+  const [catalogTitle, setCatalogTitle] = useState('');
+  const [catalogSeed, setCatalogSeed] = useState(null);
+
   const [restock, setRestock] = useState(null);
-  const [restockReturn, setRestockReturn] = useState('archive');
+
   const [legacyQr, setLegacyQr] = useState([]);
   const [usedQr, setUsedQr] = useState([]);
   const [drafts, setDrafts] = useState([]);
@@ -72,7 +93,6 @@ export default function App() {
   const [expenses, setExpenses] = useState([]);
   const [selectedPart, setSelectedPart] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [detailsReturnScreen, setDetailsReturnScreen] = useState('home');
 
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -154,7 +174,7 @@ export default function App() {
         String(selectedPart.id) === String(id)
       ) {
         setSelectedPart(null);
-        setCurrentScreen('stock');
+        pop();
       }
     } catch (e) {
       console.log('Eroare la ștergerea piesei', e);
@@ -284,7 +304,7 @@ export default function App() {
     syncInventory(snapshot);
     const remaining = snapshot.stock.find(part => part.id === request.partId);
     setSelectedPart(remaining);
-    if (!activeStock(remaining)) setCurrentScreen(detailsReturnScreen);
+    if (!activeStock(remaining)) pop();
   };
 
   const handleMainQrScanned = code => {
@@ -293,12 +313,11 @@ export default function App() {
       (matchesLegacyQr(legacyQr, scanned) && active.find(part => qrOf(part) === scanned.trim().toUpperCase())));
     if (!foundPart) {
       Alert.alert('Piesa nu a fost găsită', 'Nu există nicio piesă în stoc cu acest cod QR.');
-      setCurrentScreen('home');
+      pop();
       return;
     }
     setSelectedPart(foundPart);
-    setDetailsReturnScreen('home');
-    setCurrentScreen('details');
+    setRoutes(stack => [...stack.slice(0, -1), 'details']);
   };
 
   // REZULTATE CĂUTARE
@@ -315,8 +334,6 @@ export default function App() {
 
   const openSearchResult = part => {
     setSelectedPart(part);
-    setDetailsReturnScreen('home');
-    setSearchQuery('');
     setCurrentScreen('details');
   };
 
@@ -353,44 +370,48 @@ export default function App() {
   }
 
   const navigate = screen => {
-    setSearchQuery('');
+    if (screen === 'add') setCatalogSeed(null);
     setCurrentScreen(screen);
   };
-  const nav = content => <View style={{ flex: 1, backgroundColor: theme.background }}>
-    <StatusBar barStyle="dark-content" backgroundColor={theme.background} />
-    <View style={{ flex: 1 }}>{content}</View>
-    <RubyTabBar current={currentScreen} navigateTo={navigate} />
-  </View>;
+  const nav = (content, screen) => <><View style={{ flex: 1 }}>{content}</View>
+    <RubyTabBar current={screen} navigateTo={navigate} /></>;
   const openSale = sale => {
     setSaleId(sale.id);
-    setSaleReturnScreen(currentScreen === 'archive' ? 'archive' : 'sales');
     setCurrentScreen('sale-details');
   };
   const beginRestock = part => {
     setRestock(part);
-    setRestockReturn(currentScreen);
     setCurrentScreen('restock');
   };
   const mutate = async transform => { syncInventory(await inventory.update(state => archiveDue(transform(state)))); };
 
-  if (currentScreen === 'archive') return nav(<ArchiveScreen state={ledger} goBack={() => navigate('home')}
-    onOpenSale={openSale} onRestock={beginRestock} onTrash={(id, action, qr) => mutate(state => actOnTrash(state, id, action, qr))} />);
-  if (currentScreen === 'sale-details') {
+  const renderScreen = screen => {
+  if (screen === 'defects') return <ReturnedDefectsScreen items={ledger.returnedDefects || []}
+    onDelete={id => mutate(state => deleteReturnedDefect(state, id))} />;
+  if (screen === 'categories') return <ScrollView contentContainerStyle={{ padding: 14, gap: 8 }}>
+    {categoryRegistry.map(item => <RubyButton key={item.id} label={item.label} art={item.id}
+      onPress={() => { setCatalogTitle(item.label); setCatalogSeed({ category: item.id }); setCurrentScreen(item.id === 'caroserie' ? 'bodywork' : 'add'); }} />)}
+  </ScrollView>;
+  if (screen === 'bodywork') return <CaroserieExterior categoryName={catalogTitle} goBack={pop}
+    onSelectSubcategory={item => { setCatalogSeed({ category: 'caroserie', subcategory: item }); setCurrentScreen('add'); }} />;
+  if (screen === 'archive') return nav(<ArchiveScreen state={ledger} goBack={pop}
+    onOpenSale={openSale} onRestock={beginRestock} onTrash={(id, action, qr) => mutate(state => actOnTrash(state, id, action, qr))} />, screen);
+  if (screen === 'sale-details') {
     const sale = sales.find(item => item.id === saleId);
-    if (!sale) return <Button title="Înapoi" onPress={() => navigate(saleReturnScreen)} />;
+    if (!sale) return null;
     return <SaleDetailsScreen key={saleId} sale={sale} part={salePart(sale, stockParts)}
       archived={ledger.archivedSales.some(item => item.id === saleId)}
-      goBack={() => navigate(saleReturnScreen)} onRestock={() => beginRestock(salePart(sale, stockParts))}
+      goBack={pop} onRestock={() => beginRestock(salePart(sale, stockParts))}
       onEdit={changes => mutate(state => editSale(state, saleId, changes))}
-      onReturn={changes => mutate(state => returnSale(state, saleId, changes))} />;
+      onReturn={async changes => { await mutate(state => returnSale(state, saleId, changes)); pop(); }} />;
   }
 
   // ECRAN SCANARE QR
 
-  if (currentScreen === 'scan') {
+  if (screen === 'scan') {
     return (
       <QrScannerScreen
-        onClose={() => setCurrentScreen('home')}
+        onClose={pop}
         onCodeScanned={handleMainQrScanned}
       />
     );
@@ -398,25 +419,25 @@ export default function App() {
 
   // ADAUGARE PIESE
 
-  if (currentScreen === 'drafts') return <DePostat drafts={drafts} goBack={() => setCurrentScreen('home')} onOpen={draft => {
+  if (screen === 'drafts') return <DePostat drafts={drafts} goBack={pop} onOpen={draft => {
     setEditingDraft(draft);
     setCurrentScreen('draft-edit');
   }} />;
 
-  if (currentScreen === 'settings') return nav(<View style={styles.container}>
-    <TouchableOpacity onPress={() => setCurrentScreen('home')}><Text style={styles.moreResultsText}>‹ Înapoi</Text></TouchableOpacity>
+  if (screen === 'settings') return nav(<View style={styles.container}>
     <Brand compact />
     <Text style={styles.headerTitle}>Setări</Text>
     <Text style={styles.headerSub}>Temă fixă Ruby GT</Text>
-  </View>);
+  </View>, screen);
 
-  if (['add', 'edit', 'draft-edit', 'restock'].includes(currentScreen)) {
+  if (['add', 'edit', 'draft-edit', 'restock'].includes(screen)) {
     return (
       <AddPartScreen
-        key={currentScreen}
-        mode={currentScreen}
-        existingPart={currentScreen === 'edit' ? selectedPart : currentScreen === 'draft-edit' ? editingDraft : currentScreen === 'restock' ? restock : null}
-        goBack={() => setCurrentScreen(currentScreen === 'edit' ? 'details' : currentScreen === 'draft-edit' ? 'drafts' : currentScreen === 'restock' ? restockReturn : 'home')}
+        key={screen}
+        mode={screen}
+        seed={screen === 'add' ? catalogSeed : null}
+        existingPart={screen === 'edit' ? selectedPart : screen === 'draft-edit' ? editingDraft : screen === 'restock' ? restock : null}
+        goBack={pop}
         onSaveDraft={handleSaveDraft}
         onSavePartToStock={handleSavePartToStock}
         lots={lots}
@@ -431,11 +452,11 @@ export default function App() {
 
   // DETALII PIESĂ
 
-  if (currentScreen === 'details') {
+  if (screen === 'details') {
     return (
       <PartDetailsScreen
         part={selectedPart}
-        goBack={() => setCurrentScreen(detailsReturnScreen)}
+        goBack={pop}
         onSellPart={handleSellPart}
         onEdit={() => setCurrentScreen('edit')}
         onDelete={() => handleDeletePart(selectedPart.id)}
@@ -447,23 +468,22 @@ export default function App() {
 
   // STOC
 
-  if (currentScreen === 'stock') {
+  if (screen === 'stock') {
     return nav(
       <StockScreen
         stockParts={active}
-        goBack={() => setCurrentScreen('home')}
+        goBack={pop}
         onOpenPart={part => {
           setSelectedPart(part);
-          setDetailsReturnScreen('stock');
           setCurrentScreen('details');
         }}
-      />
+      />, screen
     );
   }
 
   // VÂNZĂRI
 
-  if (currentScreen === 'sales') {
+  if (screen === 'sales') {
     return nav(
       <SalesScreen
         sales={sales}
@@ -473,18 +493,18 @@ export default function App() {
         donorCars={donorCars}
         expenses={expenses}
         stockParts={stockParts}
-        goBack={() => setCurrentScreen('home')}
-      />
+        goBack={pop}
+      />, screen
     );
   }
 
   // LOTURI ȘI MAȘINI DONATOARE
 
-  if (['cars', 'lots'].includes(currentScreen)) {
+  if (['cars', 'lots'].includes(screen)) {
     return (
       <AddCarScreen
-        initialTab={currentScreen}
-        goBack={() => setCurrentScreen('home')}
+        initialTab={screen}
+        goBack={pop}
         lots={lots}
         donorCars={donorCars}
         expenses={expenses}
@@ -581,6 +601,30 @@ export default function App() {
             ) : null}
           </View>
         ) : null} />;
+  };
+  const names = { stock: 'Stoc piese', sales: 'Vânzări și rapoarte', archive: 'Arhivă și coș', defects: 'Piese defecte returnate',
+    settings: 'Setări', drafts: 'De postat', categories: 'Categorii', bodywork: catalogTitle, scan: 'Scanează QR',
+    add: 'Adaugă piesă', edit: 'Editează piesa', 'draft-edit': 'Editează ciorna', restock: 'Adaugă din nou în stoc',
+    details: 'Detalii piesă', 'sale-details': 'Detalii vânzare', cars: 'Mașini', lots: 'Loturi' };
+  return <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
+    <StatusBar barStyle="light-content" backgroundColor={theme.background} />
+    <View style={{ flex: 1 }} {...edgeGesture?.panHandlers}>
+      {routes.map(screen => {
+        registerByScreen.current[screen] ||= handler => {
+          localBack.current[screen] = handler;
+          return () => { if (localBack.current[screen] === handler) delete localBack.current[screen]; };
+        };
+        return <RouteBack.Provider key={screen} value={registerByScreen.current[screen]}>
+          <View style={{ flex: 1, display: screen === currentScreen ? 'flex' : 'none' }} accessibilityElementsHidden={screen !== currentScreen}
+            importantForAccessibility={screen === currentScreen ? 'auto' : 'no-hide-descendants'}>
+            {screen !== 'home' && <AppHeader title={names[screen]} onBack={handleBack} />}
+            {(screen !== 'scan' || currentScreen === 'scan') && renderScreen(screen)}
+          </View>
+        </RouteBack.Provider>;
+      })}
+    </View>
+  </SafeAreaView>;
+
 }
 
 const styles = StyleSheet.create({

@@ -85,8 +85,8 @@ export function unitsOf(part) {
 }
 
 export function sellPart(state, request) {
-  if ([...state.sales, ...(state.archivedSales || [])].some(sale => sale.id === request.id && sale.partId === request.partId)) return state;
-  if ([...state.sales, ...(state.archivedSales || [])].some(sale => sale.id === request.id)) throw new Error('Identificator de vânzare duplicat.');
+  if ([...state.sales, ...(state.archivedSales || []), ...(state.returnAudit || [])].some(sale => sale.id === request.id && sale.partId === request.partId)) return state;
+  if ([...state.sales, ...(state.archivedSales || []), ...(state.returnAudit || [])].some(sale => sale.id === request.id)) throw new Error('Identificator de vânzare duplicat.');
   const part = state.stock.find(item => item.id === request.partId);
   if (!part) throw new Error('Piesa nu mai există în stoc.');
   const units = unitsOf(part);

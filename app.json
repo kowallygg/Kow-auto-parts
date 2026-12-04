@@ -5,11 +5,11 @@
     "owner": "kowallygg",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "splash": {
       "resizeMode": "contain",
-      "backgroundColor": "#FFFFFF",
-      "image": "./assets/branding/splash.png"
+      "backgroundColor": "#000000",
+      "image": "./assets/branding/splash-r3.png"
     },
     "android": {
       "package": "com.kowautoparts.app",
@@ -40,9 +40,13 @@
       }
     },
     "androidStatusBar": {
-      "barStyle": "dark-content",
-      "backgroundColor": "#BFC3C9"
+      "barStyle": "light-content",
+      "backgroundColor": "#000000"
     },
-    "icon": "./assets/branding/icon.png"
+    "icon": "./assets/branding/icon.png",
+    "androidNavigationBar": {
+      "barStyle": "light-content",
+      "backgroundColor": "#000000"
+    }
   }
 }

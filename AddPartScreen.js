@@ -1,15 +1,8 @@
+import { useRouteBack, confirmDiscard } from './components/AppHeader';
+import { Text, TextInput, TouchableOpacity, View } from './components/Chrome';
 import { theme } from './config/theme';
 import React, { useState, useRef, useEffect } from 'react';
-import {
-  Alert,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Alert, Modal, ScrollView, StyleSheet } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Camera } from 'expo-camera';
 import QrScannerScreen from './QrScannerScreen';
@@ -91,13 +84,14 @@ export default function AddPartScreen({
   legacyQr = [],
   lastPart = null,
   existingPart,
+  seed,
   mode = 'add',
   onSaveDraft,
 }) {
   const isEdit = mode === 'edit';
   const isRestock = mode === 'restock';
   const isDraft = mode === 'draft-edit';
-  const [category, setCategory] = useState(existingPart?.category || '');
+  const [category, setCategory] = useState(existingPart?.category || seed?.category || '');
   const [categories, setCategories] = useState([]);
   const [newCategory, setNewCategory] = useState('');
   const [unitIndex, setUnitIndex] = useState(null);
@@ -115,9 +109,9 @@ export default function AddPartScreen({
       setNewCategory('');
     } catch { Alert.alert('Eroare', 'Categoria nu a putut fi memorată.'); }
   };
-  const [caroserieOpen, setCaroserieOpen] = useState(false);
+  const [caroserieOpen, setCaroserieOpen] = useState(seed?.subcategory?.id === 'bara_fata');
   const [choosingSubcategory, setChoosingSubcategory] = useState(false);
-  const [selectedSubcategory, setSelectedSubcategory] = useState(existingPart?.subcategory ? { id: existingPart.subcategory, name: existingPart.subcategoryName } : null);
+  const [selectedSubcategory, setSelectedSubcategory] = useState(existingPart?.subcategory ? { id: existingPart.subcategory, name: existingPart.subcategoryName } : seed?.subcategory || null);
   const [form, setForm] = useState(() => ({
     ...INITIAL_FORM, ...existingPart,
     currency: existingPart?.currency || String(existingPart?.price || '').match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON',
@@ -132,6 +126,14 @@ export default function AddPartScreen({
   const [provenanceMode, setProvenanceMode] = useState(existingPart?.donorCarId ? 'car' : existingPart?.lotId ? 'lot' : 'none');
   const [selectedLotId, setSelectedLotId] = useState(existingPart?.lotId || null);
   const [selectedCarId, setSelectedCarId] = useState(existingPart?.donorCarId || null);
+  const draftState = JSON.stringify([category, selectedSubcategory, form, photos, provenanceMode, selectedLotId, selectedCarId, unitRows]);
+  const initialDraft = useRef(draftState);
+  useRouteBack(() => {
+    if (qrScannerVisible) setQrScannerVisible(false);
+    else if (caroserieOpen) { setChoosingSubcategory(false); setCaroserieOpen(false); setUnitIndex(null); }
+    else if (!isSaving) confirmDiscard(initialDraft.current !== draftState, goBack);
+    return true;
+  });
   const savingRef = useRef(false);
 
   const update = (key, value) => {
@@ -468,20 +470,7 @@ export default function AddPartScreen({
     if (!choosingSubcategory && category === 'caroserie' && selectedSubcategory?.id === 'bara_fata') {
       return (
         <View style={styles.container}>
-          <View style={styles.header}>
-            <TouchableOpacity
-              onPress={() => { setUnitIndex(null); setCaroserieOpen(false); }}
-              style={styles.backButton}
-            >
-              <Text style={styles.backText}>‹ Înapoi</Text>
-            </TouchableOpacity>
 
-            <Text style={styles.headerTitle}>
-              {selectedSubcategory.name}
-            </Text>
-
-            <View style={{ width: 64 }} />
-          </View>
 
           <ScrollView
             contentContainerStyle={styles.content}
@@ -511,7 +500,7 @@ export default function AddPartScreen({
                 </TouchableOpacity>
               </>
             ) : (
-              <Text style={{ color: '#0f172a' }}>
+              <Text style={{ color: theme.text }}>
                 Formularul acestei subcategorii va fi construit ulterior.
               </Text>
             )}
@@ -547,19 +536,7 @@ export default function AddPartScreen({
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity
-          onPress={goBack}
-          style={styles.backButton}
-          disabled={isSaving}
-        >
-          <Text style={styles.backText}>‹ Înapoi</Text>
-        </TouchableOpacity>
 
-        <Text style={styles.headerTitle}>{isEdit ? 'Editează piesa' : isDraft ? 'Editează ciorna' : isRestock ? 'Adaugă din nou în stoc' : 'Adaugă piesă'}</Text>
-
-        <View style={{ width: 64 }} />
-      </View>
 
       <ScrollView
         contentContainerStyle={styles.content}
@@ -1142,7 +1119,7 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
   validQr: {
-    color: theme.success,
+    color: theme.positiveText,
     fontSize: 13,
     fontWeight: '800',
     marginTop: 4,
@@ -1153,17 +1130,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  categoryButton: {
-    width: '31.5%',
-    minHeight: 92,
-    padding: 8,
-    borderRadius: 10,
-    backgroundColor: theme.surface,
-    borderWidth: 1,
-    borderColor: theme.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  categoryButton: { width: '31%', flexShrink: 0 },
   categorySelected: {
     borderColor: theme.success,
     backgroundColor: theme.successSurface,
@@ -1202,7 +1169,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   choiceTextSelected: {
-    color: theme.success,
+    color: theme.positiveText,
   },
   selectorList: {
     marginTop: 6,
@@ -1237,13 +1204,13 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   selectedMark: {
-    color: theme.success,
+    color: theme.positiveText,
     fontWeight: '900',
     fontSize: 18,
     marginLeft: 8,
   },
   provenanceSelected: {
-    color: theme.success,
+    color: theme.positiveText,
     fontSize: 12,
     fontWeight: '800',
     marginTop: 8,

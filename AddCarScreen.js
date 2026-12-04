@@ -1,17 +1,12 @@
+import { useRouteBack, confirmDiscard } from './components/AppHeader';
+import { Text, TouchableOpacity, View } from './components/Chrome';
 import YearSelect from './components/YearSelect';
 import { theme } from './config/theme';
 
 import PhotoManager, { PhotoGallery } from './components/PhotoManager';
 import SmartInput from './components/SmartInput';
 import React, { useMemo, useState } from 'react';
-import {
-  Alert,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Alert, ScrollView, StyleSheet } from 'react-native';
 
 const CURRENCIES = ['RON', 'EUR', 'GBP'];
 
@@ -113,6 +108,14 @@ export default function AddCarScreen({
   const [detail, setDetail] = useState(null);
   const [editingLot, setEditingLot] = useState(null);
   const [editingCar, setEditingCar] = useState(null);
+  useRouteBack(() => {
+    if (saving) return true;
+    const close = () => { setShowLotForm(false); setShowCarForm(false); setExpenseTarget(null); };
+    if (showLotForm || showCarForm || expenseTarget) confirmDiscard(true, close);
+    else if (detail) setDetail(null);
+    else goBack();
+    return true;
+  });
   const editLot = lot => { setEditingLot(lot); setLotForm({photos: lot.photos || [], name:lot.name || '', date:lot.acquisitionDate || emptyLot.date, amount:String(lot.acquisitionAmount ?? ''), currency:lot.currency || 'RON', rate:String(lot.exchangeRate || 1), notes:lot.notes || ''}); setShowLotForm(true); };
   const editCar = car => { setEditingCar(car); setCarForm({...emptyCar, ...car, lotId:car.lotId || '', date:car.acquisitionDate || emptyCar.date, amount:String(car.acquisitionAmount ?? ''), rate:String(car.exchangeRate || 1)}); setShowCarForm(true); };
 
@@ -890,13 +893,7 @@ export default function AddCarScreen({
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => { if(detail){setDetail(null);setExpenseTarget(null);setShowLotForm(false);setShowCarForm(false);} else goBack(); }} style={styles.backButton}>
-          <Text style={styles.backText}>‹ Înapoi</Text>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Proveniență</Text>
-        <View style={{ width: 64 }} />
-      </View>
+
 
       <View style={styles.tabs}>
         <TouchableOpacity
@@ -1257,7 +1254,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   choiceTextSelected: {
-    color: theme.success,
+    color: theme.positiveText,
   },
   primaryButton: {
     backgroundColor: theme.success,
@@ -1300,7 +1297,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   calculated: {
-    color: theme.success,
+    color: theme.positiveText,
     fontWeight: '800',
     marginVertical: 8,
   },
@@ -1310,7 +1307,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   total: {
-    color: theme.success,
+    color: theme.positiveText,
     fontWeight: '800',
     marginVertical: 7,
   },
@@ -1356,7 +1353,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   selectedMark: {
-    color: theme.success,
+    color: theme.positiveText,
     fontWeight: '900',
   },
   expenseSection: {
@@ -1388,7 +1385,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   expenseRon: {
-    color: theme.success,
+    color: theme.positiveText,
     fontWeight: '800',
     fontSize: 12,
     marginTop: 3,
