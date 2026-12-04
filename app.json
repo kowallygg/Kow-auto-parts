@@ -8,10 +8,15 @@
     "userInterfaceStyle": "light",
     "splash": {
       "resizeMode": "contain",
-      "backgroundColor": "#BFC3C9"
+      "backgroundColor": "#FFFFFF",
+      "image": "./assets/branding/splash.png"
     },
     "android": {
-      "package": "com.kowautoparts.app"
+      "package": "com.kowautoparts.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/branding/adaptive-icon.png",
+        "backgroundColor": "#FFFFFF"
+      }
     },
     "plugins": [
       [
@@ -37,6 +42,7 @@
     "androidStatusBar": {
       "barStyle": "dark-content",
       "backgroundColor": "#BFC3C9"
-    }
+    },
+    "icon": "./assets/branding/icon.png"
   }
 }

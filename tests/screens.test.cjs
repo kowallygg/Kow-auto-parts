@@ -74,7 +74,7 @@ function fixture() {
         assert.ok(external[id], `Native mock missing for ${id}`);
         return external[id];
       }
-      if (id.endsWith('.webp')) return id;
+      if (/\.(webp|jpg)$/.test(id)) return id;
       const target = path.resolve(path.dirname(filename), id);
       return load(target.endsWith('.js') ? target : target + '.js');
     };

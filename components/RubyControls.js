@@ -40,16 +40,12 @@ export function RubyButton({ label, onPress, art, icon, tone = 'metal', style, s
 
 export function Brand({ compact = false }) {
   const source = compact ? branding.compact : branding.full;
-  if (source) return <Image source={source} resizeMode="contain" accessibilityLabel="KOW Auto Parts, Professional Inventory" style={{ width: compact ? 90 : 230, height: compact ? 32 : 70 }} />;
-  return <View style={{ flexShrink: 1 }}><Text style={styles.brand}>KOW AUTO PARTS</Text>
-    {!compact && <Text style={styles.subtitle}>PROFESSIONAL INVENTORY</Text>}
-  </View>;
+  return <Image source={source} resizeMode="contain" accessibilityLabel={compact ? "KOW" : "KOW Auto Parts, Professional Inventory"}
+    style={{ width: compact ? 116 : 230, maxWidth: '100%', aspectRatio: compact ? 800 / 149 : 2, flexShrink: 1 }} />;
 }
 
 const styles = StyleSheet.create({
   shell: { borderRadius: 12, backgroundColor: '#757B84', elevation: 4, shadowColor: '#08090B', shadowOpacity: 0.3, shadowRadius: 5, shadowOffset: { width: 0, height: 3 } },
   button: { minHeight: 54, gap: 7, padding: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 12, overflow: 'hidden' },
   small: { minHeight: 48, paddingVertical: 5, paddingHorizontal: 3, flexDirection: 'column', gap: 2 },
-  brand: { color: theme.black, fontSize: 24, fontWeight: '900' },
-  subtitle: { color: theme.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
 });
