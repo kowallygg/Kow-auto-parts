@@ -1,5 +1,5 @@
 # R7 — Subcategorii Caroserie și exterior
-Document de lucru. Bară spate, Aripă față, Aripă spate, Capotă față Portbagaj / Hayon și Ușă aprobate; restul subcategoriilor urmează. NU implementa și NU porni build până la aprobarea finală GATA pentru întregul lot.
+STATUS FINAL: GATA — întregul lot R7 aprobat pentru implementare și testare. Această aprobare înlocuiește toate instrucțiunile temporare de așteptare GATA din secțiunile de mai jos. Lucrează exclusiv pe codex/plan-modificari; păstrează R6 și Bara față funcționale. Nu modifica main. Build APK după implementare și verificări.
 
 ## Bară spate
 Modul separat propus: forms/caroserie/BaraSpateForm.js. Reutilizează componentele comune și structura generală Bara față, fără modificarea formularului Bara față sau a designului aprobat R6. Păstrează câmpurile generale, tip bară dependent de marcă/model, stare completă/incompletă/goală, compatibilități, proveniență, lot, coduri, fotografii, preț, cantitate, locație, QR.
@@ -108,3 +108,6 @@ Dotări standard exclusiv: Motor deschidere geam, Parasolar manual, Parasolar el
 Modul separat forms/caroserie/OglinziForm.js. Exclusiv bife de caracteristici: Reglaj electric, Rabatabilă electric, Încălzire, Memorie, Heliomată (antiorbire automată), Senzor unghi mort, Cameră 360°, Semnalizator integrat, Iluminare sol, Coborâre automată la marșarier. Butoane independente Facelift / Non-facelift, ambele selectabile.
 Fără Reglaj manual, fără liste de componente mecanice, estetice sau electrice, fără formular specific sticlei, fără Dotări suplimentare. Caracteristicile nu sunt accesorii de vândut separat. Codurile, fotografiile, poziția, culoarea, prețul și restul rubricilor rămân în formularul principal.
 Pentru toate cele trei subcategorii păstrează designul R6, componentele comune și funcționalitățile existente; fără refactorizări necerute. Documentarea este aprobată; implementarea și build-ul așteaptă confirmarea finală pentru întregul lot.
+
+## Aprobarea finală R7
+Implementează toate cele 13 subcategorii documentate, păstrând Bara față existentă. Verifică integrarea în adăugare, editare, detalii, stoc, căutare, WhatsApp, vânzări selective, ciorne, retururi și persistență. Nu introduce rubrici eliminate sau date fictive. Folosește componentele existente, fără refactorizări necerute. Rulează testele existente și adaugă teste pentru noile formulare și regresii. Raportează fișierele schimbate, rezultatele testelor și eventualele blocaje înainte de build.
