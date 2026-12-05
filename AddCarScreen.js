@@ -1,14 +1,12 @@
+import { useRouteBack, confirmDiscard } from './components/AppHeader';
+import { Text, TouchableOpacity, View } from './components/Chrome';
+import YearSelect from './components/YearSelect';
+import { theme } from './config/theme';
 
+import PhotoManager, { PhotoGallery } from './components/PhotoManager';
+import SmartInput from './components/SmartInput';
 import React, { useMemo, useState } from 'react';
-import {
-  Alert,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Alert, ScrollView, StyleSheet } from 'react-native';
 
 const CURRENCIES = ['RON', 'EUR', 'GBP'];
 
@@ -56,28 +54,8 @@ const money = value => `${toNumber(value).toFixed(2)} RON`;
 const formatOriginalMoney = (amount, currency) =>
   `${toNumber(amount).toFixed(2)} ${currency || 'RON'}`;
 
-function Field({
-  label,
-  value,
-  onChangeText,
-  placeholder,
-  keyboardType,
-  multiline,
-}) {
-  return (
-    <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput
-        style={[styles.input, multiline && styles.multiline]}
-        value={String(value ?? '')}
-        onChangeText={onChangeText}
-        placeholder={placeholder || label}
-        placeholderTextColor="#748094"
-        keyboardType={keyboardType || 'default'}
-        multiline={!!multiline}
-      />
-    </View>
-  );
+function Field({ value, ...props }) {
+  return <SmartInput {...props} value={String(value ?? '')} />;
 }
 
 function ChoiceRow({ values, selected, onSelect }) {
@@ -108,6 +86,7 @@ function ChoiceRow({ values, selected, onSelect }) {
 
 export default function AddCarScreen({
   goBack,
+  initialTab = 'lots',
   lots = [],
   donorCars = [],
   expenses = [],
@@ -118,7 +97,7 @@ export default function AddCarScreen({
   onDeleteLot,
   onDeleteDonorCar,
 }) {
-  const [tab, setTab] = useState('lots');
+  const [tab, setTab] = useState(initialTab);
   const [showLotForm, setShowLotForm] = useState(false);
   const [showCarForm, setShowCarForm] = useState(false);
   const [lotForm, setLotForm] = useState(emptyLot);
@@ -129,7 +108,15 @@ export default function AddCarScreen({
   const [detail, setDetail] = useState(null);
   const [editingLot, setEditingLot] = useState(null);
   const [editingCar, setEditingCar] = useState(null);
-  const editLot = lot => { setEditingLot(lot); setLotForm({name:lot.name || '', date:lot.acquisitionDate || emptyLot.date, amount:String(lot.acquisitionAmount ?? ''), currency:lot.currency || 'RON', rate:String(lot.exchangeRate || 1), notes:lot.notes || ''}); setShowLotForm(true); };
+  useRouteBack(() => {
+    if (saving) return true;
+    const close = () => { setShowLotForm(false); setShowCarForm(false); setExpenseTarget(null); };
+    if (showLotForm || showCarForm || expenseTarget) confirmDiscard(true, close);
+    else if (detail) setDetail(null);
+    else goBack();
+    return true;
+  });
+  const editLot = lot => { setEditingLot(lot); setLotForm({photos: lot.photos || [], name:lot.name || '', date:lot.acquisitionDate || emptyLot.date, amount:String(lot.acquisitionAmount ?? ''), currency:lot.currency || 'RON', rate:String(lot.exchangeRate || 1), notes:lot.notes || ''}); setShowLotForm(true); };
   const editCar = car => { setEditingCar(car); setCarForm({...emptyCar, ...car, lotId:car.lotId || '', date:car.acquisitionDate || emptyCar.date, amount:String(car.acquisitionAmount ?? ''), rate:String(car.exchangeRate || 1)}); setShowCarForm(true); };
 
   const updateLot = (key, value) => {
@@ -309,6 +296,7 @@ export default function AddCarScreen({
       otherExpensesAmount: editingLot?.otherExpensesAmount || 0,
       expenses: editingLot?.expenses || [],
       notes: lotForm.notes.trim(),
+      photos: lotForm.photos || [],
       createdAt: new Date().toISOString(),
     };
 
@@ -376,6 +364,7 @@ export default function AddCarScreen({
       allocatedLotCostRon: editingCar?.allocatedLotCostRon || 0,
       directExpenses: editingCar?.directExpenses || [],
       notes: carForm.notes.trim(),
+      photos: carForm.photos || [],
       createdAt: new Date().toISOString(),
     };
 
@@ -668,6 +657,7 @@ export default function AddCarScreen({
     <View style={styles.card}>
       <Text style={styles.cardTitle}>Înregistrare lot nou</Text>
 
+      <PhotoManager photos={lotForm.photos} onChange={value => updateLot('photos', value)} />
       <Field
         label="Nume lot *"
         value={lotForm.name}
@@ -785,41 +775,37 @@ export default function AddCarScreen({
         </View>
       )}
 
+      <PhotoManager photos={carForm.photos} onChange={value => updateCar('photos', value)} />
       <Field
         label="Marcă *"
-        value={carForm.brand}
+        catalog="carMake" entries={donorCars.map(car => car.brand).filter(Boolean)} value={carForm.brand}
         onChangeText={value => updateCar('brand', value)}
         placeholder="BMW"
       />
 
       <Field
         label="Model *"
-        value={carForm.model}
+        catalog="carModel" entries={donorCars.map(car => car.model).filter(Boolean)} value={carForm.model}
         onChangeText={value => updateCar('model', value)}
         placeholder="E65 740d"
       />
 
-      <Field
-        label="An fabricație"
-        value={carForm.year}
-        onChangeText={value => updateCar('year', value)}
-        keyboardType="numeric"
-      />
+      <YearSelect label="An fabricație" value={carForm.year} onChange={value => updateCar('year', value)} />
 
       <Field
         label="Motorizare"
-        value={carForm.engine}
+        catalog="engine" entries={donorCars.map(car => car.engine).filter(Boolean)} value={carForm.engine}
         onChangeText={value => updateCar('engine', value)}
         placeholder="4.0 diesel"
       />
 
       <Field
         label="Cod motor"
-        value={carForm.engineCode}
+        catalog="engineCode" entries={donorCars.map(car => car.engineCode).filter(Boolean)} value={carForm.engineCode}
         onChangeText={value => updateCar('engineCode', value)}
       />
 
-      <Field label="Cod culoare" value={carForm.colorCode} onChangeText={value => updateCar("colorCode", value)} />
+      <Field label="Cod culoare" catalog="colorCode" entries={donorCars.map(car => car.colorCode).filter(Boolean)} value={carForm.colorCode} onChangeText={value => updateCar("colorCode", value)} />
       <Field
         label="Serie șasiu (VIN)"
         value={carForm.vin}
@@ -907,13 +893,7 @@ export default function AddCarScreen({
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => { if(detail){setDetail(null);setExpenseTarget(null);setShowLotForm(false);setShowCarForm(false);} else goBack(); }} style={styles.backButton}>
-          <Text style={styles.backText}>‹ Înapoi</Text>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Proveniență</Text>
-        <View style={{ width: 64 }} />
-      </View>
+
 
       <View style={styles.tabs}>
         <TouchableOpacity
@@ -974,6 +954,7 @@ export default function AddCarScreen({
                 if (!detail) return <TouchableOpacity key={lot.id} style={styles.card} onPress={() => setDetail({id:lot.id,type:'lot'})}><Text style={styles.cardTitle}>{lot.name} ›</Text><Text style={styles.meta}>{cars.length} mașini · {money(total)}</Text></TouchableOpacity>;
                 return (
                   <View key={lot.id} style={styles.card}>
+                    <PhotoGallery photos={lot.photos} />
                     <Text style={styles.cardTitle}>{lot.name}</Text><TouchableOpacity style={styles.secondaryAction} onPress={() => editLot(lot)}><Text style={styles.secondaryActionText}>Editează lotul</Text></TouchableOpacity>
 
                     <Text style={styles.meta}>
@@ -1001,7 +982,7 @@ export default function AddCarScreen({
 
                     {cars.map(car => (
                       <Text key={car.id} style={styles.carLine}>
-                        🚗 {car.brand} {car.model} {car.year}
+                        {car.brand} {car.model} {car.year}
                       </Text>
                     ))}
 
@@ -1076,7 +1057,7 @@ export default function AddCarScreen({
                   <View key={car.id} style={styles.card}>
                     <Text style={styles.cardTitle}>
                       {car.brand} {car.model}
-                    </Text><TouchableOpacity style={styles.secondaryAction} onPress={() => editCar(car)}><Text style={styles.secondaryActionText}>Editează mașina</Text></TouchableOpacity><Text style={styles.meta}>Cod culoare: {car.colorCode || 'Nespecificat'}</Text>
+                    </Text><PhotoGallery photos={car.photos} /><TouchableOpacity style={styles.secondaryAction} onPress={() => editCar(car)}><Text style={styles.secondaryActionText}>Editează mașina</Text></TouchableOpacity><Text style={styles.meta}>Cod culoare: {car.colorCode || 'Nespecificat'}</Text>
 
                     <Text style={styles.meta}>
                       An: {car.year || 'Nespecificat'}
@@ -1162,7 +1143,7 @@ export default function AddCarScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0F1115',
+    backgroundColor: theme.background,
   },
   header: {
     minHeight: 60,
@@ -1171,18 +1152,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderBottomWidth: 1,
-    borderBottomColor: '#293241',
+    borderBottomColor: theme.border,
   },
   backButton: {
     width: 64,
   },
   backText: {
-    color: '#60A5FA',
+    color: theme.link,
     fontSize: 15,
     fontWeight: '700',
   },
   headerTitle: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 18,
     fontWeight: '800',
   },
@@ -1195,16 +1176,16 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 12,
     borderRadius: 9,
-    backgroundColor: '#19212E',
+    backgroundColor: theme.surface,
     alignItems: 'center',
   },
   tabActive: {
-    backgroundColor: '#174B3A',
+    backgroundColor: theme.successSurface,
     borderWidth: 1,
-    borderColor: '#36B37E',
+    borderColor: theme.success,
   },
   tabText: {
-    color: '#E2E8F0',
+    color: theme.muted,
     fontWeight: '800',
     fontSize: 12,
   },
@@ -1213,21 +1194,21 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   card: {
-    backgroundColor: '#19212E',
+    backgroundColor: theme.surface,
     borderWidth: 1,
-    borderColor: '#2B3748',
+    borderColor: theme.border,
     borderRadius: 12,
     padding: 14,
     marginBottom: 12,
   },
   cardTitle: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 16,
     fontWeight: '800',
     marginBottom: 10,
   },
   label: {
-    color: '#B9C5D6',
+    color: theme.muted,
     fontSize: 12,
     fontWeight: '700',
     marginBottom: 6,
@@ -1236,11 +1217,11 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   input: {
-    backgroundColor: '#101722',
+    backgroundColor: theme.surface,
     borderWidth: 1,
-    borderColor: '#354255',
+    borderColor: theme.border,
     borderRadius: 8,
-    color: '#FFFFFF',
+    color: theme.text,
     paddingHorizontal: 11,
     paddingVertical: 11,
     fontSize: 14,
@@ -1257,45 +1238,45 @@ const styles = StyleSheet.create({
   },
   choice: {
     borderWidth: 1,
-    borderColor: '#435168',
-    backgroundColor: '#101722',
+    borderColor: theme.border,
+    backgroundColor: theme.surface,
     paddingVertical: 9,
     paddingHorizontal: 12,
     borderRadius: 8,
   },
   choiceSelected: {
-    backgroundColor: '#174B3A',
-    borderColor: '#36B37E',
+    backgroundColor: theme.successSurface,
+    borderColor: theme.success,
   },
   choiceText: {
-    color: '#C4CFDE',
+    color: theme.muted,
     fontWeight: '700',
     fontSize: 12,
   },
   choiceTextSelected: {
-    color: '#8EF0BD',
+    color: theme.positiveText,
   },
   primaryButton: {
-    backgroundColor: '#16865D',
+    backgroundColor: theme.success,
     padding: 14,
     borderRadius: 10,
     alignItems: 'center',
     marginBottom: 12,
   },
   primaryButtonText: {
-    color: '#FFFFFF',
+    color: theme.inverse,
     fontWeight: '800',
     fontSize: 14,
   },
   secondaryAction: {
-    backgroundColor: '#26364B',
+    backgroundColor: theme.mutedSurface,
     borderRadius: 8,
     padding: 11,
     alignItems: 'center',
     marginTop: 8,
   },
   secondaryActionText: {
-    color: '#EAF2FF',
+    color: theme.muted,
     fontWeight: '700',
     fontSize: 12,
     textAlign: 'center',
@@ -1305,47 +1286,47 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cancelText: {
-    color: '#FCA5A5',
+    color: theme.danger,
     fontWeight: '700',
   },
   helper: {
-    color: '#94A3B8',
+    color: theme.muted,
     fontSize: 12,
     lineHeight: 18,
     marginTop: 6,
     marginBottom: 8,
   },
   calculated: {
-    color: '#4ADE80',
+    color: theme.positiveText,
     fontWeight: '800',
     marginVertical: 8,
   },
   meta: {
-    color: '#B9C5D6',
+    color: theme.muted,
     fontSize: 12,
     marginBottom: 6,
   },
   total: {
-    color: '#4ADE80',
+    color: theme.positiveText,
     fontWeight: '800',
     marginVertical: 7,
   },
   carLine: {
-    color: '#DCE5F2',
+    color: theme.muted,
     fontSize: 12,
     marginTop: 5,
   },
   emptyCard: {
-    backgroundColor: '#19212E',
+    backgroundColor: theme.surface,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#2B3748',
+    borderColor: theme.border,
     padding: 18,
     alignItems: 'center',
     marginTop: 8,
   },
   emptyTitle: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontWeight: '800',
     fontSize: 15,
     marginBottom: 6,
@@ -1354,9 +1335,9 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   selector: {
-    backgroundColor: '#101722',
+    backgroundColor: theme.surface,
     borderWidth: 1,
-    borderColor: '#354255',
+    borderColor: theme.border,
     padding: 12,
     borderRadius: 8,
     marginBottom: 7,
@@ -1364,25 +1345,25 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   selectorSelected: {
-    borderColor: '#36B37E',
-    backgroundColor: '#174B3A',
+    borderColor: theme.success,
+    backgroundColor: theme.successSurface,
   },
   selectorText: {
-    color: '#E2E8F0',
+    color: theme.muted,
     fontWeight: '600',
   },
   selectedMark: {
-    color: '#4ADE80',
+    color: theme.positiveText,
     fontWeight: '900',
   },
   expenseSection: {
     borderTopWidth: 1,
-    borderTopColor: '#354255',
+    borderTopColor: theme.border,
     marginTop: 12,
     paddingTop: 12,
   },
   expenseHeading: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontWeight: '800',
     fontSize: 13,
     marginBottom: 8,
@@ -1391,7 +1372,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderBottomWidth: 1,
-    borderBottomColor: '#2B3748',
+    borderBottomColor: theme.border,
     paddingVertical: 8,
     gap: 8,
   },
@@ -1399,26 +1380,26 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   expenseTitle: {
-    color: '#E2E8F0',
+    color: theme.muted,
     fontSize: 12,
     fontWeight: '700',
   },
   expenseRon: {
-    color: '#4ADE80',
+    color: theme.positiveText,
     fontWeight: '800',
     fontSize: 12,
     marginTop: 3,
   },
   smallDeleteButton: {
     borderWidth: 1,
-    borderColor: '#9B3434',
+    borderColor: theme.danger,
     borderRadius: 7,
     padding: 7,
   },
   expenseForm: {
-    backgroundColor: '#19212E',
+    backgroundColor: theme.surface,
     borderWidth: 1,
-    borderColor: '#36B37E',
+    borderColor: theme.success,
     borderRadius: 12,
     padding: 14,
     marginTop: 12,
@@ -1426,14 +1407,14 @@ const styles = StyleSheet.create({
   },
   deleteButton: {
     borderWidth: 1,
-    borderColor: '#9B3434',
+    borderColor: theme.danger,
     borderRadius: 8,
     padding: 9,
     marginTop: 10,
     alignItems: 'center',
   },
   deleteText: {
-    color: '#FCA5A5',
+    color: theme.danger,
     fontWeight: '700',
     fontSize: 12,
   },

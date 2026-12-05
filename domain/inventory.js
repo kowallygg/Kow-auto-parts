@@ -1,0 +1,165 @@
+import { groupQuantity, isPdc } from './pdc.js';
+
+export const fold = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+export const normalizeQr = value => String(value ?? '');
+export const validQr = value => normalizeQr(value).trim().length > 0;
+export const identity = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+export const codesOf = value => (Array.isArray(value) ? value : String(value ?? '').split(',')).map(value => String(value).trim()).filter(Boolean);
+
+export function componentsOf(part) {
+  const data = part.baraFata;
+  if (Array.isArray(part.components)) return part.components;
+  if (!data) return [];
+  if (Array.isArray(data.components)) return data.components;
+  const components = [];
+  const add = (id, name, item, group = name) => {
+    components.push({ ...item, id, group, name, details: item.details || item.value || '', codes: codesOf(item.codes || item.code), photos: item.photos || [] });
+  };
+  if (data.sensorsEnabled || codesOf(data.sensorCodes).length) {
+    const codes = codesOf(data.sensorCodes);
+    const count = Math.max(1, Number(data.sensorCount) || 0, codes.length);
+    for (let i = 0; i < count; i++) {
+      add(`pdc-${i}`, 'Senzori parcare PDC', { codes: codes.slice(i, i + 1) });
+    }
+  }
+  for (const [field, group] of [['washers', 'Spălătoare faruri'], ['fogLights', 'Proiectoare ceață']]) {
+    for (const [side, position] of [['left', 'Stânga'], ['right', 'Dreapta']]) {
+      const item = data[field]?.[side];
+      if (item && (item.enabled || item.code || item.codes?.length || item.photos?.length)) add(`${field}-${side}`, group, { ...item, position }, group);
+    }
+  }
+  (data.grilles || []).forEach((item, index) => {
+    if (!item) return;
+    if (typeof item === 'string') { add(`grille-${index}`, item, {}); return; }
+    if (item.name || codesOf(item.codes).length || item.photos?.length || data.grillesEnabled) add(`grille-${index}`, item.name || `Grila nr. ${index + 1}`, item);
+  });
+  (data.extraFeatures || []).forEach((item, index) => {
+    if (!item) return;
+    if (typeof item === 'string') { add(`extra-${index}`, item, {}); return; }
+    if (item.name || item.value || codesOf(item.codes).length || item.photos?.length) add(`extra-${index}`, item.name || `Dotare nr. ${index + 1}`, item);
+  });
+  return components;
+}
+
+export const componentLabel = item => item.position && !fold(item.name).endsWith(fold(item.position))
+  ? `${item.name} · ${item.position}` : item.name;
+export const availableComponents = part => Array.isArray(part.units) ? part.units.flatMap(unit => unit.components) : componentsOf(part);
+export const allPartPhotos = part => [...new Set([...(part.photos || []), ...availableComponents(part).flatMap(item => item.photos || [])])];
+export const qrOf = item => normalizeQr(item.qrCode || item.partId || item.id);
+
+export function migrate(state) {
+  const usedQr = [...new Set([...state.usedQr.map(normalizeQr), ...state.stock.map(qrOf), ...state.sales.map(qrOf)].filter(validQr))];
+  const legacyQr = state.legacyQr || usedQr.filter(value => value === value.trim().toUpperCase());
+  const stock = state.stock.map(part => part.baraFata && !part.baraFata.components
+    ? { ...part, baraFata: { ...part.baraFata, schemaVersion: 1, components: componentsOf(part) } }
+    : part);
+  return { ...state, version: 1, stock, usedQr, legacyQr, drafts: state.drafts || [], archivedSales: state.archivedSales || [], archivedParts: state.archivedParts || [], trash: state.trash || [] };
+}
+
+export const matchesLegacyQr = (legacy, qr) => legacy.includes(qr.trim().toUpperCase());
+
+export function putPart(state, part, { editId, draftId } = {}) {
+  const qr = normalizeQr(part.qrCode);
+  const old = state.stock.find(item => item.id === editId);
+  if (editId && !old) throw new Error('Piesa nu mai există.');
+  if (draftId && !state.drafts.some(item => item.id === draftId)) throw new Error('Ciorna a fost deja publicată.');
+  if (!validQr(qr) || (qrOf(old || {}) !== qr && (state.usedQr.includes(qr) || matchesLegacyQr(state.legacyQr || [], qr)))) throw new Error('Cod QR invalid sau deja utilizat.');
+  const saved = { ...part, id: editId || part.id, qrCode: qr };
+  if (old && Number(old.quantity ?? 1) !== Number(saved.quantity)) throw new Error('Cantitatea unei piese existente se modifică prin vânzare.');
+  return {
+    ...state,
+    stock: old ? state.stock.map(item => item.id === editId ? saved : item) : [saved, ...state.stock],
+    usedQr: [...new Set([...state.usedQr, qr])],
+    drafts: state.drafts.filter(item => item.id !== draftId),
+    lastPart: { ...saved, photos: [], qrCode: '', id: '' },
+  };
+}
+
+export function unitsOf(part) {
+  if (Array.isArray(part.units)) return part.units;
+  return Array.from({ length: Number(part.quantity ?? 1) || 0 }, (_, index) => ({
+    id: `${part.id}/${index + 1}`,
+    label: `Unitatea ${index + 1}`,
+    components: componentsOf(part),
+  }));
+}
+
+export function sellPart(state, request) {
+  if ([...state.sales, ...(state.archivedSales || []), ...(state.returnAudit || [])].some(sale => sale.id === request.id && sale.partId === request.partId)) return state;
+  if ([...state.sales, ...(state.archivedSales || []), ...(state.returnAudit || [])].some(sale => sale.id === request.id)) throw new Error('Identificator de vânzare duplicat.');
+  const part = state.stock.find(item => item.id === request.partId);
+  if (!part) throw new Error('Piesa nu mai există în stoc.');
+  const units = unitsOf(part);
+  const unordered = !request.units;
+  const picks = request.units || units.slice(0, request.quantity).map(unit => ({ id: unit.id, mode: 'complete' }));
+  if (!request.id) throw new Error('Identificator de vânzare lipsă.');
+  const price = Number(request.unitPrice);
+  if (!Number.isFinite(price) || price < 0 || !Number.isInteger(request.quantity) || request.quantity < 1 ||
+      picks.length !== request.quantity || new Set(picks.map(unit => unit.id)).size !== picks.length ||
+      (unordered && request.quantity > units.length)) throw new Error('Verifică unitățile, cantitatea și prețul.');
+  const drafts = [];
+  const soldUnits = picks.map(pick => {
+    const unit = units.find(unit => unit.id === pick.id);
+    if (!unit) throw new Error('O unitate selectată nu mai este în stoc.');
+    if (!['complete', 'bare', 'partial'].includes(pick.mode)) throw new Error('Mod de vânzare invalid.');
+    if (pick.mode === 'partial' && (!pick.components?.length || pick.components.some(id => !unit.components.some(item => item.id === id)))) {
+      throw new Error('Verifică accesoriile selectate.');
+    }
+    const kept = pick.mode === 'complete' ? unit.components : pick.mode === 'bare' ? []
+      : unit.components.filter(item => pick.components?.includes(item.id));
+    for (const component of unit.components.filter(item => !kept.includes(item))) {
+      const id = `${request.id}/${drafts.length + 1}`;
+      drafts.push({
+        ...part, id, saleId: request.id, qrCode: '', parentQr: qrOf(part), parentUnitId: unit.id,
+        partName: componentLabel(component), subcategory: component.group || component.id,
+        subcategoryName: component.group || component.name, baraFata: null, units: undefined, components: [],
+        oemCode: (component.codes || []).join(', '), oemCodes: component.codes || [], producerCode: '', producerCodes: [], photos: component.photos || [],
+        type: undefined, quantity: isPdc(component) ? groupQuantity(component) : component.quantity || 1, price: '', position: component.position || part.position,
+        compatibility: part.compatibility || (part.baraFata ? { from: part.baraFata.compatibleFrom, to: part.baraFata.compatibleTo } : undefined),
+        observations: [part.observations, component.details].filter(Boolean).join('\n'),
+      });
+    }
+    return { ...unit, components: kept };
+  });
+  const remaining = units.filter(unit => !picks.some(pick => pick.id === unit.id));
+  const currency = part.currency || String(part.price || '').match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON';
+  const exchangeRate = currency === 'RON' ? 1 : Number(request.exchangeRate);
+  if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) throw new Error('Curs valutar invalid.');
+  const total = Math.round(price * soldUnits.length * 100) / 100;
+  const sale = {
+    ...request, originalPart: { ...part, units: units.filter(unit => picks.some(pick => pick.id === unit.id)), quantity: soldUnits.length },
+    units: soldUnits, quantity: soldUnits.length, total, totalRon: Math.round(total * exchangeRate * 100) / 100, exchangeRate,
+    originalUnitPrice: Number(String(part.price || '0').match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(',', '.') || 0),
+    unitPrice: price, currency, qrCode: qrOf(part), lotId: part.lotId || state.donorCars?.find(car => car.id === part.donorCarId)?.lotId || null, donorCarId: part.donorCarId || null,
+    date: request.date || new Date().toISOString(),
+  };
+  return {
+    ...state, stock: state.stock.map(item => item.id === part.id ? { ...item, units: remaining, quantity: remaining.length } : item),
+    sales: [sale, ...state.sales], drafts: [...drafts, ...state.drafts], usedQr: [...new Set([...state.usedQr, sale.qrCode])],
+  };
+}
+
+export function asNewStock(part, clearDefect = true) {
+  const { returns, parentQr, parentUnitId, returnedAt, returnReason, returnDestination, units, ...data } = part;
+  const unit = units?.[0];
+  const equipment = unit ? {
+    ...(part.baraFata ? { baraFata: { ...part.baraFata, components: unit.components, pdcTotal: unit.pdcTotal ?? part.baraFata.pdcTotal } }
+      : { components: unit.components }),
+  } : {};
+  return { ...data, ...equipment, id: '', qrCode: '', condition: clearDefect ? 'Stare bună' : part.condition, defectDetails: clearDefect ? '' : part.defectDetails, dateAdded: '' };
+}
+
+export function stockSummary(parts) {
+  const values = {};
+  let quantity = 0;
+  for (const part of parts) {
+    const units = Number(part.quantity ?? 1);
+    const raw = String(part.price || '');
+    const currency = part.currency || raw.match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON';
+    let amount = raw.match(/\d[\d.,\s]*/)?.[0].replace(/\s/g, '') || '0';
+    if (amount.includes(',')) amount = amount.replace(/\./g, '').replace(',', '.');
+    values[currency] = (values[currency] || 0) + (Number(amount) || 0) * units;
+    quantity += units;
+  }
+  return { values, quantity };
+}

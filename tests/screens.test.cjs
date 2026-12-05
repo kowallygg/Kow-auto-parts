@@ -1,0 +1,386 @@
+const { test, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const babel = require('@babel/core');
+const React = require('react');
+const { act, create } = require('react-test-renderer');
+
+const root = path.dirname(__dirname);
+const screens = [];
+function render(element) { const screen = create(element); screens.push(screen); return screen; }
+afterEach(async () => { await act(async () => screens.splice(0).forEach(screen => screen.unmount())); });
+const native = new Proxy({
+  Alert: { alert() {} },
+  StyleSheet: { create: styles => styles, flatten: style => Array.isArray(style) ? Object.assign({}, ...style.flat(Infinity).filter(Boolean)) : style },
+  Pressable: ({ children, ...props }) => React.createElement('Pressable', props, typeof children === 'function' ? children({ pressed: false }) : children),
+  TurboModuleRegistry: { get: () => null },
+  StatusBar: 'StatusBar',
+  Animated: { View: 'AnimatedView', Value: class {}, spring: () => ({ start() {} }) },
+  Vibration: { vibrate() {} },
+}, { get: (target, key) => target[key] || key });
+
+function fixture() {
+  const values = new Map();
+  let payload = null;
+  const copied = [];
+  const alerts = [];
+  const temporaryPhoto = 'file:///cache/camera.jpg';
+  let permission = true;
+  let back;
+  const modules = new Map();
+  const storage = {
+    getItem: async key => values.get(key) ?? null,
+    setItem: async (key, value) => { values.set(key, value); },
+  };
+  const external = {
+    react: React,
+    'react-native': new Proxy({ Alert: { alert: (...args) => alerts.push(args) },
+      BackHandler: { addEventListener: (_event, handler) => { back = handler; return { remove() {} }; }, exitApp() {} } }, { get: (target, key) => target[key] || native[key] }),
+    'react-native-svg': { __esModule: true, default: 'Svg', Path: 'Path', Circle: 'Circle', Rect: 'Rect', Defs: 'Defs', LinearGradient: 'LinearGradient', Stop: 'Stop' },
+    '@react-native-async-storage/async-storage': storage,
+    'expo-sqlite': {
+      openDatabaseAsync: async () => ({
+        execAsync: async () => {},
+        getFirstAsync: async () => ({ payload }),
+        runAsync: async (_query, value) => { payload = value; },
+      }),
+    },
+    'expo-camera': {},
+    'expo-image-picker': {
+      MediaTypeOptions: { Images: 'Images' },
+      requestCameraPermissionsAsync: async () => ({ granted: permission }),
+      requestMediaLibraryPermissionsAsync: async () => ({ granted: permission }),
+      launchCameraAsync: async () => ({ assets: [{ uri: temporaryPhoto }] }),
+      launchImageLibraryAsync: async () => ({ assets: [{ uri: temporaryPhoto }, { uri: 'file:///cache/library.png' }] }),
+    },
+    'expo-file-system': {
+      documentDirectory: 'file:///documents/',
+      makeDirectoryAsync: async () => {},
+      getInfoAsync: async uri => ({ exists: !uri.includes('missing') }),
+      copyAsync: async item => { copied.push(item); },
+    },
+    'expo-sharing': {},
+    'expo-keep-awake': { useKeepAwake() {} },
+  };
+  function load(filename) {
+    if (modules.has(filename)) return modules.get(filename).exports;
+    const module = { exports: {} };
+    modules.set(filename, module);
+    const compiled = babel.transformSync(fs.readFileSync(filename, 'utf8'), {
+      filename, configFile: false, babelrc: false,
+      plugins: ['@babel/plugin-transform-react-jsx', '@babel/plugin-transform-modules-commonjs'],
+    }).code;
+    const localRequire = id => {
+      if (!id.startsWith('.')) {
+        assert.ok(external[id], `Native mock missing for ${id}`);
+        return external[id];
+      }
+      if (/\.(webp|jpg)$/.test(id)) return id;
+      const target = path.resolve(path.dirname(filename), id);
+      return load(target.endsWith('.js') ? target : target + '.js');
+    };
+    vm.runInThisContext(`(function(require,module,exports) { ${compiled}\n })`, { filename })(localRequire, module, module.exports);
+    return module.exports;
+  }
+  return { load: file => load(path.join(root, file)), values, snapshot: () => JSON.parse(payload),
+    copied, alerts, back: () => back(), denyPhotos: () => { permission = false; } };
+}
+
+function text(node) {
+  return typeof node === 'string' ? node : (node?.children || []).map(text).join('');
+}
+function press(screen, label, type, occurrence = 0) {
+  const visible = node => {
+    for (let item = node; item; item = item.parent) if (item.props.accessibilityElementsHidden && item.type === 'View') return false;
+    return true;
+  };
+  const choices = screen.root.findAll(node => visible(node) && typeof node.type === 'string' &&
+    (!type || node.type === type || node.type === 'Pressable' && ['TouchableOpacity', 'Button'].includes(type)) && typeof node.props.onPress === 'function' &&
+    (node.props.title === label || node.props.accessibilityLabel === label || text(node) === label));
+  assert.ok(choices[occurrence], `Control absent: ${label}`);
+  return act(async () => { await choices[occurrence].props.onPress(); });
+}
+function change(screen, label, value, occurrence = 0) {
+  const matches = screen.root.findAllByType('TextInput').filter(node =>
+    node.props.accessibilityLabel === label || node.props.placeholder === label);
+  assert.ok(matches[occurrence], `Input absent: ${label}`);
+  return act(async () => matches[occurrence].props.onChangeText(value));
+}
+
+test('ecranele conectează stocul vechi, editarea defectului, vânzarea și publicarea ciornei', async () => {
+  const env = fixture();
+  env.values.set('@kow_stock_parts', JSON.stringify([{
+    id: 'BARA', qrCode: 'BARA', partName: 'Bară față BMW', price: '120 RON', quantity: 1,
+    category: 'caroserie', subcategory: 'bara_fata', subcategoryName: 'Bară față',
+    locationType: 'Depozit', shelf: '2', location: 'Raft 2',
+    condition: 'Mic defect', defectDetails: 'Vechi',
+    photos: ['file:///main.jpg'],
+    baraFata: { type: 'completa', carMake: 'BMW', fogLights: { left: { enabled: true, code: 'FOG', photos: ['file:///main.jpg'] } } },
+  }]));
+  const App = env.load('App.js').default;
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  await press(screen, 'Stoc piese', 'Pressable');
+  await press(screen, 'Bară față BMW', 'TouchableOpacity');
+  await press(screen, 'Editează', 'Button');
+  await change(screen, 'Descriere defect', 'Zgârietură');
+  await press(screen, '✓ Salvează piesa în stoc', 'TouchableOpacity');
+  assert.equal(env.snapshot().stock[0].defectDetails, 'Zgârietură');
+
+  await press(screen, 'Vinde piesa', 'TouchableOpacity');
+  await press(screen, 'Gol', 'Pressable');
+  await change(screen, 'Preț vânzare pe bucată (RON)', '91,50');
+  await change(screen, 'Client', 'Client Test');
+  await change(screen, 'Telefon client', '0700000000');
+  await press(screen, 'Confirmă vânzarea', 'Button');
+  assert.equal(env.snapshot().stock[0].quantity, 0);
+  assert.equal(env.snapshot().sales[0].total, 91.5);
+  assert.deepEqual(env.snapshot().drafts[0].photos, ['file:///main.jpg']);
+  await press(screen, 'Înapoi', 'Pressable');
+  await press(screen, 'De postat (1)', 'Pressable');
+  await press(screen, 'Editează ciorna', 'Button');
+  await change(screen, 'Introdu codul QR', 'https://example.test/Foto/aB');
+  await press(screen, '✓ Confirmă codul QR', 'TouchableOpacity');
+  await change(screen, 'Preț de vânzare (RON)', '45');
+  await press(screen, '✓ Salvează piesa în stoc', 'TouchableOpacity');
+  assert.equal(env.snapshot().drafts.length, 0);
+  assert.equal(env.snapshot().stock[0].parentQr, 'BARA');
+});
+
+test('formularul barei pornește nebifat și persistă doar numele dotării suplimentare', async () => {
+  const env = fixture();
+  const Form = env.load('forms/caroserie/BaraFataForm.js').default;
+  let saved;
+  function Wrapper() {
+    const [value, setValue] = React.useState(null);
+    return React.createElement(Form, { value, onChange: next => { saved = next; setValue(next); }, photos: ['file:///main.jpg'] });
+  }
+  let screen;
+  await act(async () => { screen = render(React.createElement(Wrapper)); });
+  assert.equal(screen.root.findAllByType('Pressable').filter(node => node.props.accessibilityRole === 'checkbox').length, 53);
+  assert.equal(screen.root.findAllByType('Pressable').some(node => node.props.accessibilityState?.checked), false);
+  await press(screen, 'Proiectoare ceață', 'Pressable');
+  await change(screen, 'Poziție', 'Stânga');
+  await press(screen, '+ Adaugă exemplar', 'Button');
+  await change(screen, 'Poziție', 'Dreapta', 1);
+  assert.deepEqual(saved.components.map(item => item.position), ['Stânga', 'Dreapta']);
+  await press(screen, 'Asociază fotografii', 'Button');
+  await press(screen, 'Selectează', 'Pressable');
+  await press(screen, 'Confirmă selecția', 'Button');
+  assert.deepEqual(saved.components[0].photos, ['file:///main.jpg']);
+  await change(screen, 'Dotare nouă', 'Suport personalizat');
+  await press(screen, '+ Adaugă dotare nouă', 'Button');
+  assert.deepEqual(JSON.parse(env.values.get('@kow_catalog_bara-fata-equipment')), [{ value: 'Suport personalizat', label: '' }]);
+  await act(async () => { screen = render(React.createElement(Wrapper)); });
+  const control = screen.root.findAllByType('Pressable').find(node => text(node) === 'Suport personalizat');
+  assert.equal(control.props.accessibilityState.checked, false);
+});
+
+
+test('migrează o fotografie veche o singură dată chiar dacă este partajată între înregistrări', async () => {
+  const env = fixture();
+  const { persistLegacyPhotos } = env.load('services/legacyPhotos.js');
+  const source = 'file:///cache/legacy.jpg';
+  const unavailable = 'file:///cache/missing.jpg';
+  const saved = await persistLegacyPhotos([
+    { photos: [source, unavailable] },
+    { photos: [source], units: [{ components: [{ photos: [source] }] }] },
+  ]);
+  assert.equal(env.copied.length, 1);
+  assert.match(saved[0].photos[0], /^file:\/\/\/documents\/kow-photos\//);
+  assert.equal(saved[0].photos[1], unavailable);
+  assert.equal(saved[1].photos[0], saved[0].photos[0]);
+  assert.equal(saved[1].units[0].components[0].photos[0], saved[0].photos[0]);
+});
+
+test('loturile și mașinile salvează fotografii persistente și permit eliminarea din formular', async () => {
+  const env = fixture();
+  env.values.set('@kow_lots', JSON.stringify([{ id: 'L1', name: 'Lot test', acquisitionAmount: 100, currency: 'RON' }]));
+  env.values.set('@kow_donor_cars', JSON.stringify([{ id: 'C1', brand: 'BMW', model: 'E46', acquisitionAmount: 50, currency: 'RON', lotId: 'L1' }]));
+  const App = env.load('App.js').default;
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  await press(screen, 'Loturi', 'Pressable');
+  const lot = screen.root.findAllByType('Pressable').find(node => text(node).startsWith('Lot test ›'));
+  assert.ok(lot);
+  await act(async () => lot.props.onPress());
+  await press(screen, 'Editează lotul', 'TouchableOpacity');
+  await press(screen, 'Galerie', 'Button');
+  assert.equal(env.copied.length, 2);
+  await press(screen, 'Elimină fotografia 2', 'Pressable');
+  await press(screen, 'Salvează lotul', 'TouchableOpacity');
+  const savedLot = JSON.parse(env.values.get('@kow_lots'))[0];
+  assert.deepEqual(savedLot.photos, [env.copied[0].to]);
+  await press(screen, 'MAȘINI (1)', 'TouchableOpacity');
+  const car = screen.root.findAllByType('Pressable').find(node => text(node).startsWith('BMW E46 ›'));
+  assert.ok(car);
+  await act(async () => car.props.onPress());
+  await press(screen, 'Editează mașina', 'TouchableOpacity');
+  await press(screen, 'Cameră', 'Button');
+  await press(screen, 'Salvează mașina', 'TouchableOpacity');
+  const savedCar = JSON.parse(env.values.get('@kow_donor_cars'))[0];
+  assert.deepEqual(savedCar.photos, [env.copied[2].to]);
+  assert.equal(savedCar.lotId, 'L1');
+  env.denyPhotos();
+  await press(screen, 'Editează mașina', 'TouchableOpacity');
+  await press(screen, 'Cameră', 'Button');
+  assert.equal(env.alerts.at(-1)[0], 'Permisiune necesară');
+  assert.equal(env.copied.length, 3);
+});
+
+test('Ruby GT ascunde stocul epuizat și permite corecția și returul defect din arhivă', async () => {
+  const env = fixture();
+  env.values.set('@kow_stock_parts', JSON.stringify([{
+    id: 'BARA', qrCode: 'OLD-TAG', partName: 'Bară vândută', quantity: 0, category: 'caroserie', location: 'Raft 2',
+    photos: ['file:///original.jpg'], price: '120 RON', lotId: 'original',
+  }]));
+  env.values.set('@kow_sales', JSON.stringify([{
+    id: 'old-sale', partId: 'BARA', qrCode: 'OLD-TAG', partName: 'Bară vândută',
+    quantity: 1, total: 99, unitPrice: 99, date: '2021-08-03T11:00:00Z', customerName: 'Client', customerPhone: '0711', lotId: 'original',
+  }]));
+  const App = env.load('App.js').default;
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  await press(screen, 'Stoc piese', 'Pressable');
+  assert.equal(screen.root.findAllByType('Pressable').some(node => node.props.accessibilityLabel === 'Bară vândută'), false);
+  await press(screen, 'Acasă', 'Pressable');
+  await press(screen, 'Arhivă', 'Pressable');
+  const saleCard = screen.root.findAllByType('Pressable').find(node => text(node).startsWith('Bară vândută'));
+  assert.ok(saleCard);
+  await act(async () => saleCard.props.onPress());
+  assert.equal(screen.root.findAllByType('Image').some(node => node.props.source.uri === 'file:///original.jpg'), true);
+  await press(screen, 'Editează vânzarea', 'Button');
+  await change(screen, 'Motiv', 'Corectare');
+  await change(screen, 'Preț vânzare', '80');
+  await press(screen, 'Salvează corecția', 'Button');
+  assert.equal(env.snapshot().archivedSales[0].total, 80);
+  await press(screen, 'Anulare / retur', 'Button');
+  await change(screen, 'Motiv', 'Defect');
+  await press(screen, 'Marchează ca defectă', 'Button');
+  assert.equal(env.snapshot().returnedDefects[0].kind, 'defect');
+  assert.equal(env.snapshot().returnAudit[0].audit.length, 2);
+});
+
+test('formularul barei păstrează generația istorică și oferă tip incomplet și poziții PDC fără dubluri', async () => {
+  const env = fixture();
+  const Form = env.load('forms/caroserie/BaraFataForm.js').default;
+  let saved;
+  function Wrapper() {
+    const [value, setValue] = React.useState({ generation: 'F10', year: '1998', components: [] });
+    return React.createElement(Form, { value, onChange: next => { saved = next; setValue(next); } });
+  }
+  let screen;
+  await act(async () => { screen = render(React.createElement(Wrapper)); });
+  await press(screen, 'Incompletă', 'Button');
+  assert.equal(saved.type, 'incompleta');
+  assert.equal(saved.generation, 'F10');
+  assert.equal(saved.year, '1998');
+  assert.equal(screen.root.findAllByType('TextInput').some(node => node.props.accessibilityLabel === 'Generație'), false);
+  await press(screen, 'Senzori parcare PDC', 'Pressable');
+  await change(screen, 'Total senzori PDC', '4');
+  await press(screen, 'Poziția 2', 'Pressable');
+  await press(screen, '+ Adaugă grup', 'Button');
+  const options = screen.root.findAllByType('Pressable').filter(node => node.props.accessibilityLabel === 'Poziția 2');
+  assert.equal(options.length, 2);
+  assert.equal(options[0].props.accessibilityState.checked, true);
+  assert.equal(options[1].props.disabled, true);
+});
+
+test('Android Back confirmă abandonarea, revine la căutarea din stoc și cere confirmare la ieșire', async () => {
+  const env = fixture();
+  const App = env.load('App.js').default;
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  await press(screen, 'Stoc piese', 'Pressable');
+  const search = screen.root.findAllByType('TextInput').find(node => String(node.props.placeholder).includes('Caută piesă'));
+  assert.ok(search);
+  await act(async () => search.props.onChangeText('OEM 123'));
+  await act(async () => env.back());
+  await press(screen, 'Adaugă piesă', 'Pressable');
+  await change(screen, 'Introdu codul QR', 'TEST');
+  await act(async () => env.back());
+  const warning = env.alerts.at(-1);
+  assert.equal(warning[0], 'Abandonezi modificările?');
+  await act(async () => warning[2].find(item => item.text === 'Abandonează').onPress());
+  await act(async () => env.back());
+  assert.equal(env.alerts.at(-1)[0], 'Închizi aplicația?');
+});
+
+test('toate butoanele de catalog randează fotografia asociată și au fallback vectorial la eșec', async () => {
+  const env = fixture();
+  const { categoryRegistry, bodyworkSubcategories } = env.load('config/categories.js');
+  const { RubyButton } = env.load('components/RubyControls.js');
+  const items = [...categoryRegistry, ...bodyworkSubcategories];
+  let screen;
+  await act(async () => {
+    screen = render(React.createElement(React.Fragment, null, items.map(item =>
+      React.createElement(RubyButton, { key: item.id, art: item.id, label: item.label || item.name, onPress() {} }))));
+  });
+  const photos = screen.root.findAllByType('Image');
+  assert.equal(photos.length, items.length);
+  assert.deepEqual(photos.map(photo => photo.props.source), items.map(item => `../assets/ruby/${item.id}.webp`));
+  assert.ok(photos.every(photo => photo.props.resizeMode === 'contain' && photo.props.style.width === '100%'));
+  await act(async () => photos[0].props.onError());
+  assert.equal(screen.root.findAllByType('Image').length, items.length - 1);
+  assert.ok(screen.root.findAllByType('Path').length);
+});
+
+test('autocomplete memorează la confirmare și regăsește valoarea după remontare', async () => {
+  const env = fixture();
+  const SmartInput = env.load('components/SmartInput.js').default;
+  const form = initial => {
+    const [value, setValue] = React.useState(initial);
+    return React.createElement(SmartInput, { label: 'Marcă', catalog: 'carMake', value, onChangeText: setValue });
+  };
+  let screen;
+  await act(async () => { screen = render(React.createElement(form, '')); });
+  const input = screen.root.findByType('TextInput');
+  await act(async () => input.props.onChangeText('BMW'));
+  assert.equal(env.values.get('@kow_catalog_carMake'), undefined);
+  await act(async () => input.props.onEndEditing({ nativeEvent: { text: 'BMW' } }));
+  assert.deepEqual(JSON.parse(env.values.get('@kow_catalog_carMake')), [{ value: 'BMW', label: '' }]);
+  await act(async () => { screen = render(React.createElement(form, '')); });
+  await act(async () => screen.root.findByType('TextInput').props.onFocus({}));
+  await change(screen, 'Marcă', 'BM');
+  await press(screen, 'BMW', 'Pressable');
+  assert.equal(screen.root.findByType('TextInput').props.value, 'BMW');
+});
+
+test('autocomplete clienți găsește omonimii și completează perechea', async () => {
+  const env = fixture();
+  const CustomerFields = env.load('components/CustomerFields.js').default;
+  const sales = [
+    { customerName: 'Ion Popescu', customerPhone: '0711 111 111' },
+    { customerName: 'Ion Popescu', customerPhone: '0722 222 222' },
+  ];
+  function Form() {
+    const [name, onName] = React.useState('');
+    const [phone, onPhone] = React.useState('');
+    return React.createElement(CustomerFields, { sales, name, onName, phone, onPhone });
+  }
+  let screen;
+  await act(async () => { screen = render(React.createElement(Form)); });
+  await change(screen, 'Client', 'Ion');
+  assert.ok(screen.root.findAllByType('Text').some(node => text(node) === 'Ion Popescu · 0711 111 111'));
+  await press(screen, 'Ion Popescu · 0722 222 222', 'Pressable');
+  assert.deepEqual(screen.root.findAllByType('TextInput').map(node => node.props.value), ['Ion Popescu', '0722 222 222']);
+});
+
+test('cardurile de vânzări pornesc cu cele noi și pot inversa ordinea păstrând căutarea', async () => {
+  const env = fixture();
+  const History = env.load('components/HistoryList.js').default;
+  const sales = [
+    { id: 'old', date: '2021-08-03T11:00:00Z', partName: 'Bară veche', quantity: 1, total: 70 },
+    { id: 'new', date: '2024-08-03T11:00:00Z', partName: 'Bară nouă', quantity: 1, total: 90 },
+  ];
+  let screen;
+  await act(async () => { screen = render(React.createElement(History, { sales, stock: [], onOpen() {} })); });
+  const cards = () => screen.root.findAllByType('Pressable').map(node => node.props.accessibilityLabel).filter(label => label?.startsWith('Bară'));
+  assert.deepEqual(cards(), ['Bară nouă', 'Bară veche']);
+  await change(screen, 'Caută cod, QR sau nume', 'Bară');
+  await press(screen, 'Cele mai noi → cele mai vechi', 'Pressable');
+  assert.deepEqual(cards(), ['Bară veche', 'Bară nouă']);
+  assert.equal(screen.root.findByType('TextInput').props.value, 'Bară');
+});

@@ -1,50 +1,25 @@
+import { Text, TextInput, TouchableOpacity, View } from '../../components/Chrome';
+import { theme } from '../../config/theme';
 
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  TextInput,
-  StyleSheet,
-  ScrollView,
-  Alert,
-} from 'react-native';
+import { StyleSheet, ScrollView, Alert } from 'react-native';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import CaroserieIcon from './CaroserieIcons';
+import { RubyButton } from '../../components/RubyControls';
+import { bodyworkSubcategories } from '../../config/categories';
+import { fold } from '../../domain/inventory';
 
 const STORAGE_KEY = '@kow_caroserie_subcategorii';
-
-const DEFAULT_SUBCATEGORIES = [
-  { id: 'bara_fata', name: 'Bară față', icon: 'bara_fata' },
-  { id: 'bara_spate', name: 'Bară spate', icon: 'bara_spate' },
-  { id: 'fata_completa', name: 'Față completă', icon: 'fata_completa' },
-  { id: 'aripa_fata', name: 'Aripă față', icon: 'aripa_fata' },
-  { id: 'aripa_spate', name: 'Aripă spate', icon: 'aripa_spate' },
-  { id: 'capota', name: 'Capotă', icon: 'capota' },
-  { id: 'portbagaj', name: 'Portbagaj / Haion', icon: 'portbagaj' },
-  { id: 'usa', name: 'Ușă', icon: 'usa' },
-  { id: 'prag', name: 'Prag', icon: 'prag' },
-  { id: 'grila', name: 'Grilă', icon: 'grila' },
-  { id: 'carenaj', name: 'Carenaj roată', icon: 'carenaj' },
-  { id: 'scuturi', name: 'Scuturi', icon: 'scuturi' },
-  { id: 'geamuri', name: 'Geamuri', icon: 'geamuri' },
-  { id: 'oglinzi', name: 'Oglinzi exterioare', icon: 'oglinzi' },
-  { id: 'faruri', name: 'Faruri', icon: 'faruri' },
-  { id: 'stopuri', name: 'Stopuri', icon: 'stopuri' },
-  { id: 'maner', name: 'Mâner exterior', icon: 'maner' },
-  { id: 'eleron', name: 'Eleron', icon: 'eleron' },
-  { id: 'ornament', name: 'Ornament exterior', icon: 'ornament' },
-  { id: 'bandou', name: 'Bandou', icon: 'bandou' },
-];
 
 export default function CaroserieExterior({
   onSelectSubcategory,
   goBack,
+  category = 'caroserie',
+  categoryName = 'Caroserie și exterior',
 }) {
-  const [subcategories, setSubcategories] = useState(
-    DEFAULT_SUBCATEGORIES
-  );
+  const defaults = category === 'caroserie' ? bodyworkSubcategories : [];
+  const key = category === 'caroserie' ? STORAGE_KEY : `${STORAGE_KEY}_${category}`;
+  const [subcategories, setSubcategories] = useState(defaults);
 
   const [newSubcategory, setNewSubcategory] = useState('');
 
@@ -54,14 +29,14 @@ export default function CaroserieExterior({
 
   const loadSubcategories = async () => {
     try {
-      const saved = await AsyncStorage.getItem(STORAGE_KEY);
+      const saved = await AsyncStorage.getItem(key);
 
       if (saved) {
         const custom = JSON.parse(saved);
 
         setSubcategories([
-          ...DEFAULT_SUBCATEGORIES,
-          ...custom,
+          ...defaults,
+          ...custom.filter(item => !['spoiler', 'element caroserie'].includes(fold(item.name))),
         ]);
       }
     } catch (error) {
@@ -78,10 +53,10 @@ export default function CaroserieExterior({
     }
 
     const exists = subcategories.some(
-      item => item.name.toLowerCase() === name.toLowerCase()
+      item => fold(item.name) === fold(name)
     );
 
-    if (exists) {
+    if (exists || (category === 'caroserie' && ['spoiler', 'element caroserie'].includes(fold(name)))) {
       Alert.alert('Atenție', 'Această subcategorie există deja.');
       return;
     }
@@ -96,10 +71,11 @@ export default function CaroserieExterior({
     const updated = [...subcategories, newItem];
 
     try {
-      const customOnly = updated.filter(item => item.custom);
+      const saved = JSON.parse(await AsyncStorage.getItem(key) || '[]');
+      const customOnly = [...saved, newItem];
 
       await AsyncStorage.setItem(
-        STORAGE_KEY,
+        key,
         JSON.stringify(customOnly)
       );
 
@@ -125,39 +101,13 @@ export default function CaroserieExterior({
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={goBack} style={styles.backButton}>
-          <Text style={styles.backText}>‹ Înapoi</Text>
-        </TouchableOpacity>
 
-        <Text style={styles.title}>Caroserie și exterior</Text>
 
-        <Text style={styles.subtitle}>
-          Alege subcategoria piesei
-        </Text>
-      </View>
-
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.grid}>
           {subcategories.map(item => (
-            <TouchableOpacity
-              key={item.id}
-              style={styles.categoryButton}
-              onPress={() => selectSubcategory(item)}
-              activeOpacity={0.75}
-            >
-              <View style={styles.iconContainer}>
-                <CaroserieIcon
-                  name={item.icon}
-                  size={43}
-                  color="#65B9FF"
-                />
-              </View>
-
-              <Text style={styles.categoryText}>
-                {item.name}
-              </Text>
-            </TouchableOpacity>
+            <RubyButton key={item.id} style={styles.categoryButton} label={item.name} art={item.id}
+              small haptic onPress={() => selectSubcategory(item)} />
           ))}
         </View>
 
@@ -191,7 +141,7 @@ export default function CaroserieExterior({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#101820',
+    backgroundColor: theme.background,
   },
 
   header: {
@@ -204,18 +154,18 @@ const styles = StyleSheet.create({
   },
 
   backText: {
-    color: '#55B8FF',
+    color: theme.link,
     fontSize: 16,
   },
 
   title: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 24,
     fontWeight: 'bold',
   },
 
   subtitle: {
-    color: '#AAAAAA',
+    color: theme.muted,
     fontSize: 14,
     marginTop: 6,
   },
@@ -231,18 +181,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
 
-  categoryButton: {
-    width: '48%',
-    minHeight: 112,
-    backgroundColor: '#202D38',
-    borderRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 10,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#344653',
-  },
+  categoryButton: { width: '48%', marginBottom: 8 },
 
   iconContainer: {
     width: 55,
@@ -253,7 +192,7 @@ const styles = StyleSheet.create({
   },
 
   categoryText: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 14,
     fontWeight: '600',
     textAlign: 'center',
@@ -262,36 +201,36 @@ const styles = StyleSheet.create({
   addSection: {
     marginTop: 20,
     padding: 15,
-    backgroundColor: '#202D38',
+    backgroundColor: theme.surface,
     borderRadius: 12,
   },
 
   addTitle: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 17,
     fontWeight: 'bold',
     marginBottom: 12,
   },
 
   input: {
-    backgroundColor: '#101820',
-    color: '#FFFFFF',
+    backgroundColor: theme.surface,
+    color: theme.text,
     borderRadius: 8,
     padding: 13,
     borderWidth: 1,
-    borderColor: '#40515F',
+    borderColor: theme.border,
     marginBottom: 12,
   },
 
   addButton: {
-    backgroundColor: '#168B58',
+    backgroundColor: theme.success,
     padding: 14,
     borderRadius: 8,
     alignItems: 'center',
   },
 
   addButtonText: {
-    color: '#FFFFFF',
+    color: theme.inverse,
     fontWeight: 'bold',
   },
 });
