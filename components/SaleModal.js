@@ -1,8 +1,9 @@
+import PageScroll from './PageScroll';
 import CustomerFields from './CustomerFields';
 import AppHeader, { confirmDiscard } from './AppHeader';
 import { Button, Pressable, Text, View } from './Chrome';
 import React, { useRef, useState } from 'react';
-import { Alert, Modal, ScrollView, StyleSheet } from 'react-native';
+import { Alert, Modal, StyleSheet } from 'react-native';
 import { componentLabel, identity, unitsOf } from '../domain/inventory';
 import { theme } from '../config/theme';
 import SmartInput from './SmartInput';
@@ -71,7 +72,7 @@ export default function SaleModal({ part, onClose, onSell, customerSales }) {
   };
   return <Modal onRequestClose={dismiss} animationType="slide">
     <AppHeader title="Înregistrează vânzarea" onBack={dismiss} />
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+    <PageScroll header={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       {units.length > 1 && !needsExact && <Button title={manualUnits ? 'Folosește ordinea din stoc' : 'Alege unități exacte'}
         color={theme.anthracite} onPress={() => setManualUnits(!manualUnits)} />}
       {distinct && <>
@@ -100,7 +101,7 @@ export default function SaleModal({ part, onClose, onSell, customerSales }) {
       <Text style={styles.title}>Total {Number.isFinite(total) ? total.toFixed(2) : '—'} {currency}</Text>
       <Button title={busy ? 'Se salvează…' : 'Confirmă vânzarea'} disabled={busy} color={theme.ruby} onPress={confirm} />
       <Button title="Anulează" disabled={busy} onPress={dismiss} />
-    </ScrollView>
+    </PageScroll>
   </Modal>;
 }
 

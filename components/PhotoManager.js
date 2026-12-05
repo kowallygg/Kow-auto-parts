@@ -1,7 +1,7 @@
-import { Button, Pressable, Text, View } from './Chrome';
+import { Button, IconButton, Pressable, Text, View } from './Chrome';
 import { theme } from '../config/theme';
 import React, { useState } from 'react';
-import { Image, Modal, ScrollView, StyleSheet } from 'react-native';
+import { Alert, Image, Modal, ScrollView, StyleSheet } from 'react-native';
 import { collectPhotos } from '../services/photos';
 
 export function PhotoGallery({ photos = [], onRemove, onPress }) {
@@ -25,7 +25,7 @@ export function PhotoGallery({ photos = [], onRemove, onPress }) {
   </>;
 }
 
-export default function PhotoManager({ photos = [], onChange, parentPhotos = [] }) {
+export default function PhotoManager({ photos = [], onChange, parentPhotos = [], onRemoveItem }) {
   const [selection, setSelection] = useState(null);
   const [busy, setBusy] = useState(false);
   const add = async camera => {
@@ -36,13 +36,22 @@ export default function PhotoManager({ photos = [], onChange, parentPhotos = [] 
       if (files.length) onChange([...photos, ...files]);
     } finally { setBusy(false); }
   };
+  const associate = () => setSelection(photos.filter(uri => parentPhotos.includes(uri)));
+  const removeItem = () => Alert.alert('Elimini exemplarul?', 'Exemplarul va fi scos din formular.', [
+    { text: 'Renunță', style: 'cancel' }, { text: 'Elimină', style: 'destructive', onPress: onRemoveItem },
+  ]);
   return <View style={styles.section}>
     <PhotoGallery photos={photos} onRemove={index => onChange(photos.filter((_, i) => i !== index))} />
-    <View style={styles.row}>
-      <Button title="Cameră" disabled={busy} onPress={() => add(true)} />
-      <Button title="Galerie" disabled={busy} onPress={() => add(false)} />
-      {parentPhotos.length > 0 && <Button title="Asociază fotografii" onPress={() => setSelection(photos.filter(uri => parentPhotos.includes(uri)))} />}
-    </View>
+    {onRemoveItem ? <View style={{ flexDirection: 'row', gap: 3 }}>
+      <IconButton label="Cameră" icon="camera" disabled={busy} onPress={() => add(true)} />
+      <IconButton label="Galerie" icon="gallery" disabled={busy} onPress={() => add(false)} />
+      <IconButton label="Asociază fotografii" icon="attach" disabled={!parentPhotos.length} onPress={associate} />
+      <IconButton label="Elimină exemplarul" icon="trash" color={theme.danger} onPress={removeItem} />
+    </View> : <View style={styles.row}>
+      <Button title="Cameră" icon="camera" disabled={busy} onPress={() => add(true)} />
+      <Button title="Galerie" icon="gallery" disabled={busy} onPress={() => add(false)} />
+      {parentPhotos.length > 0 && <Button title="Asociază fotografii" icon="attach" onPress={associate} />}
+    </View>}
     <Modal visible={selection !== null} onRequestClose={() => setSelection(null)}>
       <ScrollView contentContainerStyle={styles.modal}>
         <Button title="Anulează" onPress={() => setSelection(null)} />

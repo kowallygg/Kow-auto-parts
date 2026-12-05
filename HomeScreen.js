@@ -1,9 +1,10 @@
+import PageScroll from './components/PageScroll';
 import Icon from './components/Icon';
 import { Text, View } from './components/Chrome';
 import React from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import { Brand, MetalSurface, RubyButton } from './components/RubyControls';
+import { MetalSurface, RubyButton } from './components/RubyControls';
 import SmartInput from './components/SmartInput';
 import { currencyText } from './components/HistoryList';
 import { theme } from './config/theme';
@@ -19,10 +20,7 @@ export function RubyTabBar({ navigateTo, current }) {
 
 export default function HomeScreen({ navigateTo, valuations, todayRevenue, count, draftCount, query, onQueryChange, results }) {
   return <View style={styles.container}>
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <View style={styles.header}>
-        <Brand />
-      </View>
+    <PageScroll contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <View style={styles.cockpit}>
         <MetalSurface />
         <View style={{ flex: 1, paddingRight: 8, gap: 5, borderRightWidth: 1, borderColor: theme.border }}>
@@ -61,7 +59,7 @@ export default function HomeScreen({ navigateTo, valuations, todayRevenue, count
       <View style={styles.row}>
         {administration.map(([screen, label, icon], index) => <RubyButton key={screen} style={index < 4 ? styles.quarter : styles.half} label={label} icon={icon} small onPress={() => navigateTo(screen)} />)}
       </View>
-    </ScrollView>
+    </PageScroll>
     <RubyTabBar current="home" navigateTo={navigateTo} />
   </View>;
 }

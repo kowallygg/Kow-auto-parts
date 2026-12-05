@@ -1,8 +1,12 @@
+import CategoryRow from './components/CategoryRow';
+import VehicleFields, { rememberVehicles } from './components/VehicleFields';
+import { cleanCodes } from './domain/formValues';
+import PageScroll from './components/PageScroll';
 import { useRouteBack, confirmDiscard } from './components/AppHeader';
 import { Text, TextInput, TouchableOpacity, View } from './components/Chrome';
 import { theme } from './config/theme';
 import React, { useState, useRef, useEffect } from 'react';
-import { Alert, Modal, ScrollView, StyleSheet } from 'react-native';
+import { Alert, Modal, StyleSheet } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Camera } from 'expo-camera';
 import QrScannerScreen from './QrScannerScreen';
@@ -11,7 +15,6 @@ import BaraFataForm from './forms/caroserie/BaraFataForm';
 
 import { normalizeQr, validQr, codeEntries } from './partSearch';
 import { fold, qrOf, matchesLegacyQr, componentsOf, codesOf } from './domain/inventory';
-import { RubyButton } from './components/RubyControls';
 import SmartInput from './components/SmartInput';
 import { CodeList } from './components/ComponentForm';
 import YearSelect from './components/YearSelect';
@@ -285,7 +288,7 @@ export default function AddPartScreen({
       oemCodes,
       oemCode: oemCodes.join(', '),
       producerCodes: codesOf(bumper.producerCodes),
-      producerCode: (bumper.producerCodes || []).filter(Boolean).join(', '),
+      producerCode: codesOf(bumper.producerCodes).join(', '),
     }));
 
     setCaroserieOpen(false);
@@ -360,6 +363,11 @@ export default function AddPartScreen({
     }
 
     if (form.baraFata && selectedSubcategory?.id === 'bara_fata') {
+      const pairs = form.baraFata.compatibilities || [];
+      if (pairs.some(item => !!fold(item.make) !== !!fold(item.model))) {
+        Alert.alert('Compatibilitate', 'Completează marca și modelul pentru fiecare asociere.');
+        return;
+      }
       const error = validatePdc(componentsOf(form), form.baraFata.pdcTotal ?? form.baraFata.sensorCount);
       if (error) { Alert.alert('Grupuri PDC', error); return; }
       if (Number(form.baraFata.compatibleFrom) > Number(form.baraFata.compatibleTo) && form.baraFata.compatibleTo) {
@@ -393,15 +401,17 @@ export default function AddPartScreen({
         : provenanceMode === 'car' ? selectedLotId : null;
 
     const newPart = {
-      ...form,
+      ...cleanCodes(form),
       categoryName: mainCategories.find(item => item.id === category)?.label || existingPart?.categoryName,
-      baraFata: category === 'caroserie' && selectedSubcategory?.id === 'bara_fata' ? form.baraFata : null,
+      baraFata: category === 'caroserie' && selectedSubcategory?.id === 'bara_fata' ? cleanCodes({
+        ...form.baraFata, ...(form.baraFata?.compatibilities ? { compatibilities: form.baraFata.compatibilities.filter(item => fold(item.make) && fold(item.model)) } : {}),
+      }) : null,
       id: isEdit ? existingPart.id : form.qrCode,
       qrCode: form.qrCode,
       units: historicalUnits && form.baraFata !== existingPart?.baraFata
         ? historicalUnits.map(unit => JSON.stringify(componentsOf(existingPart)) === JSON.stringify(componentsOf(form)) ? unit : {
           ...unit, ...(unit.originalComponents ? {} : { originalComponents: unit.components }),
-          components: componentsOf(form), pdcTotal: form.baraFata?.pdcTotal,
+          components: cleanCodes(componentsOf(form)), pdcTotal: form.baraFata?.pdcTotal,
         })
         : historicalUnits,
       category,
@@ -439,6 +449,7 @@ export default function AddPartScreen({
       if (keepDraft) await onSaveDraft(newPart, existingPart.id);
       else await onSavePartToStock(newPart, { editId: isEdit ? existingPart.id : undefined, draftId: isDraft ? existingPart.id : undefined });
 
+      await rememberVehicles([newPart]).catch(() => {});
       savingRef.current = false;
       setIsSaving(false);
 
@@ -466,7 +477,7 @@ export default function AddPartScreen({
         <View style={styles.container}>
 
 
-          <ScrollView
+          <PageScroll key="bumper" scrollId="bumper"
             contentContainerStyle={styles.content}
             keyboardShouldPersistTaps="handled"
           >
@@ -493,7 +504,7 @@ export default function AddPartScreen({
                 Formularul acestei subcategorii va fi construit ulterior.
               </Text>
             )}
-          </ScrollView>
+          </PageScroll>
         </View>
       );
     }
@@ -527,7 +538,7 @@ export default function AddPartScreen({
     <View style={styles.container}>
 
 
-      <ScrollView
+      <PageScroll
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
@@ -536,7 +547,6 @@ export default function AddPartScreen({
           <PhotoManager photos={photos} onChange={setPhotos} />
 
 
-          <Text style={styles.label}>Cod QR unic al piesei</Text>
 
           <TextInput
             style={styles.input}
@@ -703,8 +713,7 @@ export default function AddPartScreen({
         <Section title="3. Categoria principală">
           <View style={styles.categoryGrid}>
             {mainCategories.map(item => (
-              <RubyButton key={item.id} art={item.id} label={item.label} style={styles.categoryButton}
-                small haptic tone={category === item.id ? 'ruby' : 'silver'}
+              <CategoryRow key={item.id} art={item.id} label={item.label} selected={category === item.id}
                 onPress={() => {
                   if (item.id === category) return;
                   setCategory(item.id);
@@ -719,7 +728,9 @@ export default function AddPartScreen({
         <ActionButton label="+ Adaugă categorie" onPress={addCategory} />
         {category ? (
           <Section title="4. Datele piesei">
-            {(selectedSubcategory?.id === 'bara_fata' ? visibleFields : [...visibleFields, ['Cod producător', 'producerCode']]).map(([label, key]) => (
+            {selectedSubcategory?.id !== 'bara_fata' && <VehicleFields make={form.carMake} model={form.carModel}
+              onChange={(carMake, carModel) => setForm(current => ({ ...current, carMake, carModel }))} />}
+            {(selectedSubcategory?.id === 'bara_fata' ? visibleFields : [...visibleFields, ['Cod producător', 'producerCode']]).filter(([, key]) => !['carMake', 'carModel'].includes(key)).map(([label, key]) => (
               ['oemCode', 'producerCode'].includes(key) ? <CodeList key={key} label={label}
                 values={form[key + 's'] || codesOf(form[key])}
                 onChange={values => setForm(current => ({
@@ -820,7 +831,7 @@ export default function AddPartScreen({
               </View>
               <View style={styles.smallField}>
                 <Field
-                  label="Nivel"
+                  label="Nivel" focusLast
                   catalog="level" entries={stockParts.map(part => part.level).filter(Boolean)}
                   value={form.level}
                   onChangeText={value => update('level', value)}
@@ -921,7 +932,7 @@ export default function AddPartScreen({
               : '✓ Salvează piesa în stoc'}
           </Text>
         </TouchableOpacity>
-      </ScrollView>
+      </PageScroll>
 
       <Modal
         visible={qrScannerVisible}
@@ -1106,11 +1117,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     marginTop: 4,
   },
-  categoryGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    gap: 8,
+  categoryGrid: { gap: 6
   },
   categoryButton: { width: '31%', flexShrink: 0 },
   categorySelected: {

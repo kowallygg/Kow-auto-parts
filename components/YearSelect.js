@@ -9,8 +9,7 @@ export default function YearSelect({ label, value, onChange }) {
   const [open, setOpen] = useState(false);
   const options = ['', ...(value && !years.includes(String(value)) ? [String(value)] : []), ...years];
   return <View style={{ marginVertical: 4 }}>
-    <Text style={{ color: theme.text, marginBottom: 4 }}>{label}</Text>
-    <Button title={value ? String(value) : 'Alege anul'} color={theme.anthracite} onPress={() => setOpen(true)} />
+    <Button title={value ? `${label}: ${value}` : label} color={theme.anthracite} onPress={() => setOpen(true)} />
     {open && <Modal onRequestClose={() => setOpen(false)}>
       <View style={{ flex: 1, backgroundColor: theme.background, padding: 12 }}>
         <AppHeader title={label} onBack={() => setOpen(false)} />

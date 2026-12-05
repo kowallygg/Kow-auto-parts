@@ -1,11 +1,12 @@
+import PageScroll from '../../components/PageScroll';
 import { Text, TextInput, TouchableOpacity, View } from '../../components/Chrome';
 import { theme } from '../../config/theme';
 
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, ScrollView, Alert } from 'react-native';
+import { StyleSheet, Alert } from 'react-native';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { RubyButton } from '../../components/RubyControls';
+import CategoryRow from '../../components/CategoryRow';
 import { bodyworkSubcategories } from '../../config/categories';
 import { fold } from '../../domain/inventory';
 
@@ -16,6 +17,8 @@ export default function CaroserieExterior({
   goBack,
   category = 'caroserie',
   categoryName = 'Caroserie și exterior',
+  browseParts,
+  onBrowseAll,
 }) {
   const defaults = category === 'caroserie' ? bodyworkSubcategories : [];
   const key = category === 'caroserie' ? STORAGE_KEY : `${STORAGE_KEY}_${category}`;
@@ -103,15 +106,19 @@ export default function CaroserieExterior({
     <View style={styles.container}>
 
 
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <View style={styles.grid}>
-          {subcategories.map(item => (
-            <RubyButton key={item.id} style={styles.categoryButton} label={item.name} art={item.id}
-              small haptic onPress={() => selectSubcategory(item)} />
+      <PageScroll scrollId="subcategories" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        {browseParts && <CategoryRow label="Toate piesele din categorie" count={browseParts.reduce((total, part) => total + Number(part.quantity ?? 1), 0)}
+          onPress={onBrowseAll} />}
+        <View style={{ gap: 6 }}>
+          {[...new Map([...subcategories, ...(browseParts || []).filter(part => part.subcategory && !subcategories.some(item => item.id === part.subcategory))
+            .map(part => ({ id: part.subcategory, name: part.subcategoryName || part.subcategory }))].map(item => [item.id, item])).values()].map(item => (
+            <CategoryRow key={item.id} label={item.name} art={item.id}
+              count={browseParts?.filter(part => part.subcategory === item.id).reduce((total, part) => total + Number(part.quantity ?? 1), 0)}
+              onPress={() => selectSubcategory(item)} />
           ))}
         </View>
 
-        <View style={styles.addSection}>
+        {!browseParts && <View style={styles.addSection}>
           <Text style={styles.addTitle}>
             + Adaugă subcategorie nouă
           </Text>
@@ -132,8 +139,8 @@ export default function CaroserieExterior({
               Salvează subcategoria
             </Text>
           </TouchableOpacity>
-        </View>
-      </ScrollView>
+        </View>}
+      </PageScroll>
     </View>
   );
 }

@@ -2,6 +2,10 @@ import React from 'react';
 import Svg, { Path } from 'react-native-svg';
 
 const paths = {
+  camera: 'M3 7h4l2-3h6l2 3h4v13H3zm9 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z',
+  gallery: 'M3 4h18v16H3zm2 12 4-4 3 3 4-5 5 5M8 9h1',
+  attach: 'M8 13l6-6a2 2 0 0 1 3 3l-7 7a4 4 0 0 1-6-6l8-8a5 5 0 0 1 7 7l-6 6',
+
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 8a8 7 0 0 1 16 0z',
   phone: 'M4 3l4 1 2 5-2 2c1 2 3 4 5 5l2-2 5 2 1 4c-8 5-22-9-17-17Z',
   pin: 'M12 22S4 13 4 9a8 8 0 0 1 16 0c0 4-8 13-8 13zm0-10a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',

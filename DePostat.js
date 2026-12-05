@@ -1,29 +1,24 @@
-import { Button, Pressable, Text, View } from './components/Chrome';
+import React, { useState } from 'react';
+import { Image, Modal } from 'react-native';
+import { Button, Text, View } from './components/Chrome';
+import InventoryCard, { Info } from './components/InventoryCard';
+import PageScroll from './components/PageScroll';
 import { theme } from './config/theme';
-import React from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
-import { PhotoGallery } from './components/PhotoManager';
 
-export default function DePostat({ drafts, goBack, onOpen }) {
-  return <ScrollView contentContainerStyle={styles.content}>
-    <Text style={styles.title}>De postat ({drafts.length})</Text>
+export default function DePostat({ drafts, onOpen }) {
+  const [zoom, setZoom] = useState(null);
+  return <PageScroll contentContainerStyle={{ padding: 10, gap: 8, backgroundColor: theme.background }}>
     {!drafts.length && <Text>Nu există ciorne de publicat.</Text>}
-    {drafts.map(item => <View key={item.id} style={styles.card}>
-      <Pressable accessibilityRole="button" onPress={() => onOpen(item)}>
-        <Text style={styles.name}>{item.partName}</Text>
-        <Text>{[item.carMake, item.carModel, item.oemCode].filter(Boolean).join(' · ')}</Text>
-        <Text>QR părinte: {item.parentQr}</Text>
-        <Text>{[item.location, item.lotName, item.donorCarName].filter(Boolean).join(' · ')}</Text>
-      </Pressable>
-      <PhotoGallery photos={item.photos} />
-      <Button title="Editează ciorna" onPress={() => onOpen(item)} />
-    </View>)}
-  </ScrollView>;
+    {drafts.map(item => <InventoryCard key={item.id} part={item} quantity={item.quantity} photoAction={setZoom}
+      footer={<Button title="Editează ciorna" onPress={() => onOpen(item)} />}>
+      <Info icon="scan">{'QR părinte: ' + (item.parentQr || '—')}</Info>
+      <Info icon="pin">{item.location}</Info>
+    </InventoryCard>)}
+    {zoom && <Modal onRequestClose={() => setZoom(null)}>
+      <View style={{ flex: 1, backgroundColor: theme.background, padding: 10 }}>
+        <Button title="Închide" onPress={() => setZoom(null)} />
+        <Image source={{ uri: zoom }} style={{ flex: 1 }} resizeMode="contain" />
+      </View>
+    </Modal>}
+  </PageScroll>;
 }
-
-const styles = StyleSheet.create({
-  content: { padding: 16, paddingTop: 8, backgroundColor: theme.background, flexGrow: 1, gap: 10 },
-  title: { fontSize: 24, fontWeight: '700', color: theme.text },
-  name: { fontSize: 17, fontWeight: '700', color: theme.text },
-  card: { padding: 12, borderWidth: 1, borderColor: theme.border, borderRadius: 10, gap: 6 },
-});

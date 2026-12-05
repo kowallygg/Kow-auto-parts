@@ -1,3 +1,5 @@
+import VehicleFields, { rememberVehicles } from './components/VehicleFields';
+import PageScroll from './components/PageScroll';
 import { useRouteBack, confirmDiscard } from './components/AppHeader';
 import { Text, TouchableOpacity, View } from './components/Chrome';
 import YearSelect from './components/YearSelect';
@@ -6,7 +8,7 @@ import { theme } from './config/theme';
 import PhotoManager, { PhotoGallery } from './components/PhotoManager';
 import SmartInput from './components/SmartInput';
 import React, { useMemo, useState } from 'react';
-import { Alert, ScrollView, StyleSheet } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
 
 const CURRENCIES = ['RON', 'EUR', 'GBP'];
 
@@ -371,6 +373,7 @@ export default function AddCarScreen({
     try {
       setSaving(true);
       await onSaveDonorCar(car);
+      await rememberVehicles([car]).catch(() => {});
       setCarForm({
         ...emptyCar,
         lotId: carForm.lotId,
@@ -776,19 +779,8 @@ export default function AddCarScreen({
       )}
 
       <PhotoManager photos={carForm.photos} onChange={value => updateCar('photos', value)} />
-      <Field
-        label="Marcă *"
-        catalog="carMake" entries={donorCars.map(car => car.brand).filter(Boolean)} value={carForm.brand}
-        onChangeText={value => updateCar('brand', value)}
-        placeholder="BMW"
-      />
-
-      <Field
-        label="Model *"
-        catalog="carModel" entries={donorCars.map(car => car.model).filter(Boolean)} value={carForm.model}
-        onChangeText={value => updateCar('model', value)}
-        placeholder="E65 740d"
-      />
+      <VehicleFields make={carForm.brand} model={carForm.model}
+        onChange={(brand, model) => setCarForm(current => ({ ...current, brand, model }))} />
 
       <YearSelect label="An fabricație" value={carForm.year} onChange={value => updateCar('year', value)} />
 
@@ -895,6 +887,10 @@ export default function AddCarScreen({
     <View style={styles.container}>
 
 
+      <PageScroll
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
       <View style={styles.tabs}>
         <TouchableOpacity
           style={[styles.tab, tab === 'lots' && styles.tabActive]}
@@ -919,10 +915,7 @@ export default function AddCarScreen({
         </TouchableOpacity>
       </View>
 
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-      >
+
         {tab === 'lots' ? (
           <>
             <TouchableOpacity
@@ -1135,7 +1128,7 @@ export default function AddCarScreen({
         )}
 
         {expenseTarget ? renderExpenseForm() : null}
-      </ScrollView>
+      </PageScroll>
     </View>
   );
 }

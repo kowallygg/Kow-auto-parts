@@ -1,4 +1,4 @@
-import { Button, Pressable, Text, View } from './Chrome';
+import { Button, IconButton, Pressable, Text, View } from './Chrome';
 import React, { useState } from 'react';
 
 import PhotoManager from './PhotoManager';
@@ -8,14 +8,16 @@ import { groupQuantity, isPdc } from '../domain/pdc';
 import { theme } from '../config/theme';
 
 export function CodeList({ label = 'Cod', values = [], onChange, entries, entryLabel }) {
-  return <View>
-    <Text>{label}</Text>
-    {values.map((value, index) => <View key={index}>
-      <SmartInput label={`Codul ${index + 1}`} value={value} catalog="part-code" entries={entries} entryLabel={entryLabel}
-        onChangeText={text => onChange(values.map((old, i) => i === index ? text : old))} autoCapitalize="none" />
-      <Button title="Șterge codul" color="#b91c1c" onPress={() => onChange(values.filter((_, i) => i !== index))} />
+  const rows = values.length ? values : [''];
+  const setCode = (index, text) => onChange(rows.map((old, i) => i === index ? text : old));
+  return <View style={{ gap: 2 }}>
+    {rows.map((value, index) => <View key={index} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 3 }}>
+      <View style={{ flex: 1 }}>
+        <SmartInput label={label} value={value} catalog="part-code" entries={entries} entryLabel={entryLabel}
+          onChangeText={text => setCode(index, text)} autoCapitalize="none" />
+      </View>
+      {index === 0 && <IconButton label="Adaugă cod" icon="add" onPress={() => onChange([...rows, ''])} />}
     </View>)}
-    <Button title="+ Adaugă cod" onPress={() => onChange([...values, ''])} />
   </View>;
 }
 
@@ -27,7 +29,7 @@ export default function ComponentForm({ item, onChange, onRemove, parentPhotos, 
   const total = Number.isSafeInteger(Number(pdcTotal)) ? Math.max(0, Number(pdcTotal)) : 0;
   const pageSize = 12;
   const pageStart = Math.min(offset, Math.max(0, Math.floor((total - 1) / pageSize) * pageSize));
-  return <View style={{ padding: 8, borderWidth: 1, borderColor: theme.border, borderRadius: 8, marginVertical: 4 }}>
+  return <View style={{ padding: 5, borderWidth: 1, borderColor: theme.border, borderRadius: 8, marginVertical: 4 }}>
     <Text style={{ fontWeight: '600' }}>{item.name} · {pdc ? 'grup' : 'nr.'} {index + 1}</Text>
     {pdc ? <>
       <Text>Poziții opționale, din stânga vehiculului spre dreapta</Text>
@@ -49,7 +51,6 @@ export default function ComponentForm({ item, onChange, onRemove, parentPhotos, 
         <QuantityStep label="Cantitate grup" value={item.quantity ?? 1} max={Number(pdcTotal) || undefined} onChange={value => update('quantity', value)} />}
     </> : <SmartInput label="Poziție" value={item.position || ''} catalog="component-position" entries={['Stânga', 'Dreapta', 'Centru']} onChangeText={value => update('position', value)} />}
     <CodeList values={item.codes} onChange={value => update('codes', value)} entries={codeEntries} entryLabel={item.name} />
-    <PhotoManager photos={item.photos} parentPhotos={parentPhotos} onChange={value => update('photos', value)} />
-    <Button title="Elimină exemplarul" color="#b91c1c" onPress={onRemove} />
+    <PhotoManager photos={item.photos} parentPhotos={parentPhotos} onRemoveItem={onRemove} onChange={value => update('photos', value)} />
   </View>;
 }

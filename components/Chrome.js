@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useId } from 'react';
+import { FormFocus } from './PageScroll';
+import React, { createContext, useContext, useId, useRef, useEffect } from 'react';
 import { Pressable as NativePressable, Text as NativeText, TextInput as NativeInput, View as NativeView, StyleSheet } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { theme } from '../config/theme';
@@ -81,14 +82,23 @@ export function Pressable({ style, children, ...props }) {
 }
 
 export function TouchableOpacity({ style, children, activeOpacity, ...props }) {
-  return <Pressable {...props} style={({ pressed }) => [style, pressed && { opacity: activeOpacity ?? 0.8 }]}>{children}</Pressable>;
+  return <Pressable accessibilityRole="button" {...props} style={({ pressed }) => [style, pressed && { opacity: activeOpacity ?? 0.8 }]}>{children}</Pressable>;
 }
 
-export function TextInput({ style, search, ...props }) {
+export function TextInput({ style, search, focusLast, onSubmitEditing, ...props }) {
+  const scope = useContext(FormFocus);
+  const ref = useRef(null);
+  const track = props.editable !== false;
+  useEffect(() => track ? scope?.register(ref) : undefined, [scope, track]);
+  const advance = scope && track && !props.multiline && !search;
+  const submit = event => {
+    onSubmitEditing?.(event);
+    if (advance) scope.next(ref, focusLast);
+  };
   return <NativeView style={{ minHeight: 44, justifyContent: 'center', borderRadius: 16, backgroundColor: theme.surface }}>
     <ChromeFinish />
     {search && <NativeView pointerEvents="none" style={{ position: 'absolute', left: 12, top: 12, zIndex: 2 }}><Icon name="search" size={20} color={theme.ink} /></NativeView>}
-    <NativeInput placeholderTextColor={theme.mutedInk} {...props} style={[style, foreground, { color: theme.ink, backgroundColor: 'transparent', borderColor: 'transparent', minHeight: 44, paddingHorizontal: 12, paddingLeft: search ? 40 : 12 }]} />
+    <NativeInput ref={ref} {...(advance ? { blurOnSubmit: false, returnKeyType: focusLast ? 'done' : 'next' } : {})} placeholderTextColor={theme.mutedInk} {...props} onSubmitEditing={submit} style={[style, foreground, { color: theme.ink, backgroundColor: 'transparent', borderColor: 'transparent', minHeight: 44, paddingHorizontal: 12, paddingLeft: search ? 40 : 12 }]} />
   </NativeView>;
 }
 
@@ -104,5 +114,15 @@ export function Button({ title, color, onPress, disabled, icon }) {
     <ChromeFinish tone={tone} />
     <NativeView style={foreground}><Icon name={icon || (/qr|scanează/i.test(title) ? 'scan' : /șterge|elimină/i.test(title) ? 'trash' : /salvează|confirmă/i.test(title) ? 'check' : 'chevron')} color={ink} size={16} /></NativeView>
     <NativeText style={{ ...foreground, color: ink, textAlign: 'center', fontWeight: '700', flexShrink: 1 }}>{title}</NativeText>
+  </NativePressable>;
+}
+
+export function IconButton({ label, icon, onPress, disabled = false, color = theme.ink }) {
+  return <NativePressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled}
+    onPress={onPress} style={{ minWidth: 42, minHeight: 41, justifyContent: 'center', alignItems: 'center', opacity: disabled ? 0.4 : 1 }}>
+    <NativeView style={{ width: 31, height: 31, borderRadius: 10, backgroundColor: theme.surface, alignItems: 'center', justifyContent: 'center' }}>
+      <ChromeFinish radius={10} />
+      <NativeView style={foreground}><Icon name={icon} color={color} size={16} /></NativeView>
+    </NativeView>
   </NativePressable>;
 }

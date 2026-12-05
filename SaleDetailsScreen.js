@@ -1,9 +1,10 @@
+import PageScroll from './components/PageScroll';
 import AppHeader, { useRouteBack, confirmDiscard } from './components/AppHeader';
 import { Button, Text, View } from './components/Chrome';
 import QrScannerScreen from './QrScannerScreen';
 import { Modal } from 'react-native';
 import React, { useRef, useState } from 'react';
-import { Alert, ScrollView } from 'react-native';
+import { Alert } from 'react-native';
 import SmartInput from './components/SmartInput';
 import { PhotoGallery } from './components/PhotoManager';
 import { currencyText } from './components/HistoryList';
@@ -38,7 +39,7 @@ export default function SaleDetailsScreen({ sale, part, archived, onEdit, onRetu
     catch (error) { Alert.alert('Operațiunea nu a fost salvată', error.message); }
     finally { lock.current = false; setBusy(false); }
   };
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{
+  return <PageScroll keyboardShouldPersistTaps="handled" contentContainerStyle={{
     padding: 16, paddingTop: 8, gap: 9, flexGrow: 1, backgroundColor: theme.background,
   }}>
     <Text style={{ fontSize: 24, fontWeight: '800' }}>{part.partName}</Text>
@@ -86,5 +87,5 @@ export default function SaleDetailsScreen({ sale, part, archived, onEdit, onRetu
         {!!item.before && <Text>Anterior: {item.before.date || '—'} · {item.before.customerName || '—'} · {currencyText(item.before.total, sale.currency)}</Text>}
       </View>)}
     </View>}
-  </ScrollView>;
+  </PageScroll>;
 }

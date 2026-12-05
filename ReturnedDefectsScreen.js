@@ -1,6 +1,7 @@
+import PageScroll from './components/PageScroll';
 import InventoryCard, { Info, Status } from './components/InventoryCard';
 import React, { useState } from 'react';
-import { Alert, ScrollView } from 'react-native';
+import { Alert } from 'react-native';
 import { Button, Text, View } from './components/Chrome';
 import SmartInput from './components/SmartInput';
 import { PhotoGallery } from './components/PhotoManager';
@@ -12,7 +13,7 @@ export default function ReturnedDefectsScreen({ items, onDelete, onRestock }) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(null);
   const visible = items.filter(item => matchesPart(item.part, query));
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, gap: 10 }}>
+  return <PageScroll keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, gap: 10 }}>
     <SmartInput placeholder="Caută cod, QR sau nume" search value={query} onChangeText={setQuery} />
     {!visible.length && <Text>Nicio piesă defectă returnată.</Text>}
     {visible.map(item => <InventoryCard key={item.id} part={item.part} onOpen={() => setSelected(selected === item.id ? null : item.id)}
@@ -35,5 +36,5 @@ export default function ReturnedDefectsScreen({ items, onDelete, onRestock }) {
       </>}
     </InventoryCard>)}
 
-  </ScrollView>;
+  </PageScroll>;
 }

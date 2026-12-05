@@ -7,12 +7,22 @@ export async function readCatalog(key) {
 
 const queues = new Map();
 export function remember(key, value, label = '') {
-  const clean = String(value).trim();
+  return rememberMany(key, [{ value, label }]);
+}
+
+export function rememberMany(key, values) {
   const next = (queues.get(key) || Promise.resolve()).then(async () => {
     const entries = await readCatalog(key);
-    if (!clean || entries.some(item => fold(item.value) === fold(clean) && fold(item.label) === fold(label))) return entries;
-    const updated = [...entries, { value: clean, label }];
-    await AsyncStorage.setItem(`@kow_catalog_${key}`, JSON.stringify(updated));
+    const id = item => JSON.stringify([fold(item.value), fold(item.label)]);
+    const seen = new Set(entries.map(id));
+    const updated = [...entries];
+    for (const item of values) {
+      const entry = { value: String(item.value ?? '').trim(), label: String(item.label ?? '').trim() };
+      if (!entry.value || seen.has(id(entry))) continue;
+      seen.add(id(entry));
+      updated.push(entry);
+    }
+    if (updated.length !== entries.length) await AsyncStorage.setItem(`@kow_catalog_${key}`, JSON.stringify(updated));
     return updated;
   });
   const queued = next.catch(() => {});

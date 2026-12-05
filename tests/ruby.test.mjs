@@ -194,3 +194,19 @@ test('clientul se caută după cifrele telefonului și se deduplică după perec
   assert.equal(customerSuggestions(sales, 'ion', 'name').length, 2);
   assert.deepEqual(customerSuggestions(sales, '222222', 'phone'), [{ name: 'Ion Popescu', phone: '0722 222 222' }]);
 });
+
+test('migrarea modelelor folosește doar perechi reale și codurile golite sunt eliminate fără pierderea dotărilor', async () => {
+  const { modelsFor, vehiclesFrom } = await import('../domain/vehicles.js');
+  const { cleanCodes } = await import('../domain/formValues.js');
+  const pairs = vehiclesFrom([
+    { brand: 'BMW', model: 'E34' }, { carModel: 'Fără marcă' }, { carMake: 'bmw', carModel: 'e34' },
+    { baraFata: { carMake: 'Audi', carModel: 'A4', compatibilities: [{ make: 'VW', model: 'Passat' }] } },
+  ]);
+  assert.equal(modelsFor(pairs, 'BMW').length, 1);
+  assert.deepEqual(modelsFor(pairs, 'Audi'), ['A4']);
+  assert.deepEqual(modelsFor(pairs, 'VW'), ['Passat']);
+  assert.deepEqual(modelsFor(pairs, ''), []);
+  const bumper = { oemCodes: ['', ' A ', '   '], producerCodes: ['', 'P'], components: [{ codes: ['C', ' '], details: 'Istoric' }] };
+  assert.deepEqual(cleanCodes(bumper), { oemCodes: ['A'], producerCodes: ['P'], components: [{ codes: ['C'], details: 'Istoric' }] });
+  assert.equal(bumper.oemCodes.length, 3);
+});

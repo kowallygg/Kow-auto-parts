@@ -30,7 +30,8 @@ export function RubyButton({ label, onPress, art, icon, tone = 'silver', style, 
 }
 
 export function Brand({ compact = false }) {
-  return <Image source={compact ? branding.compact : branding.panorama} resizeMode="contain"
-    accessibilityLabel={compact ? 'KOW' : 'KOW Auto Parts, Professional Inventory'}
-    style={{ width: compact ? 116 : '100%', aspectRatio: compact ? 800 / 149 : 853 / 224 }} />;
+  return <View style={{ width: '100%', alignItems: 'center', backgroundColor: theme.background }}>
+    <Image source={branding.panorama} resizeMode="contain" accessibilityLabel="KOW Auto Parts, Professional Inventory"
+      style={{ width: '100%', maxWidth: compact ? 280 : undefined, aspectRatio: 853 / 224 }} />
+  </View>;
 }

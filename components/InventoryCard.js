@@ -28,18 +28,20 @@ export function Price({ children, label }) {
   </View>;
 }
 
-export default function InventoryCard({ part, quantity, onOpen, heading, side, footer, children }) {
+export default function InventoryCard({ part, quantity, onOpen, photoAction, heading, side, footer, children }) {
   const uri = allPartPhotos(part)[0];
   const title = part.partName || 'Piesă fără denumire';
   const car = [part.baraFata?.carMake || part.carMake, part.baraFata?.carModel || part.carModel].filter(Boolean).join(' ');
   const engine = [part.engine, part.engineCode].filter(Boolean).join(' · ');
   const years = [part.baraFata?.compatibleFrom, part.baraFata?.compatibleTo].filter(Boolean).join(' – ') || part.year || part.baraFata?.year;
   const oem = codesOf(part.baraFata?.oemCodes?.length ? part.baraFata.oemCodes : part.oemCodes?.length ? part.oemCodes : part.oemCode).join(', ');
+  const photo = <View style={styles.photo}>
+    {uri ? <Image source={{ uri }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : <Icon name="box" size={27} color={theme.mutedInk} />}
+  </View>;
   const body = <View style={styles.main}>
     <View style={styles.media}>
-      <View style={styles.photo}>
-        {uri ? <Image source={{ uri }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : <Icon name="box" size={27} color={theme.mutedInk} />}
-      </View>
+      {uri && photoAction ? <Pressable accessibilityRole="button" accessibilityLabel="Mărește fotografia"
+        onPress={() => photoAction(uri)}>{photo}</Pressable> : photo}
       {quantity != null && <View style={styles.quantity}>
         <Icon name="box" size={12} color={theme.inverse} />
         <Text style={{ color: theme.inverse, fontWeight: '900', flexShrink: 1 }}>{quantity} BUC.</Text>

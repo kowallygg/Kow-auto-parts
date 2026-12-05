@@ -1,10 +1,12 @@
+import PageScroll, { PageHeading, ScrollPositions } from './components/PageScroll';
+import CategoryRow from './components/CategoryRow';
+import { VehicleCatalogProvider } from './components/VehicleFields';
 import { asNewStock, stockSummary } from './domain/inventory';
 import AppHeader, { RouteBack } from './components/AppHeader';
 import ReturnedDefectsScreen from './ReturnedDefectsScreen';
 import CaroserieExterior from './forms/caroserie/CaroserieExterior';
 import { categoryRegistry } from './config/categories';
-import { RubyButton } from './components/RubyControls';
-import { BackHandler, PanResponder, SafeAreaView, ScrollView } from 'react-native';
+import { BackHandler, PanResponder, SafeAreaView } from 'react-native';
 import { Text, TouchableOpacity, View } from './components/Chrome';
 import { theme } from './config/theme';
 
@@ -54,6 +56,7 @@ export default function App() {
   const [routes, setRoutes] = useState(['home']);
   const currentScreen = routes[routes.length - 1];
   const localBack = useRef({});
+  const scrollPositions = useRef({});
   const registerByScreen = useRef({});
   const setCurrentScreen = screen => setRoutes(stack => stack.includes(screen)
     ? stack.slice(0, stack.indexOf(screen) + 1) : [...stack, screen]);
@@ -79,8 +82,8 @@ export default function App() {
   const sales = allSales(ledger);
   const active = stockParts.filter(activeStock);
   const [saleId, setSaleId] = useState(null);
-  const [catalogTitle, setCatalogTitle] = useState('');
-  const [catalogSeed, setCatalogSeed] = useState(null);
+  const [catalogCategory, setCatalogCategory] = useState(null);
+  const [stockScope, setStockScope] = useState(null);
 
   const [restock, setRestock] = useState(null);
 
@@ -371,11 +374,10 @@ export default function App() {
   }
 
   const navigate = screen => {
-    if (screen === 'add') setCatalogSeed(null);
     setCurrentScreen(screen);
   };
   const nav = (content, screen) => <><View style={{ flex: 1 }}>{content}</View>
-    <RubyTabBar current={screen} navigateTo={navigate} /></>;
+    <RubyTabBar current={screen === 'stock-filtered' ? 'stock' : screen} navigateTo={navigate} /></>;
   const openSale = sale => {
     setSaleId(sale.id);
     setCurrentScreen('sale-details');
@@ -389,12 +391,29 @@ export default function App() {
   const renderScreen = screen => {
   if (screen === 'defects') return nav(<ReturnedDefectsScreen items={ledger.returnedDefects || []} onRestock={part => beginRestock(part, true)}
     onDelete={id => mutate(state => deleteReturnedDefect(state, id))} />, screen);
-  if (screen === 'categories') return <ScrollView contentContainerStyle={{ padding: 14, gap: 8 }}>
-    {categoryRegistry.map(item => <RubyButton key={item.id} label={item.label} art={item.id}
-      onPress={() => { setCatalogTitle(item.label); setCatalogSeed({ category: item.id }); setCurrentScreen(item.id === 'caroserie' ? 'bodywork' : 'add'); }} />)}
-  </ScrollView>;
-  if (screen === 'bodywork') return <CaroserieExterior categoryName={catalogTitle} goBack={pop}
-    onSelectSubcategory={item => { setCatalogSeed({ category: 'caroserie', subcategory: item }); setCurrentScreen('add'); }} />;
+  const openFilteredStock = subcategory => {
+    setStockScope({ category: catalogCategory, subcategory });
+    setCurrentScreen('stock-filtered');
+  };
+  if (screen === 'categories') {
+    const categories = [...new Map([...stockParts.filter(item => item.category).map(item =>
+      [item.category, { id: item.category, label: item.categoryName || item.category }]),
+      ...categoryRegistry.map(item => [item.id, item])]).values()];
+    return <PageScroll contentContainerStyle={{ padding: 10, gap: 7 }}>
+      {categories.map(item => <CategoryRow key={item.id} label={item.label} art={item.id}
+        count={stockSummary(active.filter(part => part.category === item.id)).quantity}
+        onPress={() => { setCatalogCategory(item); setCurrentScreen('bodywork'); }} />)}
+    </PageScroll>;
+  }
+  if (screen === 'bodywork' && catalogCategory) return <CaroserieExterior key={catalogCategory.id}
+    category={catalogCategory.id} categoryName={catalogCategory.label}
+    browseParts={active.filter(part => part.category === catalogCategory.id)}
+    onSelectSubcategory={openFilteredStock} onBrowseAll={() => openFilteredStock(null)} />;
+  if (screen === 'reports') return <PageScroll contentContainerStyle={{ padding: 12 }}>
+    <View style={{ borderRadius: 16, padding: 15, backgroundColor: theme.surface }}>
+      <Text style={{ fontWeight: '800' }}>În dezvoltare</Text>
+    </View>
+  </PageScroll>;
   if (screen === 'archive') return nav(<ArchiveScreen state={ledger} goBack={pop}
     onOpenSale={openSale} onRestock={beginRestock} onTrash={(id, action, qr) => mutate(state => actOnTrash(state, id, action, qr))} />, screen);
   if (screen === 'sale-details') {
@@ -425,18 +444,16 @@ export default function App() {
     setCurrentScreen('draft-edit');
   }} />;
 
-  if (screen === 'settings') return nav(<View style={styles.container}>
-    <Brand compact />
+  if (screen === 'settings') return nav(<PageScroll contentContainerStyle={{ padding: 12 }}>
     <Text style={styles.headerTitle}>Setări</Text>
     <Text style={styles.headerSub}>Temă fixă Ruby GT</Text>
-  </View>, screen);
+  </PageScroll>, screen);
 
   if (['add', 'edit', 'draft-edit', 'restock'].includes(screen)) {
     return (
       <AddPartScreen
         key={screen}
         mode={screen}
-        seed={screen === 'add' ? catalogSeed : null}
         existingPart={screen === 'edit' ? selectedPart : screen === 'draft-edit' ? editingDraft : screen === 'restock' ? restock : null}
         goBack={pop}
         onSaveDraft={handleSaveDraft}
@@ -470,10 +487,12 @@ export default function App() {
 
   // STOC
 
-  if (screen === 'stock') {
+  if (screen === 'stock' || screen === 'stock-filtered') {
     return nav(
       <StockScreen
-        stockParts={active}
+        stockParts={screen === 'stock' ? active : active.filter(part => part.category === stockScope?.category.id &&
+          (!stockScope.subcategory || part.subcategory === stockScope.subcategory.id))}
+        scopeLabel={screen === 'stock-filtered' ? (stockScope?.subcategory?.name || stockScope?.category.label) : null}
         goBack={pop}
         onOpenPart={part => {
           setSelectedPart(part);
@@ -600,10 +619,14 @@ export default function App() {
         ) : null} />;
   };
   const names = { stock: 'Stoc piese', sales: 'Vânzări', archive: 'Arhivă și coș', defects: 'Piese defecte returnate',
-    settings: 'Setări', drafts: 'De postat', categories: 'Categorii', bodywork: catalogTitle, scan: 'Scanează QR',
+    settings: 'Setări', drafts: 'De postat', categories: 'Categorii', bodywork: catalogCategory?.label, scan: 'Scanează QR', reports: 'Rapoarte', 'stock-filtered': 'Stoc piese',
     add: 'Adaugă piesă', edit: 'Editează piesa', 'draft-edit': 'Editează ciorna', restock: 'Adaugă din nou în stoc',
     details: 'Detalii piesă', 'sale-details': 'Detalii vânzare', cars: 'Mașini', lots: 'Loturi' };
-  return <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
+  const vehicleRecords = [...stockParts, ...donorCars, ...drafts, ledger.lastPart,
+    ...sales.map(sale => sale.originalPart), ...(ledger.returnAudit || []).map(sale => sale.originalPart),
+    ...(ledger.returnedDefects || []).map(item => item.part), ...(ledger.archivedParts || []).map(item => item.part),
+    ...(ledger.trash || []).map(item => item.part)];
+  return <VehicleCatalogProvider records={vehicleRecords}><SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
     <StatusBar barStyle="light-content" backgroundColor={theme.background} />
     <View style={{ flex: 1 }} {...edgeGesture?.panHandlers}>
       {routes.map(screen => {
@@ -611,18 +634,25 @@ export default function App() {
           localBack.current[screen] = handler;
           return () => { if (localBack.current[screen] === handler) delete localBack.current[screen]; };
         };
+        const heading = <View style={{ backgroundColor: theme.background }}>
+          <Brand compact={screen !== 'home'} />
+          {screen !== 'home' && <AppHeader title={names[screen]} onBack={handleBack}
+            action={screen === 'stock' ? { title: 'Adaugă piesă', onPress: () => navigate('add') } : undefined} />}
+        </View>;
         return <RouteBack.Provider key={screen} value={registerByScreen.current[screen]}>
+          <ScrollPositions.Provider value={scrollPositions.current[screen] ||= {}}>
+          <PageHeading.Provider value={heading}>
           <View style={{ flex: 1, display: screen === currentScreen ? 'flex' : 'none' }} accessibilityElementsHidden={screen !== currentScreen}
             importantForAccessibility={screen === currentScreen ? 'auto' : 'no-hide-descendants'}>
-            {['stock', 'sales', 'defects'].includes(screen) && <View style={{ paddingHorizontal: 8 }}><Brand /></View>}
-            {screen !== 'home' && <AppHeader title={names[screen]} onBack={handleBack}
-              action={screen === 'stock' ? { title: 'Adaugă piesă', onPress: () => navigate('add') } : undefined} />}
+            {screen === 'scan' && currentScreen === 'scan' && heading}
             {(screen !== 'scan' || currentScreen === 'scan') && renderScreen(screen)}
           </View>
+          </PageHeading.Provider>
+          </ScrollPositions.Provider>
         </RouteBack.Provider>;
       })}
     </View>
-  </SafeAreaView>;
+  </SafeAreaView></VehicleCatalogProvider>;
 
 }
 

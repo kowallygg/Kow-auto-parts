@@ -1,3 +1,4 @@
+import PageScroll from './components/PageScroll';
 import { useRouteBack } from './components/AppHeader';
 import { Button, Text, TouchableOpacity, View } from './components/Chrome';
 import { theme } from './config/theme';
@@ -113,6 +114,8 @@ function BumperDetailRows({ data }) {
     <DetailRow label="Tip bară" value={bumperType} />
     <DetailRow label="Generație" value={data.generation} />
     <DetailRow label="Compatibilitate" value={[data.compatibleFrom, data.compatibleTo].filter(Boolean).join(' – ')} />
+    {data.compatibilities?.map((item, index) => <DetailRow key={item.id || index}
+      label="Compatibilitate vehicul" value={[item.make, item.model].filter(Boolean).join(' ')} />)}
     <DetailRow label="Observații bară" value={data.observations} />
   </>;
 }
@@ -236,7 +239,7 @@ export default function PartDetailsScreen({
     <View style={styles.container}>
 
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <PageScroll contentContainerStyle={styles.content}>
         {part.returns?.map(record => <View key={record.saleId} style={{ backgroundColor: theme.dangerSurface, borderRadius: 16, padding: 10 }}>
           <Text style={{ color: theme.danger, fontWeight: '800' }}>PIESĂ RETURNATĂ</Text>
           <Text>{record.date.slice(0, 10)} · {record.reason}</Text>
@@ -401,7 +404,7 @@ export default function PartDetailsScreen({
         ])}>
           <Text style={{ color: '#b91c1c', marginTop: 16 }}>Mută în coș</Text>
         </TouchableOpacity>
-      </ScrollView>
+      </PageScroll>
 
       <Modal
         visible={!!selectedPhoto}

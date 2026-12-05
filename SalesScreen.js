@@ -1,10 +1,11 @@
+import PageScroll from './components/PageScroll';
 import { Text, TouchableOpacity, View } from './components/Chrome';
 import HistoryList from './components/HistoryList';
 import { revenueRon } from './domain/history';
 import { theme } from './config/theme';
 
 import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 const toNumber = value => {
   const number = Number(String(value ?? '0').replace(',', '.'));
@@ -452,17 +453,17 @@ export default function SalesScreen({
     <View style={styles.container}>
 
 
-      {renderTabs()}
 
-      <ScrollView
+      <PageScroll
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
+        {renderTabs()}
         {tab === 'overview' ? renderOverview() : null}
         {tab === 'lots' ? renderLots() : null}
         {tab === 'cars' ? renderCars() : null}
         {tab === 'history' ? <HistoryList sales={activeSales} stock={stockParts} onOpen={onOpenSale} /> : null}
-      </ScrollView>
+      </PageScroll>
     </View>
   );
 }

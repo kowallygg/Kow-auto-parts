@@ -1,4 +1,6 @@
-import { Button, Pressable, Text, View } from '../../components/Chrome';
+import CompatibilityFields from '../../components/CompatibilityFields';
+import VehicleFields from '../../components/VehicleFields';
+import { Button, IconButton, Pressable, Text, View } from '../../components/Chrome';
 import React, { useEffect, useState } from 'react';
 import { Alert, StyleSheet } from 'react-native';
 import { bumperGroups, bumperTypes } from '../../config/bumper';
@@ -13,7 +15,7 @@ import SmartInput from '../../components/SmartInput';
 import ComponentForm, { CodeList } from '../../components/ComponentForm';
 
 const identification = [
-  ['carMake', 'Marcă'], ['carModel', 'Model'], ['year', 'An'],
+  ['year', 'An'],
   ['compatibleFrom', 'Compatibil din anul'], ['compatibleTo', 'Compatibil până în anul'],
   ['color', 'Culoare'], ['colorCode', 'Cod vopsea'],
 ];
@@ -108,7 +110,7 @@ export default function BaraFataForm({ value, onChange, stockParts = [], photos 
         {current.map((item, index) => <ComponentForm key={item.id} item={item} index={index} pdcTotal={pdcTotal} occupied={pdcGroups.filter(group => group.id !== item.id).flatMap(group => group.positions || [])} codeEntries={suggestions} parentPhotos={photos}
           onChange={next => updateComponents(components.map(old => old.id === item.id ? next : old))}
           onRemove={() => updateComponents(components.filter(old => old.id !== item.id))} />)}
-        {checked && <Button title={name === pdcName ? "+ Adaugă grup" : "+ Adaugă exemplar"} onPress={() => updateComponents([...components, freshComponent(name)])} />}
+        {checked && <IconButton icon="add" label={name === pdcName ? "+ Adaugă grup" : "+ Adaugă exemplar"} onPress={() => updateComponents([...components, freshComponent(name)])} />}
       </View>;
     })}
   </View>;
@@ -120,13 +122,13 @@ export default function BaraFataForm({ value, onChange, stockParts = [], photos 
         {[['completa', 'Completă'], ['incompleta', 'Incompletă'], ['goala', 'Goală']].map(([type, label]) => <Button key={type}
           color={data.type === type ? theme.success : theme.anthracite} title={label} onPress={() => updateType(type)} />)}
       </View>
+      <VehicleFields make={data.carMake || ''} model={data.carModel || ''} onChange={(carMake, carModel) =>
+        onChange({ ...data, schemaVersion: 1, components, carMake, carModel, bumperType: 'Standard' })} />
       {identification.map(([key, label]) => ['year', 'compatibleFrom', 'compatibleTo'].includes(key)
         ? <YearSelect key={key} label={label} value={data[key]} onChange={value => update(key, value)} />
         : <SmartInput key={key} label={label} catalog={key} value={String(data[key] || '')}
-        entries={stockParts.map(part => part.baraFata?.[key] || part[key]).filter(Boolean)} onChangeText={text => {
-          if (key === 'carMake' || key === 'carModel') onChange({ ...data, schemaVersion: 1, components, [key]: text, bumperType: 'Standard' });
-          else update(key, text);
-        }} />)}
+        entries={stockParts.map(part => part.baraFata?.[key] || part[key]).filter(Boolean)} onChangeText={text => update(key, text)} />)}
+      <CompatibilityFields values={data.compatibilities} onChange={value => update('compatibilities', value)} />
       <Button title={`Tip bară · ${data.bumperType || 'Selectează'}`} onPress={() => setTypeOpen(!typeOpen)} />
       {typeOpen && <>
         <Text>Tipuri orientative pe marcă. Confirmă echiparea pentru modelul ales.</Text>

@@ -29,6 +29,7 @@ function fixture() {
   const temporaryPhoto = 'file:///cache/camera.jpg';
   let permission = true;
   let back;
+  let dismissKeyboard = () => {};
   const modules = new Map();
   const storage = {
     getItem: async key => values.get(key) ?? null,
@@ -37,7 +38,7 @@ function fixture() {
   const external = {
     react: React,
     'react-native': new Proxy({ Alert: { alert: (...args) => alerts.push(args) },
-      BackHandler: { addEventListener: (_event, handler) => { back = handler; return { remove() {} }; }, exitApp() {} } }, { get: (target, key) => target[key] || native[key] }),
+      Keyboard: { dismiss: () => dismissKeyboard() }, BackHandler: { addEventListener: (_event, handler) => { back = handler; return { remove() {} }; }, exitApp() {} } }, { get: (target, key) => target[key] || native[key] }),
     'react-native-svg': { __esModule: true, default: 'Svg', Path: 'Path', Circle: 'Circle', Rect: 'Rect', Defs: 'Defs', LinearGradient: 'LinearGradient', Stop: 'Stop' },
     '@react-native-async-storage/async-storage': storage,
     'expo-sqlite': {
@@ -85,7 +86,7 @@ function fixture() {
     return module.exports;
   }
   return { load: file => load(path.join(root, file)), values, snapshot: () => JSON.parse(payload),
-    copied, alerts, back: () => back(), denyPhotos: () => { permission = false; } };
+    copied, alerts, keyboard: callback => { dismissKeyboard = callback; }, back: () => back(), denyPhotos: () => { permission = false; } };
 }
 
 function text(node) {
@@ -383,4 +384,98 @@ test('cardurile de vânzări pornesc cu cele noi și pot inversa ordinea păstr�
   await press(screen, 'Cele mai noi → cele mai vechi', 'Pressable');
   assert.deepEqual(cards(), ['Bară veche', 'Bară nouă']);
   assert.equal(screen.root.findByType('TextInput').props.value, 'Bară');
+});
+
+test('modelele sunt memorate pe marcă, resetate la schimbare și restaurate la remontare', async () => {
+  const env = fixture();
+  const { default: Fields, VehicleCatalogProvider } = env.load('components/VehicleFields.js');
+  const records = [{ brand: 'BMW', model: 'E34' }, { carMake: 'Audi', carModel: 'A4' }, { model: 'Neasociat' }];
+  function Form() {
+    const [[make, model], set] = React.useState(['BMW', '']);
+    return React.createElement(VehicleCatalogProvider, { records },
+      React.createElement(Fields, { make, model, onChange: (brand, name) => set([brand, name]) }));
+  }
+  let screen;
+  await act(async () => { screen = render(React.createElement(Form)); });
+  const model = () => screen.root.findAllByType('TextInput').find(node => node.props.accessibilityLabel === 'Model');
+  await change(screen, 'Model', 'E3');
+  await act(async () => model().props.onFocus({}));
+  await press(screen, 'E34', 'Pressable');
+  await change(screen, 'Model', 'E39');
+  await act(async () => model().props.onEndEditing({ nativeEvent: { text: 'E39' } }));
+  await change(screen, 'Marcă', 'Audi');
+  assert.equal(model().props.value, '');
+  await change(screen, 'Model', 'E3');
+  await act(async () => model().props.onFocus({}));
+  assert.equal(screen.root.findAllByType('Pressable').some(node => text(node) === 'E39'), false);
+  await act(async () => { screen = render(React.createElement(Form)); });
+  await change(screen, 'Model', 'E3');
+  await act(async () => model().props.onFocus({}));
+  await press(screen, 'E39', 'Pressable');
+  assert.equal(model().props.value, 'E39');
+  assert.ok(!JSON.parse(env.values.get('@kow_catalog_vehicle-pairs')).some(item => item.value === 'Neasociat'));
+});
+
+test('categorii din Acasă deschid stocul scoped, iar Rapoarte rămâne provizoriu', async () => {
+  const env = fixture();
+  const items = [
+    { id: 'B1', partName: 'Bară eligibilă', qrCode: 'B1', category: 'caroserie', subcategory: 'bara_fata', quantity: 3, price: '10 RON' },
+    { id: 'B2', partName: 'Bară epuizată', qrCode: 'B2', category: 'caroserie', subcategory: 'bara_fata', quantity: 0 },
+    { id: 'B3', partName: 'Far eligibil', qrCode: 'B3', category: 'caroserie', subcategory: 'faruri', quantity: 7 },
+  ];
+  env.values.set('@kow_stock_parts', JSON.stringify(items));
+  const App = env.load('App.js').default;
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  await press(screen, 'Categorii', 'Pressable');
+  await press(screen, 'Caroserie și exterior', 'Pressable');
+  await press(screen, 'Bară față', 'Pressable');
+  assert.ok(screen.root.findAllByType('Text').some(node => text(node) === 'Total piese: 3'));
+  await press(screen, 'Bară eligibilă', 'Pressable');
+  assert.ok(screen.root.findAllByType('Text').some(node => text(node) === 'Detalii piesă'));
+  await act(async () => env.back());
+  await act(async () => env.back());
+  await act(async () => env.back());
+  await act(async () => env.back());
+  await press(screen, 'Rapoarte', 'Pressable');
+  assert.ok(screen.root.findAllByType('Text').some(node => text(node) === 'În dezvoltare'));
+});
+
+test('Enter focalizează Raft → Coloană → Nivel și apoi închide tastatura', async () => {
+  const events = [];
+  const env = fixture();
+  const { FocusScope } = env.load('components/PageScroll.js');
+  const SmartInput = env.load('components/SmartInput.js').default;
+  let screen;
+  // The host test double supplies native refs and supports Keyboard.dismiss below.
+  env.keyboard(() => events.push('închisă'));
+  await act(async () => {
+    screen = create(React.createElement(FocusScope, null, ['Raft', 'Coloană', 'Nivel'].map(label =>
+      React.createElement(SmartInput, { key: label, label, focusLast: label === 'Nivel', value: '', onChangeText() {} }))), {
+      createNodeMock: element => element.type === 'TextInput' ? { focus: () => events.push(element.props.accessibilityLabel) } : null,
+    });
+    screens.push(screen);
+  });
+  for (const input of screen.root.findAllByType('TextInput')) {
+    assert.equal(input.props.blurOnSubmit, false);
+    await act(async () => input.props.onSubmitEditing({ nativeEvent: { text: '' } }));
+  }
+  assert.deepEqual(events, ['Coloană', 'Nivel', 'închisă']);
+});
+
+test('lista compactă afișează un singur plus și permite golirea manuală a codului', async () => {
+  const env = fixture();
+  const { CodeList } = env.load('components/ComponentForm.js');
+  function Form() {
+    const [values, onChange] = React.useState(['OEM 1']);
+    return React.createElement(CodeList, { label: 'Cod OEM', values, onChange });
+  }
+  let screen;
+  await act(async () => { screen = render(React.createElement(Form)); });
+  await press(screen, 'Adaugă cod', 'Pressable');
+  assert.equal(screen.root.findAllByType('TextInput').length, 2);
+  assert.equal(screen.root.findAllByType('Pressable').filter(node => node.props.accessibilityLabel === 'Adaugă cod').length, 1);
+  assert.ok(screen.root.findAllByType('TextInput').every(node => node.props.placeholder === 'Cod OEM'));
+  await change(screen, 'Cod OEM', '', 0);
+  assert.equal(screen.root.findAllByType('TextInput')[0].props.value, '');
 });
