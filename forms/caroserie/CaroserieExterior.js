@@ -1,12 +1,12 @@
 import PageScroll from '../../components/PageScroll';
-import { Text, TextInput, TouchableOpacity, View } from '../../components/Chrome';
+import { Button, Text, TextInput, TouchableOpacity, View } from '../../components/Chrome';
 import { theme } from '../../config/theme';
 
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, Alert } from 'react-native';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import CategoryRow from '../../components/CategoryRow';
+import CategoryTile from '../../components/CategoryTile';
 import { bodyworkSubcategories } from '../../config/categories';
 import { fold } from '../../domain/inventory';
 
@@ -107,12 +107,12 @@ export default function CaroserieExterior({
 
 
       <PageScroll scrollId="subcategories" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {browseParts && <CategoryRow label="Toate piesele din categorie" count={browseParts.reduce((total, part) => total + Number(part.quantity ?? 1), 0)}
+        {browseParts && <Button title={`Toate piesele din categorie · ${browseParts.reduce((total, part) => total + Number(part.quantity ?? 1), 0)} buc.`}
           onPress={onBrowseAll} />}
-        <View style={{ gap: 6 }}>
+        <View style={styles.grid}>
           {[...new Map([...subcategories, ...(browseParts || []).filter(part => part.subcategory && !subcategories.some(item => item.id === part.subcategory))
             .map(part => ({ id: part.subcategory, name: part.subcategoryName || part.subcategory }))].map(item => [item.id, item])).values()].map(item => (
-            <CategoryRow key={item.id} label={item.name} art={item.id}
+            <CategoryTile key={item.id} label={item.name} art={item.id} twoColumns
               count={browseParts?.filter(part => part.subcategory === item.id).reduce((total, part) => total + Number(part.quantity ?? 1), 0)}
               onPress={() => selectSubcategory(item)} />
           ))}

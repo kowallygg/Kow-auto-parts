@@ -8,14 +8,14 @@ import PartArt from './PartArt';
 
 export const MetalSurface = ChromeFinish;
 
-export function RubyButton({ label, onPress, art, icon, tone = 'silver', style, small = false, horizontal = false, haptic = false }) {
+export function RubyButton({ label, onPress, art, icon, tone = 'silver', style, small = false, horizontal = false, haptic = false, square = false, count }) {
   const scale = useRef(new Animated.Value(1)).current;
   const animate = value => Animated.spring(scale, { toValue: value, useNativeDriver: true, speed: 28, bounciness: 2 }).start();
   const ink = tone === 'silver' ? theme.ink : theme.inverse;
-  return <Animated.View style={[style, { transform: [{ scale }], borderRadius: 16, backgroundColor: theme.black, elevation: 3 }]}>
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPressIn={() => animate(0.96)} onPressOut={() => animate(1)}
+  return <Animated.View style={[style, square && { aspectRatio: 1 }, { transform: [{ scale }], borderRadius: 16, backgroundColor: theme.black, elevation: 3 }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={count == null ? undefined : `${count} bucăți în stoc`} onPressIn={() => animate(0.96)} onPressOut={() => animate(1)}
       onPress={() => { if (haptic) Vibration?.vibrate?.(9); onPress(); }}
-      style={{ minHeight: small ? 53 : 55, borderRadius: 16, gap: 5, paddingVertical: 7, paddingHorizontal: 5,
+      style={{ minHeight: small ? 53 : 55, borderRadius: 16, gap: 5, paddingVertical: square ? 3 : 7, flex: square ? 1 : undefined, paddingHorizontal: 5,
         flexDirection: !small || horizontal ? 'row' : 'column', justifyContent: 'center', alignItems: 'center' }}>
       <MetalSurface tone={tone} />
       <SurfaceTone.Provider value={tone === 'silver' ? 'light' : 'dark'}>
@@ -23,6 +23,7 @@ export function RubyButton({ label, onPress, art, icon, tone = 'silver', style, 
         alignItems: 'center', maxWidth: '100%', gap: 5 }]}>
       {art ? <PartArt id={art} width={small ? 70 : 104} height={small ? 48 : 62} /> : <Icon name={icon || 'box'} color={ink} />}
       <Text style={{ color: ink, fontSize: small ? 12 : 18, fontWeight: '800', textAlign: 'center', flexShrink: 1 }}>{label}</Text>
+      {count != null && <Text style={{ color: ink, fontSize: 10 }}>{count} buc.</Text>}
       </View>
       </SurfaceTone.Provider>
     </Pressable>
@@ -30,8 +31,7 @@ export function RubyButton({ label, onPress, art, icon, tone = 'silver', style, 
 }
 
 export function Brand({ compact = false }) {
-  return <View style={{ width: '100%', alignItems: 'center', backgroundColor: theme.background }}>
-    <Image source={branding.panorama} resizeMode="contain" accessibilityLabel="KOW Auto Parts, Professional Inventory"
-      style={{ width: '100%', maxWidth: compact ? 280 : undefined, aspectRatio: 853 / 224 }} />
-  </View>;
+  return <Image source={compact ? branding.compact : branding.panorama} resizeMode="contain"
+    accessibilityLabel={compact ? 'KOW' : 'KOW Auto Parts, Professional Inventory'}
+    style={{ width: compact ? 116 : '100%', aspectRatio: compact ? 800 / 149 : 853 / 224 }} />;
 }

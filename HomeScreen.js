@@ -4,7 +4,7 @@ import { Text, View } from './components/Chrome';
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import { MetalSurface, RubyButton } from './components/RubyControls';
+import { Brand, MetalSurface, RubyButton } from './components/RubyControls';
 import SmartInput from './components/SmartInput';
 import { currencyText } from './components/HistoryList';
 import { theme } from './config/theme';
@@ -21,6 +21,9 @@ export function RubyTabBar({ navigateTo, current }) {
 export default function HomeScreen({ navigateTo, valuations, todayRevenue, count, draftCount, query, onQueryChange, results }) {
   return <View style={styles.container}>
     <PageScroll contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <View style={styles.header}>
+        <Brand />
+      </View>
       <View style={styles.cockpit}>
         <MetalSurface />
         <View style={{ flex: 1, paddingRight: 8, gap: 5, borderRightWidth: 1, borderColor: theme.border }}>

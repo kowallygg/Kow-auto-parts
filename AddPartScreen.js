@@ -1,4 +1,4 @@
-import CategoryRow from './components/CategoryRow';
+import CategoryTile from './components/CategoryTile';
 import VehicleFields, { rememberVehicles } from './components/VehicleFields';
 import { cleanCodes } from './domain/formValues';
 import PageScroll from './components/PageScroll';
@@ -713,7 +713,7 @@ export default function AddPartScreen({
         <Section title="3. Categoria principală">
           <View style={styles.categoryGrid}>
             {mainCategories.map(item => (
-              <CategoryRow key={item.id} art={item.id} label={item.label} selected={category === item.id}
+              <CategoryTile key={item.id} art={item.id} label={item.label} selected={category === item.id}
                 onPress={() => {
                   if (item.id === category) return;
                   setCategory(item.id);
@@ -1117,9 +1117,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     marginTop: 4,
   },
-  categoryGrid: { gap: 6
-  },
-  categoryButton: { width: '31%', flexShrink: 0 },
+  categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
   categorySelected: {
     borderColor: theme.success,
     backgroundColor: theme.successSurface,

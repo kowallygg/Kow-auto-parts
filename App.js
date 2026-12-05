@@ -1,5 +1,5 @@
 import PageScroll, { PageHeading, ScrollPositions } from './components/PageScroll';
-import CategoryRow from './components/CategoryRow';
+import CategoryTile from './components/CategoryTile';
 import { VehicleCatalogProvider } from './components/VehicleFields';
 import { asNewStock, stockSummary } from './domain/inventory';
 import AppHeader, { RouteBack } from './components/AppHeader';
@@ -23,7 +23,6 @@ import DePostat from './DePostat';
 import HomeScreen, { RubyTabBar } from './HomeScreen';
 import SaleDetailsScreen from './SaleDetailsScreen';
 import ArchiveScreen from './ArchiveScreen';
-import { Brand } from './components/RubyControls';
 import { activeStock, allSales, archiveDue, editSale, returnSale, deleteReturnedDefect, salePart, actOnTrash, trashPart, revenueRon, filteredSales } from './domain/history';
 import { putPart, sellPart, qrOf, matchesLegacyQr } from './domain/inventory';
 import { createInventory } from './storage/snapshot';
@@ -400,9 +399,11 @@ export default function App() {
       [item.category, { id: item.category, label: item.categoryName || item.category }]),
       ...categoryRegistry.map(item => [item.id, item])]).values()];
     return <PageScroll contentContainerStyle={{ padding: 10, gap: 7 }}>
-      {categories.map(item => <CategoryRow key={item.id} label={item.label} art={item.id}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
+      {categories.map(item => <CategoryTile key={item.id} label={item.label} art={item.id}
         count={stockSummary(active.filter(part => part.category === item.id)).quantity}
         onPress={() => { setCatalogCategory(item); setCurrentScreen('bodywork'); }} />)}
+      </View>
     </PageScroll>;
   }
   if (screen === 'bodywork' && catalogCategory) return <CaroserieExterior key={catalogCategory.id}
@@ -634,11 +635,8 @@ export default function App() {
           localBack.current[screen] = handler;
           return () => { if (localBack.current[screen] === handler) delete localBack.current[screen]; };
         };
-        const heading = <View style={{ backgroundColor: theme.background }}>
-          <Brand compact={screen !== 'home'} />
-          {screen !== 'home' && <AppHeader title={names[screen]} onBack={handleBack}
-            action={screen === 'stock' ? { title: 'Adaugă piesă', onPress: () => navigate('add') } : undefined} />}
-        </View>;
+        const heading = screen === 'home' ? null : <AppHeader title={names[screen]} onBack={handleBack}
+          action={screen === 'stock' ? { title: 'Adaugă piesă', onPress: () => navigate('add') } : undefined} />;
         return <RouteBack.Provider key={screen} value={registerByScreen.current[screen]}>
           <ScrollPositions.Provider value={scrollPositions.current[screen] ||= {}}>
           <PageHeading.Provider value={heading}>
