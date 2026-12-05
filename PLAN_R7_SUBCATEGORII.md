@@ -93,3 +93,18 @@ Modul separat forms/caroserie/ScuturiForm.js. Formular general existent, fără 
 Tip scut: Scut motor, Scut cutie viteze, Scut podea, Scut bară față, Scut bară spate. Permite adăugarea tipurilor noi cu memorare automată. Nu include implicit Scut radiator, rezervor, diferențial, termic evacuare, termic motor, baterie, punte față sau punte spate.
 Pentru Scut bară față, buton plus pentru adăugarea mai multor secțiuni: Central, Colțar stânga, Colțar dreapta. Fiecare secțiune are coduri proprii, fotografii și posibilitatea vânzării separate, folosind mecanismele existente.
 Pentru ambele subcategorii păstrează designul R6 și funcționalitățile comune. Fără modificări de cod sau build înainte de GATA pentru întregul lot.
+
+## Geamuri — aprobate
+Modul separat forms/caroserie/GeamuriForm.js. Tipuri: Parbriz, Lunetă, Geam mobil ușă, Geam fix ușă, Geam lateral caroserie; tipuri noi memorate automat. Caracteristici generale cu bifă: Geam dublu, Geam fumuriu, Geam încălzit.
+Pentru Parbriz apar suplimentar bifele Senzor ploaie, Senzor lumină, Senzor umiditate, Suport cameră frontală, Head-Up Display (HUD), Încălzire zonă ștergătoare, Bandă parasolar, Antenă integrată, Suport oglindă retrovizoare.
+Pentru Lunetă apare suplimentar doar Antenă integrată. Fără caracteristici specifice suplimentare pentru geamuri laterale. Bifele sunt atribute, fără coduri individuale. Fără Facelift / Non-facelift. Păstrează dotările suplimentare memorate automat și rubricile generale existente, fără duplicarea poziției. Geamurile de trapă și panoramic sunt tratate în subcategoria separată.
+
+## Trapă / Plafon panoramic — aprobată
+Subcategorie nouă în Caroserie și exterior, pictogramă proprie conform grilei R6, modul separat forms/caroserie/TrapaPanoramicForm.js.
+Tipuri: Trapă electrică, Plafon panoramic fix, Plafon panoramic cu deschidere. Fără trapă manuală.
+Dotări standard exclusiv: Motor deschidere geam, Parasolar manual, Parasolar electric, Modul electronic. Dotări suplimentare memorate automat. Coduri multiple, fotografii, exemplare și vânzare individuală conform mecanismelor comune.
+
+## Oglinzi exterioare — aprobate
+Modul separat forms/caroserie/OglinziForm.js. Exclusiv bife de caracteristici: Reglaj electric, Rabatabilă electric, Încălzire, Memorie, Heliomată (antiorbire automată), Senzor unghi mort, Cameră 360°, Semnalizator integrat, Iluminare sol, Coborâre automată la marșarier. Butoane independente Facelift / Non-facelift, ambele selectabile.
+Fără Reglaj manual, fără liste de componente mecanice, estetice sau electrice, fără formular specific sticlei, fără Dotări suplimentare. Caracteristicile nu sunt accesorii de vândut separat. Codurile, fotografiile, poziția, culoarea, prețul și restul rubricilor rămân în formularul principal.
+Pentru toate cele trei subcategorii păstrează designul R6, componentele comune și funcționalitățile existente; fără refactorizări necerute. Documentarea este aprobată; implementarea și build-ul așteaptă confirmarea finală pentru întregul lot.
