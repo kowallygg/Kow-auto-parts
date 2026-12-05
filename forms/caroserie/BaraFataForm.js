@@ -1,3 +1,4 @@
+import { compatibleYearsOf } from '../../domain/years';
 import CompatibilityFields from '../../components/CompatibilityFields';
 import VehicleFields from '../../components/VehicleFields';
 import { Button, IconButton, Pressable, Text, View } from '../../components/Chrome';
@@ -15,8 +16,6 @@ import SmartInput from '../../components/SmartInput';
 import ComponentForm, { CodeList } from '../../components/ComponentForm';
 
 const identification = [
-  ['year', 'An'],
-  ['compatibleFrom', 'Compatibil din anul'], ['compatibleTo', 'Compatibil până în anul'],
   ['color', 'Culoare'], ['colorCode', 'Cod vopsea'],
 ];
 const defaults = { type: 'completa', bumperType: 'Standard' };
@@ -124,9 +123,9 @@ export default function BaraFataForm({ value, onChange, stockParts = [], photos 
       </View>
       <VehicleFields make={data.carMake || ''} model={data.carModel || ''} onChange={(carMake, carModel) =>
         onChange({ ...data, schemaVersion: 1, components, carMake, carModel, bumperType: 'Standard' })} />
-      {identification.map(([key, label]) => ['year', 'compatibleFrom', 'compatibleTo'].includes(key)
-        ? <YearSelect key={key} label={label} value={data[key]} onChange={value => update(key, value)} />
-        : <SmartInput key={key} label={label} catalog={key} value={String(data[key] || '')}
+      <YearSelect label="An fabricație" value={data.year} onChange={value => update('year', value)} />
+      <YearSelect label="Ani compatibili" multiple value={compatibleYearsOf(data)} onChange={value => update('compatibleYears', value)} />
+      {identification.map(([key, label]) => <SmartInput key={key} label={label} catalog={key} value={String(data[key] || '')}
         entries={stockParts.map(part => part.baraFata?.[key] || part[key]).filter(Boolean)} onChangeText={text => update(key, text)} />)}
       <CompatibilityFields values={data.compatibilities} onChange={value => update('compatibilities', value)} />
       <Button title={`Tip bară · ${data.bumperType || 'Selectează'}`} onPress={() => setTypeOpen(!typeOpen)} />

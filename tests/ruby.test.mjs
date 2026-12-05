@@ -210,3 +210,13 @@ test('migrarea modelelor folosește doar perechi reale și codurile golite sunt 
   assert.deepEqual(cleanCodes(bumper), { oemCodes: ['A'], producerCodes: ['P'], components: [{ codes: ['C'], details: 'Istoric' }] });
   assert.equal(bumper.oemCodes.length, 3);
 });
+
+test('selectorul de ani păstrează intervalul aprobat și separă anii neconsecutivi', async () => {
+  const { compatibleYearsOf, yearLabel, yearOptions } = await import('../domain/years.js');
+  assert.equal(yearOptions.length, 31);
+  assert.equal(yearOptions[0], '2030');
+  assert.equal(yearOptions.at(-1), '2000');
+  assert.deepEqual(compatibleYearsOf({ compatibleFrom: '2000', compatibleTo: '2002' }), ['2000', '2001', '2002']);
+  assert.deepEqual(compatibleYearsOf({ compatibleFrom: '2000', compatibleTo: '2002', compatibleYears: [] }), []);
+  assert.equal(yearLabel(['2014', '2010', '2011']), '2010–2011, 2014');
+});

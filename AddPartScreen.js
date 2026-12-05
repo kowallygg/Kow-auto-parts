@@ -370,7 +370,7 @@ export default function AddPartScreen({
       }
       const error = validatePdc(componentsOf(form), form.baraFata.pdcTotal ?? form.baraFata.sensorCount);
       if (error) { Alert.alert('Grupuri PDC', error); return; }
-      if (Number(form.baraFata.compatibleFrom) > Number(form.baraFata.compatibleTo) && form.baraFata.compatibleTo) {
+      if (!Array.isArray(form.baraFata.compatibleYears) && Number(form.baraFata.compatibleFrom) > Number(form.baraFata.compatibleTo) && form.baraFata.compatibleTo) {
         Alert.alert('Compatibilitate', 'Anul final trebuie să fie cel puțin egal cu anul de început.');
         return;
       }

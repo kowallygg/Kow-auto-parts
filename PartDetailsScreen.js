@@ -1,3 +1,4 @@
+import { yearLabel } from './domain/years';
 import PageScroll from './components/PageScroll';
 import { useRouteBack } from './components/AppHeader';
 import { Button, Text, TouchableOpacity, View } from './components/Chrome';
@@ -113,7 +114,7 @@ function BumperDetailRows({ data }) {
     <DetailRow label="Culoare" value={data.color} />
     <DetailRow label="Tip bară" value={bumperType} />
     <DetailRow label="Generație" value={data.generation} />
-    <DetailRow label="Compatibilitate" value={[data.compatibleFrom, data.compatibleTo].filter(Boolean).join(' – ')} />
+    <DetailRow label="Compatibilitate" value={Array.isArray(data.compatibleYears) ? yearLabel(data.compatibleYears) : [data.compatibleFrom, data.compatibleTo].filter(Boolean).join(' – ')} />
     {data.compatibilities?.map((item, index) => <DetailRow key={item.id || index}
       label="Compatibilitate vehicul" value={[item.make, item.model].filter(Boolean).join(' ')} />)}
     <DetailRow label="Observații bară" value={data.observations} />
@@ -259,7 +260,7 @@ export default function PartDetailsScreen({
             />
           ))}
 
-          {!!part.compatibility && <DetailRow label="Compatibilitate" value={[part.compatibility.from, part.compatibility.to].filter(Boolean).join(' – ')} />}
+          {!!part.compatibility && <DetailRow label="Compatibilitate" value={Array.isArray(part.compatibility.years) ? yearLabel(part.compatibility.years) : [part.compatibility.from, part.compatibility.to].filter(Boolean).join(' – ')} />}
           {part.category === 'caroserie' && part.baraFata ? (
             <>
               <Text style={styles.subTitle}>Detalii bară față</Text>

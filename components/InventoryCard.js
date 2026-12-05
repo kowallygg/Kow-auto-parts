@@ -1,3 +1,4 @@
+import { yearLabel } from '../domain/years';
 import React from 'react';
 import { Image, StyleSheet } from 'react-native';
 import { Pressable, Text, View } from './Chrome';
@@ -33,7 +34,9 @@ export default function InventoryCard({ part, quantity, onOpen, photoAction, hea
   const title = part.partName || 'Piesă fără denumire';
   const car = [part.baraFata?.carMake || part.carMake, part.baraFata?.carModel || part.carModel].filter(Boolean).join(' ');
   const engine = [part.engine, part.engineCode].filter(Boolean).join(' · ');
-  const years = [part.baraFata?.compatibleFrom, part.baraFata?.compatibleTo].filter(Boolean).join(' – ') || part.year || part.baraFata?.year;
+  const compatible = Array.isArray(part.baraFata?.compatibleYears) ? yearLabel(part.baraFata.compatibleYears)
+    : [part.baraFata?.compatibleFrom, part.baraFata?.compatibleTo].filter(Boolean).join(' – ');
+  const years = compatible || part.year || part.baraFata?.year;
   const oem = codesOf(part.baraFata?.oemCodes?.length ? part.baraFata.oemCodes : part.oemCodes?.length ? part.oemCodes : part.oemCode).join(', ');
   const photo = <View style={styles.photo}>
     {uri ? <Image source={{ uri }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : <Icon name="box" size={27} color={theme.mutedInk} />}

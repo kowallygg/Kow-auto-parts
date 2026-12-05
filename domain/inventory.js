@@ -115,7 +115,7 @@ export function sellPart(state, request) {
         subcategoryName: component.group || component.name, baraFata: null, units: undefined, components: [],
         oemCode: (component.codes || []).join(', '), oemCodes: component.codes || [], producerCode: '', producerCodes: [], photos: component.photos || [],
         type: undefined, quantity: isPdc(component) ? groupQuantity(component) : component.quantity || 1, price: '', position: component.position || part.position,
-        compatibility: part.compatibility || (part.baraFata ? { from: part.baraFata.compatibleFrom, to: part.baraFata.compatibleTo } : undefined),
+        compatibility: part.compatibility || (part.baraFata ? { from: part.baraFata.compatibleFrom, to: part.baraFata.compatibleTo, ...(Array.isArray(part.baraFata.compatibleYears) ? { years: part.baraFata.compatibleYears } : {}) } : undefined),
         observations: [part.observations, component.details].filter(Boolean).join('\n'),
       });
     }
