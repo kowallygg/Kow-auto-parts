@@ -1,3 +1,4 @@
+import { bodyworkDetails, enabledLabels } from './domain/bodywork';
 import { yearLabel } from './domain/years';
 import PageScroll from './components/PageScroll';
 import { useRouteBack } from './components/AppHeader';
@@ -7,7 +8,7 @@ import { theme } from './config/theme';
 import { PhotoGallery } from './components/PhotoManager';
 import SaleModal from './components/SaleModal';
 import ShareManager, { sendOnWhatsApp } from './components/ShareManager';
-import { allPartPhotos, availableComponents, componentLabel, componentsOf } from './domain/inventory';
+import { allPartPhotos, availableComponents, componentLabel, componentsOf, unitsOf } from './domain/inventory';
 import React, { useState } from 'react';
 import { Alert, Image, Modal, ScrollView, StyleSheet } from 'react-native';
 
@@ -261,6 +262,10 @@ export default function PartDetailsScreen({
           ))}
 
           {!!part.compatibility && <DetailRow label="Compatibilitate" value={Array.isArray(part.compatibility.years) ? yearLabel(part.compatibility.years) : [part.compatibility.from, part.compatibility.to].filter(Boolean).join(' – ')} />}
+          {bodyworkDetails(part.bodywork).map(([label, value], index) => <DetailRow key={index} label={label} value={value} />)}
+          <DetailRow label="Caracteristici" value={enabledLabels(part.accessoryAttributes)} />
+          {part.compatibilities?.map((item, index) => <DetailRow key={item.id || index}
+            label="Compatibilitate vehicul" value={[item.make, item.model].filter(Boolean).join(' ')} />)}
           {part.category === 'caroserie' && part.baraFata ? (
             <>
               <Text style={styles.subTitle}>Detalii bară față</Text>
@@ -269,12 +274,13 @@ export default function PartDetailsScreen({
           ) : null}
         </View>
 
-        {(part.units || [ { id: part.id, components: componentsOf(part) } ]).map(unit => unit.components.length > 0 && (
+        {(part.units ? unitsOf(part) : [{ id: part.id, components: componentsOf(part) }]).map(unit => unit.components.length > 0 && (
           <View key={unit.id} style={styles.section}>
             <Text style={styles.sectionTitle}>{unit.label ? `Dotări · ${unit.label}` : 'Dotări'}</Text>
             {unit.components.map((item, index) => <View key={item.id} style={{ marginBottom: 8 }}>
               <Text style={styles.subTitle}>{index + 1}. {componentLabel(item)}</Text>
               <DetailRow label="Cod" value={item.codes} />
+              <DetailRow label="Caracteristici" value={enabledLabels(item.attributes)} />
               <DetailRow label="Detalii" value={item.details} />
               <PhotoGallery photos={item.photos} onPress={setSelectedPhoto} />
             </View>)}

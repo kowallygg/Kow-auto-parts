@@ -1,3 +1,6 @@
+import { bodyworkForms, bodyworkSchemas } from './forms/caroserie/registry';
+import { rememberBodyworkFields } from './forms/caroserie/BodyworkFields';
+import { bodyworkEquipment, editableBodywork } from './domain/bodywork';
 import CategoryTile from './components/CategoryTile';
 import VehicleFields, { rememberVehicles } from './components/VehicleFields';
 import { cleanCodes } from './domain/formValues';
@@ -40,6 +43,7 @@ const BUMPER_POSITIONS = [
 const INITIAL_FORM = {
   partName: '',
   baraFata: null,
+  bodywork: null,
   carMake: '',
   carModel: '',
   engine: '',
@@ -115,11 +119,16 @@ export default function AddPartScreen({
   const [selectedSubcategory, setSelectedSubcategory] = useState(existingPart?.subcategory ? { id: existingPart.subcategory, name: existingPart.subcategoryName } : seed?.subcategory || null);
   const [form, setForm] = useState(() => ({
     ...INITIAL_FORM, ...existingPart,
+    bodywork: bodyworkForms[existingPart?.subcategory] ? editableBodywork(existingPart) : existingPart?.bodywork,
     currency: existingPart?.currency || String(existingPart?.price || '').match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON',
     qrCode: isEdit ? existingPart.qrCode || existingPart.id : '',
     quantity: existingPart?.quantity ?? '1',
     price: String(existingPart?.price ?? '').replace(/\s+(RON|EUR|GBP)$/i, ''),
   }));
+  const specialId = category === 'caroserie' ? selectedSubcategory?.id : null;
+  const SpecialForm = bodyworkForms[specialId];
+  const specialSchema = bodyworkSchemas[specialId];
+  const specialValue = form.bodywork?.id === specialId ? form.bodywork : null;
   const [photos, setPhotos] = useState(existingPart?.photos || []);
   const [qrValidated, setQrValidated] = useState(isEdit);
   const [qrScannerVisible, setQrScannerVisible] = useState(false);
@@ -183,6 +192,7 @@ export default function AddPartScreen({
     const next = {...INITIAL_FORM};
     Object.keys(next).forEach(key => { if (lastPart[key] != null) next[key] = lastPart[key]; });
     Object.assign(next, {qrCode:'', quantity:'1', price:String(lastPart.price || '').replace(/\s+(RON|EUR|GBP)$/i,''), donorCarId:null, lotId:null});
+    if (next.bodywork) next.bodywork = { ...next.bodywork, components: (next.bodywork.components || []).map(item => ({ ...item, photos: [] })) };
     if (next.baraFata) next.baraFata = {
       ...next.baraFata, components: componentsOf(lastPart).map(item => ({ ...item, photos: [] })),
     };
@@ -255,12 +265,17 @@ export default function AddPartScreen({
     setSelectedCarId(null);
   };
 
+  const rearTypeForVehicle = (current, carMake, carModel) => specialId === 'bara_spate' && current.bodywork?.id === specialId &&
+    (fold(current.carMake) !== fold(carMake) || fold(current.carModel) !== fold(carModel)) ? { bodywork: {
+      ...current.bodywork, fields: { ...current.bodywork.fields, 'Tip bară': '' },
+    } } : {};
+
   const chooseCar = car => {
     setProvenanceMode('car');
     setSelectedCarId(car.id);
     setSelectedLotId(car.lotId || null);
     const vehicle = { carMake: String(car.brand || ''), carModel: String(car.model || ''), year: String(car.year || ''), colorCode: String(car.colorCode || '') };
-    setForm(current => ({ ...current, ...vehicle, engine: String(car.engine || ''), engineCode: String(car.engineCode || ''), baraFata: { ...(current.baraFata || {}), ...vehicle } }));
+    setForm(current => ({ ...current, ...vehicle, ...rearTypeForVehicle(current, vehicle.carMake, vehicle.carModel), engine: String(car.engine || ''), engineCode: String(car.engineCode || ''), baraFata: { ...(current.baraFata || {}), ...vehicle } }));
   };
 
   const clearProvenance = () => {
@@ -376,6 +391,15 @@ export default function AddPartScreen({
       }
     }
 
+    if (SpecialForm && specialValue) {
+      if ((specialValue.compatibilities || []).some(item => !!fold(item.make) !== !!fold(item.model))) {
+        Alert.alert('Compatibilitate', 'Completează marca și modelul pentru fiecare asociere.');
+        return;
+      }
+      const error = validatePdc(bodyworkEquipment(specialValue), specialValue.pdcTotal);
+      if (error) { Alert.alert('Grupuri PDC', error); return; }
+    }
+
     const priceNumber = Number(
       String(form.price || '0').replace(',', '.')
     );
@@ -400,6 +424,16 @@ export default function AddPartScreen({
         ? selectedLotId
         : provenanceMode === 'car' ? selectedLotId : null;
 
+    const bodywork = SpecialForm && (specialValue || specialSchema.states) ? cleanCodes({
+      id: specialId, schemaVersion: 1,
+      ...(specialSchema.states ? { state: specialSchema.states[0] } : {}),
+      ...specialValue,
+      ...(specialValue?.compatibilities ? { compatibilities: specialValue.compatibilities.filter(item => fold(item.make) && fold(item.model)) } : {}),
+    }) : null;
+    const updatedEquipment = bodywork && bodyworkEquipment(bodywork);
+    const previousEquipment = bodyworkEquipment(editableBodywork(existingPart || {}));
+    const specialEdited = bodywork && JSON.stringify(updatedEquipment) !== JSON.stringify(previousEquipment);
+
     const newPart = {
       ...cleanCodes(form),
       categoryName: mainCategories.find(item => item.id === category)?.label || existingPart?.categoryName,
@@ -408,7 +442,10 @@ export default function AddPartScreen({
       }) : null,
       id: isEdit ? existingPart.id : form.qrCode,
       qrCode: form.qrCode,
-      units: historicalUnits && form.baraFata !== existingPart?.baraFata
+      bodywork,
+      units: bodywork ? (specialEdited ? historicalUnits?.map(unit => ({
+        ...unit, ...(unit.originalComponents ? {} : { originalComponents: unit.components }), components: updatedEquipment,
+      })) : historicalUnits) : historicalUnits && form.baraFata !== existingPart?.baraFata
         ? historicalUnits.map(unit => JSON.stringify(componentsOf(existingPart)) === JSON.stringify(componentsOf(form)) ? unit : {
           ...unit, ...(unit.originalComponents ? {} : { originalComponents: unit.components }),
           components: cleanCodes(componentsOf(form)), pdcTotal: form.baraFata?.pdcTotal,
@@ -449,7 +486,7 @@ export default function AddPartScreen({
       if (keepDraft) await onSaveDraft(newPart, existingPart.id);
       else await onSavePartToStock(newPart, { editId: isEdit ? existingPart.id : undefined, draftId: isDraft ? existingPart.id : undefined });
 
-      await rememberVehicles([newPart]).catch(() => {});
+      await Promise.all([rememberVehicles([newPart]), ...(bodywork ? [rememberBodyworkFields(specialSchema, bodywork, newPart.carMake, newPart.carModel)] : [])]).catch(() => {});
       savingRef.current = false;
       setIsSaving(false);
 
@@ -729,7 +766,10 @@ export default function AddPartScreen({
         {category ? (
           <Section title="4. Datele piesei">
             {selectedSubcategory?.id !== 'bara_fata' && <VehicleFields make={form.carMake} model={form.carModel}
-              onChange={(carMake, carModel) => setForm(current => ({ ...current, carMake, carModel }))} />}
+              onChange={(carMake, carModel) => setForm(current => ({
+                ...current, carMake, carModel,
+                ...rearTypeForVehicle(current, carMake, carModel),
+              }))} />}
             {(selectedSubcategory?.id === 'bara_fata' ? visibleFields : [...visibleFields, ['Cod producător', 'producerCode']]).filter(([, key]) => !['carMake', 'carModel'].includes(key)).map(([label, key]) => (
               ['oemCode', 'producerCode'].includes(key) ? <CodeList key={key} label={label}
                 values={form[key + 's'] || codesOf(form[key])}
@@ -796,6 +836,8 @@ export default function AddPartScreen({
                 </Text>
               </View>
             ) : null}
+            {SpecialForm && <SpecialForm key={specialId} value={specialValue} onChange={value => update('bodywork', value)}
+              photos={photos} stockParts={stockParts} make={form.carMake} model={form.carModel} />}
           </Section>
         ) : null}
 

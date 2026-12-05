@@ -22,6 +22,7 @@ export default function SaleModal({ part, onClose, onSell, customerSales }) {
   const initialPrice = String(part.price || '0').match(/\d+(?:[.,]\d+)?/)?.[0] || '0';
   const currency = part.currency || String(part.price || '').match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON';
   const needsExact = units.length > 1 && new Set(units.map(unit => JSON.stringify(unit.components))).size > 1;
+  const saleModes = part.bodywork ? [...modes, ['accessory', 'Doar un accesoriu']] : modes;
   const [manualUnits, setManualUnits] = useState(false);
   const distinct = needsExact || manualUnits;
   const [quantity, setQuantity] = useState('1');
@@ -51,7 +52,8 @@ export default function SaleModal({ part, onClose, onSell, customerSales }) {
     if (!Number.isInteger(count) || count < 1 || count > units.length || picks.length !== count ||
         !price.trim() || !Number.isFinite(unitPrice) || unitPrice < 0 ||
         !Number.isFinite(rate) || rate <= 0 || !customerName.trim() || !customerPhone.trim() ||
-        picks.some(item => item.mode === 'partial' && !item.components.length)) {
+        picks.some(item => item.mode === 'partial' && !item.components.length) ||
+        (picks.some(item => item.mode === 'accessory') && (picks.length !== 1 || picks[0].components.length !== 1))) {
       Alert.alert('Date incomplete', 'Verifică unitățile, accesoriile, prețul și datele clientului.');
       return;
     }
@@ -82,7 +84,7 @@ export default function SaleModal({ part, onClose, onSell, customerSales }) {
       </>}
       {!!unit?.components.length && (!distinct || selection[unit.id]) && <View style={styles.card}>
         <View style={styles.row}>
-          {modes.map(([mode, label]) => <Choice radio key={mode} label={label} checked={pick.mode === mode} onPress={() => setPick({
+          {saleModes.map(([mode, label]) => <Choice radio key={mode} label={label} checked={pick.mode === mode} onPress={() => setPick({
             mode, components: mode === 'partial' ? unit.components.map(item => item.id) : [],
           })} />)}
         </View>
@@ -90,8 +92,8 @@ export default function SaleModal({ part, onClose, onSell, customerSales }) {
         {unit.components.map(item => {
           const checked = pick.components.includes(item.id);
           const label = [componentLabel(item), item.codes?.join(', '), item.details].filter(Boolean).join(' · ');
-          return pick.mode !== 'partial' ? <Text key={item.id}>{label}</Text> : <Choice key={item.id} label={label} checked={checked}
-            onPress={() => setPick({ ...pick, components: checked ? pick.components.filter(id => id !== item.id) : [...pick.components, item.id] })} />;
+          return !['partial', 'accessory'].includes(pick.mode) ? <Text key={item.id}>{label}</Text> : <Choice key={item.id} label={label} checked={checked}
+            onPress={() => setPick({ ...pick, components: checked ? pick.components.filter(id => id !== item.id) : pick.mode === 'accessory' ? [item.id] : [...pick.components, item.id] })} />;
         })}
       </View>}
       <SmartInput label={`Preț vânzare pe bucată (${currency})`} value={price} onChangeText={setPrice} keyboardType="decimal-pad" />

@@ -27,6 +27,7 @@ export const partAssets = {
   'carenaj': local(require('../assets/ruby/carenaj.webp')),
   'scuturi': local(require('../assets/ruby/scuturi.webp')),
   'geamuri': local(require('../assets/ruby/geamuri.webp')),
+  'trapa_panoramic': local(require('../assets/ruby/trapa_panoramic.webp')),
   'oglinzi': local(require('../assets/ruby/oglinzi.webp')),
   'faruri': local(require('../assets/ruby/faruri.webp')),
   'stopuri': local(require('../assets/ruby/stopuri.webp')),

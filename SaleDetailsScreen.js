@@ -1,3 +1,4 @@
+import { bodyworkDetails, enabledLabels } from './domain/bodywork';
 import PageScroll from './components/PageScroll';
 import AppHeader, { useRouteBack, confirmDiscard } from './components/AppHeader';
 import { Button, Text, View } from './components/Chrome';
@@ -50,9 +51,12 @@ export default function SaleDetailsScreen({ sale, part, archived, onEdit, onRetu
       <Text>QR: {qrOf(part)} · Cantitate: {sale.quantity || 0}</Text>
       <Text>{[part.carMake, part.carModel, part.year, part.oemCode, part.producerCode].filter(Boolean).join(' · ')}</Text>
       <Text>{[part.lotName || part.lotId, part.donorCarName, part.location, part.defectDetails].filter(Boolean).join(' · ')}</Text>
-      <Text>Preț inițial: {currencyText(sale.originalUnitPrice, sale.currency)} · Preț vânzare: {currencyText(sale.unitPrice, sale.currency)}</Text>
+      <Text>{sale.accessorySource ? '' : `Preț inițial: ${currencyText(sale.originalUnitPrice, sale.currency)} · `}Preț vânzare: {currencyText(sale.unitPrice, sale.currency)}</Text>
       <Text>Total: {currencyText(sale.total, sale.currency)}</Text>
-      {sale.units?.map(unit => <Text key={unit.id}>{unit.label}: {unit.components.map(componentLabel).join(', ') || 'fără accesorii'}</Text>)}
+      {bodyworkDetails(part.bodywork).map(([label, value], index) => <Text key={index}>{label}: {value}</Text>)}
+      {!!enabledLabels(part.accessoryAttributes).length && <Text>{enabledLabels(part.accessoryAttributes).join(' · ')}</Text>}
+      {sale.units?.map(unit => <Text key={unit.id}>{unit.label}: {unit.components.map(item => part.bodywork
+        ? [componentLabel(item), ...(item.codes || []), ...enabledLabels(item.attributes)].join(' · ') : componentLabel(item)).join(', ') || 'fără accesorii'}</Text>)}
       {!!sale.returnedAt && <Text style={{ color: theme.danger }}>Returnată la {sale.returnedAt} · {sale.returnReason} · {sale.returnExplanation}</Text>}
     </View>
     <Button title="Editează vânzarea" color={theme.anthracite} onPress={() => { setReason(''); setMode('edit'); }} />

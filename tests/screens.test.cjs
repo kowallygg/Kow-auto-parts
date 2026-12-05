@@ -479,3 +479,86 @@ test('lista compactă afișează un singur plus și permite golirea manuală a c
   await change(screen, 'Cod OEM', '', 0);
   assert.equal(screen.root.findAllByType('TextInput')[0].props.value, '');
 });
+
+test('registrul R7 are zece formulare speciale și păstrează formularul general pentru Aripă spate, Prag și Grilă', async () => {
+  const env = fixture();
+  const { bodyworkForms, bodyworkSchemas } = env.load('forms/caroserie/registry.js');
+  assert.equal(Object.keys(bodyworkForms).length, 10);
+  for (const id of ['bara_fata', 'aripa_spate', 'prag', 'grila']) assert.equal(bodyworkForms[id], undefined);
+  const screensByKind = {
+    bara_spate: 'Radar trafic transversal spate', aripa_fata: 'Grilă / ornament ventilație',
+    capota: 'Balamale active (protecție pietoni)', portbagaj: 'Lunetă cu deschidere separată', usa: 'Geam fără ramă',
+    carenaj: 'Spre față', scuturi: 'Tip scut', geamuri: 'Geam dublu', trapa_panoramic: 'Motor deschidere geam', oglinzi: 'Heliomată (antiorbire automată)',
+  };
+  for (const [id, label] of Object.entries(screensByKind)) {
+    let screen;
+    await act(async () => { screen = render(React.createElement(bodyworkForms[id], { onChange() {} })); });
+    const controls = screen.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityLabel);
+    assert.ok(controls.some(node => node.props.accessibilityLabel === label), id);
+    assert.ok(!controls.some(node => ['Denumire piesă', 'Introdu codul QR', 'Preț', 'Poziție / parte'].includes(node.props.accessibilityLabel)), id);
+  }
+  assert.equal(bodyworkSchemas.aripa_fata.groups.flatMap(group => group.items).length, 10);
+  assert.equal(bodyworkSchemas.oglinzi.attributes.length, 10);
+  assert.equal(bodyworkSchemas.oglinzi.extras, undefined);
+  assert.equal(bodyworkSchemas.scuturi.groups, undefined);
+});
+
+test('salvare și editare R7 prin formularul principal, cu cod și atribut intern vizibile în detalii', async () => {
+  const env = fixture();
+  const App = env.load('App.js').default;
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  await press(screen, 'Adaugă piesă', 'Pressable');
+  await press(screen, 'Caroserie și exterior', 'Pressable');
+  await press(screen, 'Capotă', 'Pressable');
+  await change(screen, 'Denumire piesă', 'Capotă test');
+  await change(screen, 'Introdu codul QR', 'CAP-R7');
+  await press(screen, '✓ Confirmă codul QR', 'Pressable');
+  await press(screen, 'Depozit', 'Pressable');
+  await press(screen, 'Facelift', 'Pressable');
+  await press(screen, 'Non-facelift', 'Pressable');
+  await press(screen, 'Balamale active (protecție pietoni)', 'Pressable');
+  await press(screen, 'Duze spălare parbriz', 'Pressable');
+  await press(screen, 'Duze încălzite', 'Pressable');
+  await change(screen, 'Cod', 'DUZE-01');
+  await press(screen, 'Cameră', 'Pressable', 1);
+  await press(screen, '✓ Salvează piesa în stoc', 'Pressable');
+  const initial = env.snapshot().stock.find(item => item.qrCode === 'CAP-R7');
+  assert.deepEqual(initial.bodywork.flags, { Facelift: true, 'Non-facelift': true, 'Balamale active (protecție pietoni)': true });
+  assert.equal(initial.bodywork.components.length, 1);
+  assert.deepEqual(initial.bodywork.components[0].attributes, { 'Duze încălzite': true });
+  assert.deepEqual(initial.bodywork.components[0].codes, ['DUZE-01']);
+  assert.deepEqual(initial.bodywork.components[0].photos, [env.copied[0].to]);
+  await press(screen, 'Stoc piese', 'Pressable');
+  await change(screen, 'Caută în stoc', 'duze01');
+  await press(screen, 'Capotă test', 'Pressable');
+  assert.ok(screen.root.findAllByType('Text').some(node => text(node) === 'Duze încălzite'));
+  await press(screen, 'Editează', 'Button');
+  await press(screen, 'Duze încălzite', 'Pressable');
+  await press(screen, '✓ Salvează piesa în stoc', 'Pressable');
+  assert.equal(env.snapshot().stock.find(item => item.qrCode === 'CAP-R7').bodywork.components[0].attributes['Duze încălzite'], false);
+});
+
+test('scutul păstrează secțiunile când tipul se schimbă și catalogul memorat după remontare', async () => {
+  const env = fixture();
+  const Form = env.load('forms/caroserie/ScuturiForm.js').default;
+  let latest;
+  function Wrapper() {
+    const [value, setValue] = React.useState(null);
+    return React.createElement(Form, { value, onChange: next => { latest = next; setValue(next); } });
+  }
+  let screen;
+  await act(async () => { screen = render(React.createElement(Wrapper)); });
+  await change(screen, 'Tip scut', 'Scut bară față');
+  await press(screen, 'Adaugă secțiune', 'Pressable');
+  await press(screen, 'Central', 'Pressable');
+  await change(screen, 'Cod', 'SCUT-C');
+  await change(screen, 'Tip scut', 'Scut particular');
+  const input = screen.root.findAllByType('TextInput').find(node => node.props.accessibilityLabel === 'Tip scut');
+  await act(async () => input.props.onEndEditing({ nativeEvent: { text: 'Scut particular' } }));
+  assert.ok(JSON.parse(env.values.get('@kow_catalog_scuturi/Tip scut')).some(item => item.value === 'Scut particular'));
+  assert.equal(latest.components[0].codes[0], 'SCUT-C');
+  assert.ok(!screen.root.findAllByType('TextInput').some(node => node.props.accessibilityLabel === 'Cod'));
+  await change(screen, 'Tip scut', 'Scut bară față');
+  assert.ok(screen.root.findAllByType('TextInput').some(node => node.props.value === 'SCUT-C'));
+});

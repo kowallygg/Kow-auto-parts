@@ -1,3 +1,4 @@
+import { bodyworkDetails, enabledLabels } from './domain/bodywork.js';
 import { codesOf, componentLabel, availableComponents, fold, normalizeQr, validQr } from './domain/inventory.js';
 
 const normalizeText = fold;
@@ -39,7 +40,9 @@ export const getPartSearchMatches = (part, query) => {
 export const matchesPart = (part, query) => {
   const values = ['partName', 'id', 'carMake', 'carModel', 'engine', 'year', 'category', 'subcategoryName', 'position',
     'transmissionType', 'wheelType', 'tireSize', 'location', 'car', 'diameter', 'rimWidth', 'offset', 'pcd', 'axlePosition'];
-  const names = availableComponents(part).map(componentLabel);
+  const names = availableComponents(part).flatMap(item => [componentLabel(item), ...enabledLabels(item.attributes)]);
+  names.push(...bodyworkDetails(part.bodywork).flat(), ...enabledLabels(part.accessoryAttributes));
+  names.push(...(part.compatibilities || []).map(item => `${item.make || ''} ${item.model || ''}`));
   return fold([...values.map(key => part[key]), ...names].filter(Boolean).join(' ')).includes(fold(query)) || getPartSearchMatches(part, query).length > 0;
 };
 export const codeSuggestions = (parts, query) => {

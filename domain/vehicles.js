@@ -10,7 +10,7 @@ export function vehiclesFrom(records) {
   for (const record of records) {
     add(record);
     add(record?.baraFata);
-    for (const source of [record, record?.baraFata]) {
+    for (const source of [record, record?.baraFata, record?.bodywork]) {
       for (const pair of Array.isArray(source?.compatibility) ? source.compatibility : [source?.compatibility]) add(pair);
       for (const pair of Array.isArray(source?.compatibilities) ? source.compatibilities : []) add(pair);
     }

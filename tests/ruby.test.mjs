@@ -132,7 +132,7 @@ test('toate cheile grafice predefinite folosesc WebP local cu dimensiune sub 30 
   const registry = readFileSync(new URL('../config/partAssets.js', import.meta.url), 'utf8');
   const menus = ['add', 'scan', 'stock', 'drafts', 'cars', 'lots', 'sales', 'archive', 'settings'].map(key => `menu-${key}`);
   const keys = [...categoryRegistry, ...bodyworkSubcategories].map(item => item.id).concat(menus);
-  assert.equal(new Set(keys).size, 38);
+  assert.equal(new Set(keys).size, 39);
   for (const key of keys) {
     assert.ok(registry.includes(`'${key}': local(require('../assets/ruby/${key}.webp'))`));
     const file = new URL(`../assets/ruby/${key}.webp`, import.meta.url);

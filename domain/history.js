@@ -129,6 +129,20 @@ export function returnSale(state, id, input, now = new Date().toISOString()) {
     audit: audit(sale, 'Retur', now, { reason, buyer: sale.customerName, reversedRon: revenueRon(sale) }) };
   const next = { ...state, sales: state.sales.filter(item => item.id !== id),
     archivedSales: state.archivedSales.filter(item => item.id !== id), returnAudit: [entry, ...state.returnAudit] };
+  if (input.destination === 'stock' && sale.accessorySource && !newQr) {
+    const { unitId, component } = sale.accessorySource;
+    const source = state.stock.find(item => item.id === sale.partId && qrOf(item) === preferredQr && item.bodywork);
+    const sourceUnits = source && (source.units || unitsOf(source));
+    const unit = sourceUnits?.find(item => item.id === unitId);
+    if (!unit || unit.components.some(item => item.id === component.id)) {
+      throw new Error('Accesoriul nu poate reveni pe unitatea originală. Folosește un QR nou.');
+    }
+    return { ...next, stock: state.stock.map(item => item !== source ? item : {
+      ...item, returns: [...(item.returns || []), record],
+      bodywork: { ...item.bodywork, components: [...(item.bodywork.components || []).filter(row => row.id !== component.id), component] },
+      units: sourceUnits.map(row => row.id !== unitId ? row : { ...row, components: [...row.components, component] }),
+    }) };
+  }
   if (input.destination === 'stock') return { ...next, ...restore(state, part, preferredQr, newQr, true) };
   return { ...next, usedQr: [...new Set([...state.usedQr, newQr || preferredQr].filter(validQr))],
     returnedDefects: [{ id: `retur/${id}`, date: now, reason, kind: 'defect',

@@ -109,6 +109,7 @@ export const bodyworkSubcategories = [
   { id: 'carenaj', name: 'Carenaj roată' },
   { id: 'scuturi', name: 'Scuturi' },
   { id: 'geamuri', name: 'Geamuri' },
+  { id: 'trapa_panoramic', name: 'Trapă / Plafon panoramic' },
   { id: 'oglinzi', name: 'Oglinzi exterioare' },
   { id: 'faruri', name: 'Faruri' },
   { id: 'stopuri', name: 'Stopuri' },

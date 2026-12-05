@@ -21,7 +21,7 @@ export function CodeList({ label = 'Cod', values = [], onChange, entries, entryL
   </View>;
 }
 
-export default function ComponentForm({ item, onChange, onRemove, parentPhotos, codeEntries, index, pdcTotal, occupied = [] }) {
+export default function ComponentForm({ item, onChange, onRemove, parentPhotos, codeEntries, index, pdcTotal, occupied = [], hidePosition = false, children }) {
   const update = (key, value) => onChange({ ...item, [key]: value });
   const positions = item.positions || [];
   const pdc = isPdc(item);
@@ -49,7 +49,8 @@ export default function ComponentForm({ item, onChange, onRemove, parentPhotos, 
       </View>}
       {positions.length ? <Text>Cantitate calculată: {groupQuantity(item)}</Text> :
         <QuantityStep label="Cantitate grup" value={item.quantity ?? 1} max={Number(pdcTotal) || undefined} onChange={value => update('quantity', value)} />}
-    </> : <SmartInput label="Poziție" value={item.position || ''} catalog="component-position" entries={['Stânga', 'Dreapta', 'Centru']} onChangeText={value => update('position', value)} />}
+    </> : !hidePosition && <SmartInput label="Poziție" value={item.position || ''} catalog="component-position" entries={['Stânga', 'Dreapta', 'Centru']} onChangeText={value => update('position', value)} />}
+    {children}
     <CodeList values={item.codes} onChange={value => update('codes', value)} entries={codeEntries} entryLabel={item.name} />
     <PhotoManager photos={item.photos} parentPhotos={parentPhotos} onRemoveItem={onRemove} onChange={value => update('photos', value)} />
   </View>;

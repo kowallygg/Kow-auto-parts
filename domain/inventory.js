@@ -1,3 +1,4 @@
+import { bodyworkEquipment, editableBodywork } from './bodywork.js';
 import { groupQuantity, isPdc } from './pdc.js';
 
 export const fold = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
@@ -7,6 +8,7 @@ export const identity = () => `${Date.now().toString(36)}-${Math.random().toStri
 export const codesOf = value => (Array.isArray(value) ? value : String(value ?? '').split(',')).map(value => String(value).trim()).filter(Boolean);
 
 export function componentsOf(part) {
+  if (part.bodywork) return bodyworkEquipment(part.bodywork);
   const data = part.baraFata;
   if (Array.isArray(part.components)) return part.components;
   if (!data) return [];
@@ -43,7 +45,7 @@ export function componentsOf(part) {
 
 export const componentLabel = item => item.position && !fold(item.name).endsWith(fold(item.position))
   ? `${item.name} · ${item.position}` : item.name;
-export const availableComponents = part => Array.isArray(part.units) ? part.units.flatMap(unit => unit.components) : componentsOf(part);
+export const availableComponents = part => Array.isArray(part.units) ? unitsOf(part).flatMap(unit => unit.components) : componentsOf(part);
 export const allPartPhotos = part => [...new Set([...(part.photos || []), ...availableComponents(part).flatMap(item => item.photos || [])])];
 export const qrOf = item => normalizeQr(item.qrCode || item.partId || item.id);
 
@@ -76,12 +78,32 @@ export function putPart(state, part, { editId, draftId } = {}) {
 }
 
 export function unitsOf(part) {
-  if (Array.isArray(part.units)) return part.units;
+  if (Array.isArray(part.units)) return part.bodywork ? part.units.map(unit => ({
+    ...unit, components: bodyworkEquipment({ ...part.bodywork, components: unit.components }),
+  })) : part.units;
   return Array.from({ length: Number(part.quantity ?? 1) || 0 }, (_, index) => ({
     id: `${part.id}/${index + 1}`,
     label: `Unitatea ${index + 1}`,
     components: componentsOf(part),
   }));
+}
+
+function componentPart(part, component, unitId) {
+  return {
+    ...part, qrCode: '', parentQr: qrOf(part), parentUnitId: unitId,
+    partName: componentLabel(component), subcategory: component.group || component.id,
+    subcategoryName: component.group || component.name, baraFata: null, bodywork: null, units: undefined, components: [],
+    ...(component.attributes ? { accessoryAttributes: component.attributes } : {}),
+    oemCode: (component.codes || []).join(', '), oemCodes: component.codes || [], producerCode: '', producerCodes: [],
+    photos: component.photos || [], type: undefined,
+    quantity: isPdc(component) ? groupQuantity(component) : component.quantity || 1,
+    price: '', position: component.position || part.position,
+    compatibility: part.compatibility || (part.bodywork?.years ? { years: part.bodywork.years } : undefined) ||
+      (part.baraFata ? { from: part.baraFata.compatibleFrom, to: part.baraFata.compatibleTo,
+        ...(Array.isArray(part.baraFata.compatibleYears) ? { years: part.baraFata.compatibleYears } : {}) } : undefined),
+    ...(part.bodywork?.compatibilities ? { compatibilities: part.bodywork.compatibilities } : {}),
+    observations: [part.observations, component.details].filter(Boolean).join('\n'),
+  };
 }
 
 export function sellPart(state, request) {
@@ -97,39 +119,45 @@ export function sellPart(state, request) {
   if (!Number.isFinite(price) || price < 0 || !Number.isInteger(request.quantity) || request.quantity < 1 ||
       picks.length !== request.quantity || new Set(picks.map(unit => unit.id)).size !== picks.length ||
       (unordered && request.quantity > units.length)) throw new Error('Verifică unitățile, cantitatea și prețul.');
+  const accessoryOnly = picks.some(pick => pick.mode === 'accessory');
+  if (accessoryOnly && (!part.bodywork || picks.length !== 1 || picks[0].components?.length !== 1)) {
+    throw new Error('Selectează un singur accesoriu de pe o unitate.');
+  }
   const drafts = [];
   const soldUnits = picks.map(pick => {
     const unit = units.find(unit => unit.id === pick.id);
     if (!unit) throw new Error('O unitate selectată nu mai este în stoc.');
-    if (!['complete', 'bare', 'partial'].includes(pick.mode)) throw new Error('Mod de vânzare invalid.');
-    if (pick.mode === 'partial' && (!pick.components?.length || pick.components.some(id => !unit.components.some(item => item.id === id)))) {
+    if (!['complete', 'bare', 'partial', 'accessory'].includes(pick.mode)) throw new Error('Mod de vânzare invalid.');
+    if (['partial', 'accessory'].includes(pick.mode) && (!pick.components?.length || pick.components.some(id => !unit.components.some(item => item.id === id)))) {
       throw new Error('Verifică accesoriile selectate.');
     }
     const kept = pick.mode === 'complete' ? unit.components : pick.mode === 'bare' ? []
       : unit.components.filter(item => pick.components?.includes(item.id));
+    if (accessoryOnly) return { ...unit, components: kept };
     for (const component of unit.components.filter(item => !kept.includes(item))) {
       const id = `${request.id}/${drafts.length + 1}`;
-      drafts.push({
-        ...part, id, saleId: request.id, qrCode: '', parentQr: qrOf(part), parentUnitId: unit.id,
-        partName: componentLabel(component), subcategory: component.group || component.id,
-        subcategoryName: component.group || component.name, baraFata: null, units: undefined, components: [],
-        oemCode: (component.codes || []).join(', '), oemCodes: component.codes || [], producerCode: '', producerCodes: [], photos: component.photos || [],
-        type: undefined, quantity: isPdc(component) ? groupQuantity(component) : component.quantity || 1, price: '', position: component.position || part.position,
-        compatibility: part.compatibility || (part.baraFata ? { from: part.baraFata.compatibleFrom, to: part.baraFata.compatibleTo, ...(Array.isArray(part.baraFata.compatibleYears) ? { years: part.baraFata.compatibleYears } : {}) } : undefined),
-        observations: [part.observations, component.details].filter(Boolean).join('\n'),
-      });
+      drafts.push({ ...componentPart(part, component, unit.id), id, saleId: request.id });
     }
     return { ...unit, components: kept };
   });
-  const remaining = units.filter(unit => !picks.some(pick => pick.id === unit.id));
+  const accessory = accessoryOnly ? soldUnits[0].components[0] : null;
+  const sourceUnitId = accessoryOnly ? soldUnits[0].id : null;
+  const remaining = accessoryOnly ? units.map(unit => unit.id === sourceUnitId
+    ? { ...unit, components: unit.components.filter(item => item.id !== accessory.id) } : unit)
+    : units.filter(unit => !picks.some(pick => pick.id === unit.id));
   const currency = part.currency || String(part.price || '').match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON';
   const exchangeRate = currency === 'RON' ? 1 : Number(request.exchangeRate);
   if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) throw new Error('Curs valutar invalid.');
   const total = Math.round(price * soldUnits.length * 100) / 100;
   const sale = {
-    ...request, originalPart: { ...part, units: units.filter(unit => picks.some(pick => pick.id === unit.id)), quantity: soldUnits.length },
-    units: soldUnits, quantity: soldUnits.length, total, totalRon: Math.round(total * exchangeRate * 100) / 100, exchangeRate,
-    originalUnitPrice: Number(String(part.price || '0').match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(',', '.') || 0),
+    ...request,
+    ...(accessoryOnly ? {
+      accessorySource: { unitId: sourceUnitId, component: accessory },
+      partName: componentLabel(accessory),
+      originalPart: { ...componentPart(part, accessory, sourceUnitId), qrCode: qrOf(part), quantity: 1 },
+    } : { originalPart: { ...part, units: units.filter(unit => picks.some(pick => pick.id === unit.id)), quantity: soldUnits.length } }),
+    units: accessoryOnly ? undefined : soldUnits, quantity: soldUnits.length, total, totalRon: Math.round(total * exchangeRate * 100) / 100, exchangeRate,
+    originalUnitPrice: accessoryOnly ? undefined : Number(String(part.price || '0').match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(',', '.') || 0),
     unitPrice: price, currency, qrCode: qrOf(part), lotId: part.lotId || state.donorCars?.find(car => car.id === part.donorCarId)?.lotId || null, donorCarId: part.donorCarId || null,
     date: request.date || new Date().toISOString(),
   };
@@ -142,7 +170,7 @@ export function sellPart(state, request) {
 export function asNewStock(part, clearDefect = true) {
   const { returns, parentQr, parentUnitId, returnedAt, returnReason, returnDestination, units, ...data } = part;
   const unit = units?.[0];
-  const equipment = unit ? {
+  const equipment = part.bodywork ? { bodywork: editableBodywork(part) } : unit ? {
     ...(part.baraFata ? { baraFata: { ...part.baraFata, components: unit.components, pdcTotal: unit.pdcTotal ?? part.baraFata.pdcTotal } }
       : { components: unit.components }),
   } : {};
