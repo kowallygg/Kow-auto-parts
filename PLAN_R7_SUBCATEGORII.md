@@ -36,3 +36,16 @@ Nu introduce lista de defecte predefinite; păstrează descrierea defectelor exi
 ### Comportament
 Reutilizează codurile multiple, checkboxurile compacte, exemplarele, fotografiile individuale, memorarea, compatibilitățile, căutarea, WhatsApp, vânzarea selectivă și ciornele, stocul, retururile și istoricul existente. Integrare minimă; fără refactorizări necerute.
 Aprobarea acestei subcategorii autorizează doar documentarea, nu implementarea sau build-ul. Așteaptă GATA pentru întregul lot.
+
+## Aripă spate — aprobată
+Folosește exclusiv formularul general Adaugă piesă existent. Fără modul special, rubrici sau dotări suplimentare.
+
+## Capotă față — aprobată
+Modul separat forms/caroserie/CapotaFataForm.js. Rubrici generale existente, Material (Metal, Aluminiu, Plastic, Carbon), două butoane independente Facelift și Non-facelift, ambele selectabile simultan sau niciunul dacă necunoscut. Salvează și permite căutarea după aceste informații. Fără Tip capotă.
+Dotări:
+- Balama stânga, Balama dreapta, imediat după acestea bifă Balamale active (protecție pietoni), doar atribut boolean fără coduri, fotografii, exemplare sau vânzare separată.
+- Amortizor capotă, Cârlig închidere.
+- Duze spălare parbriz, cu bife interne Duze încălzite și Furtunuri spălare (nu accesorii separate).
+- Izolație fonică capotă, Emblemă, Grilă radiator.
+- Dotări suplimentare memorate automat.
+Eliminate din lista propusă: 4,5,7,12,16,17,18,19,20; 8 transformat în atribut Balamale active; 11 integrat în 9 ca bifă. Reutilizează componentele comune, coduri multiple, fotografii, exemplare, vânzare completă/goală/selectivă și ciorne, fără modificarea altor formulare. Așteaptă aprobarea finală a întregului lot înainte de implementare/build.
