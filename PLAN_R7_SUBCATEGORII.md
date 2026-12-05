@@ -84,3 +84,12 @@ Opțiunile interne sunt atribute ale accesoriului, nu piese independente; apar l
 
 ## Prag și Grilă — aprobate
 Ambele subcategorii folosesc exclusiv formularul general Adaugă piesă existent, identic ca abordare cu Aripă spate. Doar selectarea subcategoriei și completarea rubricilor generale. Fără module speciale, rubrici suplimentare sau dotări predefinite. Nu modifica formularul general. Așteaptă GATA pentru întregul lot înainte de implementare/build.
+
+## Carenaj roată — aprobat
+Modul separat forms/caroserie/CarenajRoataForm.js. Formular general existent, fără rubrică Material sau poziție duplicată. Butoane independente Facelift / Non-facelift, ambele selectabile. Înlocuiește lista Secțiune carenaj cu bife independente Spre față și Spre spate; fiecare bifă deschide coduri individuale multiple cu plus, fotografii și posibilitatea vânzării separate. Pentru carenaj dintr-o singură bucată se folosesc codurile generale. Dotări standard: Conductă răcire frâne și Capac acces becuri far. Dotări suplimentare memorate automat. Eliminate punctele 2,4,5,6,7,8 din propunere. Reutilizează comportamentul comun pentru stoc, vânzare selectivă și ciorne.
+
+## Scuturi — aprobate
+Modul separat forms/caroserie/ScuturiForm.js. Formular general existent, fără Material, fără poziție duplicată, fără secțiune de dotări sau accesorii. Butoane independente Facelift / Non-facelift, ambele selectabile.
+Tip scut: Scut motor, Scut cutie viteze, Scut podea, Scut bară față, Scut bară spate. Permite adăugarea tipurilor noi cu memorare automată. Nu include implicit Scut radiator, rezervor, diferențial, termic evacuare, termic motor, baterie, punte față sau punte spate.
+Pentru Scut bară față, buton plus pentru adăugarea mai multor secțiuni: Central, Colțar stânga, Colțar dreapta. Fiecare secțiune are coduri proprii, fotografii și posibilitatea vânzării separate, folosind mecanismele existente.
+Pentru ambele subcategorii păstrează designul R6 și funcționalitățile comune. Fără modificări de cod sau build înainte de GATA pentru întregul lot.
