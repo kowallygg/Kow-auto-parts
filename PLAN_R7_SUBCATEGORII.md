@@ -81,3 +81,6 @@ Material: Metal / Aluminiu / Plastic / Carbon. Butoane independente Facelift / N
 Eliminate ca dotări independente: 5,7,8,9,10,13,19,20,23,24,27,28,29,30,31,32,33,36,40,41,43,44,45,46,47,48,49,50,51,53,54,55,56,59,60,61,62,63. Punctele 5,8,9 integrate în dotările indicate mai sus. Nu adăuga bife generale Soft Close, Keyless, iluminare ambientală sau perdeluțe. Dotările eliminate pot fi tratate ulterior în subcategorii proprii.
 ### Comportament
 Opțiunile interne sunt atribute ale accesoriului, nu piese independente; apar la selectarea dotării, se păstrează la salvare, vânzare și transfer în De postat. Reutilizează coduri multiple, fotografii, exemplare, căutare, WhatsApp, vânzare completă/goală/selectivă, ciorne, retururi și istoric. Fără refactorizări sau modificări la alte formulare, cu excepția corecției de poziție la aripi documentate mai sus. Așteaptă GATA pentru întregul lot înainte de implementare/build.
+
+## Prag și Grilă — aprobate
+Ambele subcategorii folosesc exclusiv formularul general Adaugă piesă existent, identic ca abordare cu Aripă spate. Doar selectarea subcategoriei și completarea rubricilor generale. Fără module speciale, rubrici suplimentare sau dotări predefinite. Nu modifica formularul general. Așteaptă GATA pentru întregul lot înainte de implementare/build.
