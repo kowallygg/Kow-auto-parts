@@ -1,5 +1,5 @@
 # R7 — Subcategorii Caroserie și exterior
-Document de lucru. Bară spate, Aripă față, Aripă spate, Capotă față și Portbagaj / Hayon aprobate; restul subcategoriilor urmează. NU implementa și NU porni build până la aprobarea finală GATA pentru întregul lot.
+Document de lucru. Bară spate, Aripă față, Aripă spate, Capotă față Portbagaj / Hayon și Ușă aprobate; restul subcategoriilor urmează. NU implementa și NU porni build până la aprobarea finală GATA pentru întregul lot.
 
 ## Bară spate
 Modul separat propus: forms/caroserie/BaraSpateForm.js. Reutilizează componentele comune și structura generală Bara față, fără modificarea formularului Bara față sau a designului aprobat R6. Păstrează câmpurile generale, tip bară dependent de marcă/model, stare completă/incompletă/goală, compatibilități, proveniență, lot, coduri, fotografii, preț, cantitate, locație, QR.
@@ -21,7 +21,7 @@ Checkboxuri, coduri multiple cu plus discret, exemplare și poziții, fotografii
 ## Aripă față — aprobată
 Modul separat: forms/caroserie/AripaFataForm.js. Reutilizează rubricile și componentele generale existente, designul aprobat R6, fără modificarea formularelor altor subcategorii.
 ### Rubrici specifice
-- Poziție: Stânga / Dreapta.
+- Poziție: reutilizează exclusiv rubrica din formularul principal; nu adăuga rubrică duplicată.
 - Material: listă predefinită, doar selectare: Plastic / Metal / Aluminiu.
 - Tip aripă: Standard / Sport / Lățită; valori noi memorate automat.
 - Denumirile rubricilor în interiorul câmpurilor, conform stilului aprobat.
@@ -38,7 +38,7 @@ Reutilizează codurile multiple, checkboxurile compacte, exemplarele, fotografii
 Aprobarea acestei subcategorii autorizează doar documentarea, nu implementarea sau build-ul. Așteaptă GATA pentru întregul lot.
 
 ## Aripă spate — aprobată
-Folosește exclusiv formularul general Adaugă piesă existent. Fără modul special, rubrici sau dotări suplimentare.
+Folosește exclusiv formularul general Adaugă piesă existent. Fără modul special, rubrici sau dotări suplimentare. Poziția rămâne exclusiv în formularul principal.
 
 ## Capotă față — aprobată
 Modul separat forms/caroserie/CapotaFataForm.js. Rubrici generale existente, Material (Metal, Aluminiu, Plastic, Carbon), două butoane independente Facelift și Non-facelift, ambele selectabile simultan sau niciunul dacă necunoscut. Salvează și permite căutarea după aceste informații. Fără Tip capotă.
@@ -65,3 +65,19 @@ La bifarea Lunetă cu deschidere separată apar exclusiv în secțiunea condiți
 Eliminate explicit: 11,16,31,33,35,37,39,40,41,42,43.
 ### Comportament
 Reutilizează componentele comune aprobate R6, checkboxuri compacte, coduri multiple, poziții/exemplare, fotografii, memorare, compatibilități, căutare, WhatsApp, vânzare completă/goală/selectivă, ciorne, retururi și istoric. Integrare minimă, fără schimbări la alte formulare. Aprobarea autorizează doar documentarea; așteaptă GATA pentru întregul lot înainte de implementare/build.
+
+## Ușă — aprobată
+Modul separat forms/caroserie/UsaForm.js. Reutilizează formularul general și designul R6. Poziția exclusiv din formularul principal, fără duplicare.
+### Rubrici specifice
+Material: Metal / Aluminiu / Plastic / Carbon. Butoane independente Facelift / Non-facelift, ambele selectabile. Bife Geam fără ramă, Ușă culisantă, Deschidere electrică. Caracteristicile geamului se află la dotarea geamului, nu duplicat la nivelul ușii.
+### Dotări aprobate (numerotare originală)
+- Prindere și închidere: 1 Balama superioară; 2 Balama inferioară; 3 Limitator ușă; 4 Broască ușă (bifă internă Soft Close, punctul 5 integrat); 6 Mâner exterior (bife interne Keyless, Iluminare, Orificiu pentru butuc, Butuc cheie inclus, Cablu deschidere inclus); 11 Senzor Keyless; 12 Antenă Keyless.
+- Geamuri: 14 Geam mobil; 15 Geam fix (fiecare cu bife Dublu, Acustic, Fumuriu, Atermic); 16 Macara geam; 17 Motor macara geam; 18 Cheder geam; 21 Ornament exterior geam; 22 Ornament interior geam.
+- Electronică: 25 Modul electronic ușă; 26 Instalație electrică; 34 Senzor impact lateral; 35 Airbag lateral.
+- Audio: 37 Difuzor bass; 38 Difuzor medii; 39 Tweeter.
+- 42 Oglindă exterioară completă, cu bife interne Reglaj electric, Rabatabilă electric, Încălzire, Memorie, Heliomată (antiorbire automată), Senzor unghi mort, Cameră 360°, Semnalizator integrat, Iluminare sol, Coborâre automată la marșarier, Reglaj manual.
+- 52 Față de ușă (dotare simplă, fără formular intern; subcategoria proprie va fi definită separat); 57 Bandou exterior; 58 Ornament cromat.
+- Dotări suplimentare memorate automat, specifice subcategoriei.
+Eliminate ca dotări independente: 5,7,8,9,10,13,19,20,23,24,27,28,29,30,31,32,33,36,40,41,43,44,45,46,47,48,49,50,51,53,54,55,56,59,60,61,62,63. Punctele 5,8,9 integrate în dotările indicate mai sus. Nu adăuga bife generale Soft Close, Keyless, iluminare ambientală sau perdeluțe. Dotările eliminate pot fi tratate ulterior în subcategorii proprii.
+### Comportament
+Opțiunile interne sunt atribute ale accesoriului, nu piese independente; apar la selectarea dotării, se păstrează la salvare, vânzare și transfer în De postat. Reutilizează coduri multiple, fotografii, exemplare, căutare, WhatsApp, vânzare completă/goală/selectivă, ciorne, retururi și istoric. Fără refactorizări sau modificări la alte formulare, cu excepția corecției de poziție la aripi documentate mai sus. Așteaptă GATA pentru întregul lot înainte de implementare/build.
