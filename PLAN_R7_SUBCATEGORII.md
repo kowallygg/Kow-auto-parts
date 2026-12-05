@@ -17,3 +17,22 @@ Eliminate explicit: 7,13,16,17,18,19,20,22,25,26,27,31,33,34,35,36,37,40,41,42,4
 
 ### Comportament
 Checkboxuri, coduri multiple cu plus discret, exemplare și poziții, fotografii cameră/galerie/asociere/eliminare, PDC cu grupuri și poziții conform sistemului existent. Păstrează memorarea, căutarea după cod, WhatsApp, vânzarea completă/goală/selectivă, generarea ciornelor pentru accesorii rămase, retururi și istoricul. Integrare minimă în navigare și registrul formularelor; fără refactorizări necerute. Testează regresiile la aprobarea finală.
+
+## Aripă față — aprobată
+Modul separat: forms/caroserie/AripaFataForm.js. Reutilizează rubricile și componentele generale existente, designul aprobat R6, fără modificarea formularelor altor subcategorii.
+### Rubrici specifice
+- Poziție: Stânga / Dreapta.
+- Material: listă predefinită, doar selectare: Plastic / Metal / Aluminiu.
+- Tip aripă: Standard / Sport / Lățită; valori noi memorate automat.
+- Denumirile rubricilor în interiorul câmpurilor, conform stilului aprobat.
+Nu introduce rubricile Orificiu semnalizare și Orificiu grilă ventilație.
+### Dotări standard (10)
+- Electronică și iluminare: Semnalizator lateral; Cameră laterală; Side Marker.
+- Estetică și ventilație: Grilă / ornament ventilație (o singură dotare); Emblemă; Bandou aripă; Ornament cromat; Conductă de aer.
+- Suporturi: Suport (o singură dotare, multiple exemplare și poziții opționale); Suport prindere bară.
+- Dotări suplimentare cu memorare automată specifică subcategoriei.
+Nu include implicit Senzor Park Assist, Instalație electrică, Extensie aripă, Suport prindere far, Carenaj roată, Izolație fonică aripă, Protecție interioară aripă, Apărătoare noroi. Suport superior/inferior sunt reunite în Suport. Grilă ventilație și Ornament grilă ventilație sunt reunite.
+Nu introduce lista de defecte predefinite; păstrează descrierea defectelor existentă.
+### Comportament
+Reutilizează codurile multiple, checkboxurile compacte, exemplarele, fotografiile individuale, memorarea, compatibilitățile, căutarea, WhatsApp, vânzarea selectivă și ciornele, stocul, retururile și istoricul existente. Integrare minimă; fără refactorizări necerute.
+Aprobarea acestei subcategorii autorizează doar documentarea, nu implementarea sau build-ul. Așteaptă GATA pentru întregul lot.
