@@ -1,4 +1,4 @@
-import { bodyworkForms, bodyworkSchemas } from './forms/caroserie/registry';
+import { bodyworkSchemas } from './forms/caroserie/registry';
 import { rememberBodyworkFields } from './forms/caroserie/BodyworkFields';
 import { bodyworkEquipment, editableBodywork } from './domain/bodywork';
 import CategoryTile from './components/CategoryTile';
@@ -6,7 +6,7 @@ import VehicleFields, { rememberVehicles } from './components/VehicleFields';
 import { cleanCodes } from './domain/formValues';
 import PageScroll from './components/PageScroll';
 import { useRouteBack, confirmDiscard } from './components/AppHeader';
-import { Text, TextInput, TouchableOpacity, View } from './components/Chrome';
+import { Button, IconButton, Text, TextInput, TouchableOpacity, View } from './components/Chrome';
 import { theme } from './config/theme';
 import React, { useState, useRef, useEffect } from 'react';
 import { Alert, Modal, StyleSheet } from 'react-native';
@@ -14,7 +14,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Camera } from 'expo-camera';
 import QrScannerScreen from './QrScannerScreen';
 import CaroserieExterior from './forms/caroserie/CaroserieExterior';
-import BaraFataForm from './forms/caroserie/BaraFataForm';
+import SpecialFormPage from './forms/caroserie/SpecialFormPage';
 
 import { normalizeQr, validQr, codeEntries } from './partSearch';
 import { fold, qrOf, matchesLegacyQr, componentsOf, codesOf } from './domain/inventory';
@@ -24,7 +24,7 @@ import YearSelect from './components/YearSelect';
 import { validatePdc } from './domain/pdc';
 import PhotoManager from './components/PhotoManager';
 import { readCatalog, remember } from './storage/catalog';
-import { categoryRegistry, categoryFields } from './config/categories';
+import { bodyworkSubcategories, categoryRegistry, categoryFields } from './config/categories';
 
 const BUMPER_POSITIONS = [
   'stânga',
@@ -100,34 +100,54 @@ export default function AddPartScreen({
   const isDraft = mode === 'draft-edit';
   const [category, setCategory] = useState(existingPart?.category || seed?.category || '');
   const [categories, setCategories] = useState([]);
+  const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
   const [newCategory, setNewCategory] = useState('');
+  const [savingCategory, setSavingCategory] = useState(false);
+  const closeCategoryDialog = () => {
+    setCategoryDialogOpen(false);
+    setNewCategory('');
+  };
   const historicalUnits = isEdit ? existingPart?.units : undefined;
   useEffect(() => { readCatalog('categories').then(setCategories).catch(() => {}); }, []);
   const mainCategories = [...categoryRegistry, ...categories.map(({ value }) => ({ id: 'custom:' + fold(value), label: value }))];
+  const categoryLabel = newCategory.trim();
+  const canAddCategory = !savingCategory && !!categoryLabel &&
+    !mainCategories.some(item => fold(item.label) === fold(categoryLabel));
   const addCategory = async () => {
-    const label = newCategory.trim();
-    if (!label || mainCategories.some(item => fold(item.label) === fold(label))) return;
+    if (!canAddCategory) return;
+    setSavingCategory(true);
     try {
-      setCategories(await remember('categories', label));
-      setCategory('custom:' + fold(label));
+      setCategories(await remember('categories', categoryLabel));
+      setCategory('custom:' + fold(categoryLabel));
       setSelectedSubcategory(null);
-      setNewCategory('');
-    } catch { Alert.alert('Eroare', 'Categoria nu a putut fi memorată.'); }
+      closeCategoryDialog();
+    } catch {
+      Alert.alert('Eroare', 'Categoria nu a putut fi memorată.');
+    } finally {
+      setSavingCategory(false);
+    }
   };
-  const [caroserieOpen, setCaroserieOpen] = useState(seed?.subcategory?.id === 'bara_fata');
-  const [choosingSubcategory, setChoosingSubcategory] = useState(false);
+  const [page, setPage] = useState(() => seed?.category === 'caroserie' &&
+    (seed.subcategory?.id === 'bara_fata' || bodyworkSchemas[seed.subcategory?.id]) ? 'special' : 'general');
   const [selectedSubcategory, setSelectedSubcategory] = useState(existingPart?.subcategory ? { id: existingPart.subcategory, name: existingPart.subcategoryName } : seed?.subcategory || null);
   const [form, setForm] = useState(() => ({
     ...INITIAL_FORM, ...existingPart,
-    bodywork: bodyworkForms[existingPart?.subcategory] ? editableBodywork(existingPart) : existingPart?.bodywork,
+    bodywork: bodyworkSchemas[existingPart?.subcategory] ? editableBodywork(existingPart) : existingPart?.bodywork,
     currency: existingPart?.currency || String(existingPart?.price || '').match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON',
     qrCode: isEdit ? existingPart.qrCode || existingPart.id : '',
     quantity: existingPart?.quantity ?? '1',
     price: String(existingPart?.price ?? '').replace(/\s+(RON|EUR|GBP)$/i, ''),
   }));
   const specialId = category === 'caroserie' ? selectedSubcategory?.id : null;
-  const SpecialForm = bodyworkForms[specialId];
   const specialSchema = bodyworkSchemas[specialId];
+  const isFrontBumper = specialId === 'bara_fata';
+  const hasSpecialPage = isFrontBumper || !!specialSchema;
+  const closeSubpage = () => setPage('general');
+  const selectSubcategory = item => {
+    setSelectedSubcategory(item);
+    setPage(category === 'caroserie' && (item.id === 'bara_fata' || bodyworkSchemas[item.id])
+      ? 'special' : 'general');
+  };
   const specialValue = form.bodywork?.id === specialId ? form.bodywork : null;
   const [photos, setPhotos] = useState(existingPart?.photos || []);
   const [qrValidated, setQrValidated] = useState(isEdit);
@@ -140,7 +160,8 @@ export default function AddPartScreen({
   const initialDraft = useRef(draftState);
   useRouteBack(() => {
     if (qrScannerVisible) setQrScannerVisible(false);
-    else if (caroserieOpen) { setChoosingSubcategory(false); setCaroserieOpen(false); }
+    else if (categoryDialogOpen) { if (!savingCategory) closeCategoryDialog(); }
+    else if (page !== 'general') closeSubpage();
     else if (!isSaving) confirmDiscard(initialDraft.current !== draftState, goBack);
     return true;
   });
@@ -198,7 +219,7 @@ export default function AddPartScreen({
     };
     setForm(next); setPhotos([]); setQrValidated(false); setCategory(lastPart.category || '');
     setSelectedSubcategory(lastPart.subcategory ? {id:lastPart.subcategory,name:lastPart.subcategoryName} : null);
-    setSelectedCarId(lastPart.donorCarId || null); setSelectedLotId(lastPart.lotId || null); setProvenanceMode(lastPart.donorCarId ? 'car' : lastPart.lotId ? 'lot' : 'none'); setCaroserieOpen(false);
+    setSelectedCarId(lastPart.donorCarId || null); setSelectedLotId(lastPart.lotId || null); setProvenanceMode(lastPart.donorCarId ? 'car' : lastPart.lotId ? 'lot' : 'none'); closeSubpage();
   };
   const validateQr = () => {
     acceptQrCode(form.qrCode);
@@ -251,14 +272,6 @@ export default function AddPartScreen({
     }
   };
 
-  const selectedCar = donorCars.find(
-    car => String(car.id) === String(selectedCarId)
-  );
-
-  const selectedLot = lots.find(
-    lot => String(lot.id) === String(selectedLotId)
-  );
-
   const chooseLot = lot => {
     setProvenanceMode('lot');
     setSelectedLotId(lot.id);
@@ -306,7 +319,7 @@ export default function AddPartScreen({
       producerCode: codesOf(bumper.producerCodes).join(', '),
     }));
 
-    setCaroserieOpen(false);
+    closeSubpage();
   };
 
   const chooseLocation = type => {
@@ -391,7 +404,7 @@ export default function AddPartScreen({
       }
     }
 
-    if (SpecialForm && specialValue) {
+    if (specialSchema && specialValue) {
       if ((specialValue.compatibilities || []).some(item => !!fold(item.make) !== !!fold(item.model))) {
         Alert.alert('Compatibilitate', 'Completează marca și modelul pentru fiecare asociere.');
         return;
@@ -424,7 +437,7 @@ export default function AddPartScreen({
         ? selectedLotId
         : provenanceMode === 'car' ? selectedLotId : null;
 
-    const bodywork = SpecialForm && (specialValue || specialSchema.states) ? cleanCodes({
+    const bodywork = specialSchema && (specialValue || specialSchema.states) ? cleanCodes({
       id: specialId, schemaVersion: 1,
       ...(specialSchema.states ? { state: specialSchema.states[0] } : {}),
       ...specialValue,
@@ -508,59 +521,29 @@ export default function AddPartScreen({
       );
     }
   };
-    if (category && caroserieOpen) {
-    if (!choosingSubcategory && category === 'caroserie' && selectedSubcategory?.id === 'bara_fata') {
-      return (
-        <View style={styles.container}>
+  if (page === 'special' && hasSpecialPage) {
+    return <SpecialFormPage
+      id={specialId}
+      title={selectedSubcategory.name || bodyworkSubcategories.find(item => item.id === specialId)?.name}
+      value={isFrontBumper ? form.baraFata : specialValue}
+      photos={photos}
+      stockParts={stockParts}
+      make={form.carMake}
+      model={form.carModel}
+      onChange={value => update(isFrontBumper ? 'baraFata' : 'bodywork', value)}
+      onBack={closeSubpage}
+      onContinue={isFrontBumper ? continueFromBaraFata : closeSubpage}
+    />;
+  }
 
-
-          <PageScroll key="bumper" scrollId="bumper"
-            contentContainerStyle={styles.content}
-            keyboardShouldPersistTaps="handled"
-          >
-            {selectedSubcategory.id === 'bara_fata' ? (
-              <>
-                <BaraFataForm
-                  value={form.baraFata}
-                  photos={photos}
-                  stockParts={stockParts}
-                  onChange={value => update('baraFata', value)}
-                />
-
-                <TouchableOpacity
-                  style={styles.saveButton}
-                  onPress={continueFromBaraFata}
-                >
-                  <Text style={styles.saveButtonText}>
-                    ✓ Salvează datele și continuă
-                  </Text>
-                </TouchableOpacity>
-              </>
-            ) : (
-              <Text style={{ color: theme.text }}>
-                Formularul acestei subcategorii va fi construit ulterior.
-              </Text>
-            )}
-          </PageScroll>
-        </View>
-      );
-    }
-
-    return (
-      <CaroserieExterior
-        key={category}
-        category={category}
-        categoryName={mainCategories.find(item => item.id === category)?.label || existingPart?.categoryName}
-        onSelectSubcategory={item =>
-          { setSelectedSubcategory(item); setChoosingSubcategory(false); if (item.id !== 'bara_fata') setCaroserieOpen(false); }
-        }
-        goBack={() => {
-          setChoosingSubcategory(false);
-          setCaroserieOpen(false);
-
-        }}
-      />
-    );
+  if (page === 'subcategories') {
+    return <CaroserieExterior
+      key={category}
+      category={category}
+      categoryName={mainCategories.find(item => item.id === category)?.label || existingPart?.categoryName}
+      onSelectSubcategory={selectSubcategory}
+      goBack={closeSubpage}
+    />;
   }
 
   const fields = categoryFields[category] || categoryFields.caroserie;
@@ -620,11 +603,6 @@ export default function AddPartScreen({
         </Section>
 
         <Section title="2. Proveniență">
-          <Text style={styles.helper}>
-            Alege de unde provine piesa. Poți selecta un lot sau o mașină
-            donatoare. Dacă alegi o mașină, lotul ei este preluat automat.
-          </Text>
-
           <View style={styles.choiceRow}>
             <Choice
               label="Fără asociere"
@@ -653,8 +631,7 @@ export default function AddPartScreen({
             <>
               {lots.length === 0 ? (
                 <Text style={styles.helper}>
-                  Nu ai loturi înregistrate. Adaugă mai întâi un lot în
-                  secțiunea Proveniență.
+                  Nu ai loturi înregistrate.
                 </Text>
               ) : (
                 <View style={styles.selectorList}>
@@ -663,7 +640,7 @@ export default function AddPartScreen({
                       key={lot.id}
                       style={[
                         styles.selector,
-                        selectedLotId === lot.id &&
+                        String(selectedLotId) === String(lot.id) &&
                           styles.selectorSelected,
                       ]}
                       onPress={() => chooseLot(lot)}
@@ -676,7 +653,7 @@ export default function AddPartScreen({
                           {lot.acquisitionDate || 'Dată nespecificată'}
                         </Text>
                       </View>
-                      {selectedLotId === lot.id ? (
+                      {String(selectedLotId) === String(lot.id) ? (
                         <Text style={styles.selectedMark}>✓</Text>
                       ) : null}
                     </TouchableOpacity>
@@ -690,8 +667,7 @@ export default function AddPartScreen({
             <>
               {donorCars.length === 0 ? (
                 <Text style={styles.helper}>
-                  Nu ai mașini donatoare înregistrate. Adaugă mai întâi
-                  o mașină în secțiunea Proveniență.
+                  Nu ai mașini donatoare înregistrate.
                 </Text>
               ) : (
                 <View style={styles.selectorList}>
@@ -705,7 +681,7 @@ export default function AddPartScreen({
                         key={car.id}
                         style={[
                           styles.selector,
-                          selectedCarId === car.id &&
+                          String(selectedCarId) === String(car.id) &&
                             styles.selectorSelected,
                         ]}
                         onPress={() => chooseCar(car)}
@@ -722,7 +698,7 @@ export default function AddPartScreen({
                             Lot: {parentLot?.name || 'Fără lot asociat'}
                           </Text>
                         </View>
-                        {selectedCarId === car.id ? (
+                        {String(selectedCarId) === String(car.id) ? (
                           <Text style={styles.selectedMark}>✓</Text>
                         ) : null}
                       </TouchableOpacity>
@@ -733,21 +709,11 @@ export default function AddPartScreen({
             </>
           ) : null}
 
-          {provenanceMode === 'lot' && selectedLot ? (
-            <Text style={styles.provenanceSelected}>
-              Lot selectat: {selectedLot.name}
-            </Text>
-          ) : null}
-
-          {provenanceMode === 'car' && selectedCar ? (
-            <Text style={styles.provenanceSelected}>
-              Mașină selectată: {selectedCar.brand} {selectedCar.model}
-              {selectedLot ? ` · Lot: ${selectedLot.name}` : ''}
-            </Text>
-          ) : null}
         </Section>
 
-        <Section title="3. Categoria principală">
+        <Section title="3. Categoria principală" action={
+          <IconButton label="Adaugă categorie" icon="add" onPress={() => setCategoryDialogOpen(true)} />
+        }>
           <View style={styles.categoryGrid}>
             {mainCategories.map(item => (
               <CategoryTile key={item.id} art={item.id} label={item.label} selected={category === item.id}
@@ -755,14 +721,12 @@ export default function AddPartScreen({
                   if (item.id === category) return;
                   setCategory(item.id);
                   setSelectedSubcategory(null);
-                  setCaroserieOpen(item.id === 'caroserie');
+                  if (item.id === 'caroserie') setPage('subcategories');
                 }} />
             ))}
           </View>
         </Section>
 
-        <SmartInput label="Categorie nouă" value={newCategory} onChangeText={setNewCategory} />
-        <ActionButton label="+ Adaugă categorie" onPress={addCategory} />
         {category ? (
           <Section title="4. Datele piesei">
             {selectedSubcategory?.id !== 'bara_fata' && <VehicleFields make={form.carMake} model={form.carModel}
@@ -786,11 +750,11 @@ export default function AddPartScreen({
             ))}
 
             <Text style={styles.label}>Subcategorie: {selectedSubcategory?.name || 'Nespecificată'}</Text>
-            <ActionButton label="Alege subcategoria" onPress={() => { setChoosingSubcategory(true); setCaroserieOpen(true); }} />
-            {category === 'caroserie' &&
-            selectedSubcategory?.id === 'bara_fata' ? (
+            <ActionButton label="Alege subcategoria" onPress={() => setPage('subcategories')} />
+            {hasSpecialPage && !isFrontBumper && <ActionButton label="Editează datele specifice" onPress={() => setPage('special')} />}
+            {isFrontBumper ? (
               <View style={styles.positionSection}>
-                <ActionButton label="Editează datele barei" onPress={() => setCaroserieOpen(true)} />
+                <ActionButton label="Editează datele barei" onPress={() => setPage('special')} />
                 <Text style={styles.label}>Poziție / parte</Text>
 
                 <View style={styles.positionGrid}>
@@ -836,8 +800,6 @@ export default function AddPartScreen({
                 </Text>
               </View>
             ) : null}
-            {SpecialForm && <SpecialForm key={specialId} value={specialValue} onChange={value => update('bodywork', value)}
-              photos={photos} stockParts={stockParts} make={form.carMake} model={form.carModel} />}
           </Section>
         ) : null}
 
@@ -976,6 +938,25 @@ export default function AddPartScreen({
         </TouchableOpacity>
       </PageScroll>
 
+      {categoryDialogOpen && (
+        <Modal transparent animationType="fade" onRequestClose={() => {
+          if (!savingCategory) closeCategoryDialog();
+        }}>
+          <View style={styles.dialogBackdrop}>
+            <View style={styles.dialog} accessibilityViewIsModal>
+              <Text style={styles.dialogTitle}>Categorie nouă</Text>
+              <TextInput accessibilityLabel="Denumire categorie" placeholder="Denumire categorie"
+                value={newCategory} onChangeText={setNewCategory} editable={!savingCategory} />
+              <View style={styles.buttonRow}>
+                <View style={styles.dialogAction}><Button title="Anulează" onPress={closeCategoryDialog} disabled={savingCategory} /></View>
+                <View style={styles.dialogAction}><Button title="Adaugă" icon="add" color={theme.ruby} onPress={addCategory}
+                  disabled={!canAddCategory} /></View>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      )}
+
       <Modal
         visible={qrScannerVisible}
         animationType="slide"
@@ -996,10 +977,13 @@ export default function AddPartScreen({
   );
 }
 
-function Section({ title, children }) {
+function Section({ title, action, children }) {
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
+      {action ? <View style={styles.sectionHeading}>
+        <Text style={[styles.sectionTitle, styles.headingWithAction]}>{title}</Text>
+        {action}
+      </View> : <Text style={styles.sectionTitle}>{title}</Text>}
       {children}
     </View>
   );
@@ -1087,6 +1071,12 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     marginBottom: 14,
   },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  headingWithAction: { flex: 1, marginBottom: 0 },
+  dialogBackdrop: { flex: 1, backgroundColor: '#0009', justifyContent: 'center', padding: 20 },
+  dialog: { width: '100%', maxWidth: 420, alignSelf: 'center', backgroundColor: theme.surface, borderRadius: 16, padding: 14, gap: 8 },
+  dialogTitle: { fontSize: 16, fontWeight: '800' },
+  dialogAction: { flex: 1 },
   buttonRow: {
     flexDirection: 'row',
     gap: 8,
@@ -1200,10 +1190,7 @@ const styles = StyleSheet.create({
   choiceTextSelected: {
     color: theme.positiveText,
   },
-  selectorList: {
-    marginTop: 6,
-    marginBottom: 8,
-  },
+  selectorList: { marginTop: 4 },
   selector: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1237,12 +1224,6 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     fontSize: 18,
     marginLeft: 8,
-  },
-  provenanceSelected: {
-    color: theme.positiveText,
-    fontSize: 12,
-    fontWeight: '800',
-    marginTop: 8,
   },
   positionSection: {
     marginTop: 8,
