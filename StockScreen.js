@@ -1,3 +1,4 @@
+import { Highlight } from './components/PartSearchHighlight';
 import VehicleFields from './components/VehicleFields';
 import PageScroll from './components/PageScroll';
 import React, { useState } from 'react';
@@ -5,7 +6,7 @@ import { Button, Text, TextInput, View } from './components/Chrome';
 import InventoryCard, { Info, Price, Status } from './components/InventoryCard';
 import { theme } from './config/theme';
 import { fold, qrOf, stockSummary } from './domain/inventory';
-import { getPartSearchMatches, matchesPart } from './partSearch';
+import { matchesPart } from './partSearch';
 
 export default function StockScreen({ stockParts = [], onOpenPart, scopeLabel }) {
   const [query, setQuery] = useState('');
@@ -30,17 +31,18 @@ export default function StockScreen({ stockParts = [], onOpenPart, scopeLabel })
       </Text></Text>
     </View>
       {!visible.length && <Text style={{ padding: 12 }}>{stockParts.length ? 'Nu am găsit nicio piesă.' : 'Nu există piese active în stoc.'}</Text>}
-      {visible.map(part => <InventoryCard key={part.id} part={part} quantity={part.quantity ?? 1} onOpen={() => onOpenPart?.(part)}
+      {visible.map(part => <InventoryCard key={part.id} part={part} query={query} searchVisible={[
+          { label: 'Cod QR', value: qrOf(part) }, { label: 'Locație', value: part.location },
+          { label: 'Cod producător', value: part.producerCode }, { label: 'Cod vopsea', value: part.baraFata?.colorCode || part.colorCode },
+        ]} quantity={part.quantity ?? 1} onOpen={() => onOpenPart?.(part)}
         side={<Price label="Preț vânzare">{part.price}</Price>}
         footer={<View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 5 }}>
-          <Info icon="scan">{'QR: ' + qrOf(part)}</Info>
-          <Info icon="pin" color={theme.ruby}>{part.location || 'Locație nespecificată'}</Info>
+          <Info icon="scan">QR: <Highlight value={qrOf(part)} query={query} compact /></Info>
+          <Info icon="pin" color={theme.ruby}><Highlight value={part.location || 'Locație nespecificată'} query={part.location ? query : ''} /></Info>
           <Status>În stoc</Status>
         </View>}>
-        {!!part.producerCode && <Info icon="barcode">{'Producător: ' + part.producerCode}</Info>}
-        {!!(part.baraFata?.colorCode || part.colorCode) && <Info icon="barcode">{'Cod vopsea: ' + (part.baraFata?.colorCode || part.colorCode)}</Info>}
-        {!!query.trim() && getPartSearchMatches(part, query).map((match, index) =>
-          <Text key={index} style={{ color: theme.mutedInk }}>Cod găsit: {match.value}{match.component ? ` · Componentă: ${match.component}` : ` · ${match.label}`}</Text>)}
+        {!!part.producerCode && <Info icon="barcode">Producător: <Highlight value={part.producerCode} query={query} compact /></Info>}
+        {!!(part.baraFata?.colorCode || part.colorCode) && <Info icon="barcode">Cod vopsea: <Highlight value={part.baraFata?.colorCode || part.colorCode} query={query} compact /></Info>}
       </InventoryCard>)}
   </PageScroll>;
 }

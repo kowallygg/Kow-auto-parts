@@ -177,3 +177,29 @@ test('R9 păstrează baza returnată ca Goală când accesoriile au rămas în D
   assert.equal(restored.drafts.length, 2);
   assert.deepEqual(restored.drafts.flatMap(assemblyStatusLabels), []);
 });
+
+test('R10 păstrează modelul difuzorului, codurile și fotografiile în vânzare, retur și De postat', () => {
+  const speaker = { id: 'bose', name: 'Difuzor normal', speakerModel: 'Bose FR', codes: ['BOX-FR23'], photos: [photo] };
+  const door = { id: 'DOOR', qrCode: 'DOOR', category: 'caroserie', subcategory: 'usa', partName: 'Ușă',
+    position: ['Stânga față', 'Dreapta spate'], quantity: 1, bodywork: { id: 'usa', components: [speaker] } };
+  const state = migrate({ stock: [door], sales: [], usedQr: [] });
+  const start = (id, mode, components) => sellPart(state, { id, partId: 'DOOR', quantity: 1, unitPrice: 42,
+    units: [{ id: 'DOOR/1', mode, components }] });
+  const match = getPartSearchMatches(door, 'fr').find(item => item.label === 'Marcă / model difuzor');
+  assert.deepEqual(match.ranges, [[5, 7]]);
+  assert.equal(match.component, 'Difuzor normal');
+  assert.ok(matchesPart(door, 'dreapta spate'));
+  const sold = start('AUDIO', 'accessory', ['bose']);
+  assert.equal(sold.sales[0].originalPart.speakerModel, 'Bose FR');
+  assert.deepEqual(sold.sales[0].originalPart.oemCodes, speaker.codes);
+  assert.deepEqual(sold.sales[0].originalPart.photos, speaker.photos);
+  assert.equal(sold.sales[0].originalPart.position, '');
+  assert.equal(sold.stock[0].quantity, 1);
+  assert.ok(!matchesPart(sold.stock[0], 'bose'));
+  const returned = returnSale(sold, 'AUDIO', returnInput);
+  assert.equal(availableComponents(returned.stock[0])[0].speakerModel, 'Bose FR');
+  const draft = start('BASE-AUDIO', 'bare').drafts[0];
+  assert.equal(draft.speakerModel, 'Bose FR');
+  assert.deepEqual(draft.photos, speaker.photos);
+  assert.ok(matchesPart(draft, 'boxfr23'));
+});

@@ -1,10 +1,11 @@
-import { assemblyStatusLabels } from '../domain/assembly';
+import { Highlight, PartSearchMatches } from './PartSearchHighlight';
+import { assemblyStatusLabels, assemblyStatuses } from '../domain/assembly';
 import { yearLabel } from '../domain/years';
 import React from 'react';
 import { Image, StyleSheet } from 'react-native';
 import { Pressable, Text, View } from './Chrome';
 import Icon from './Icon';
-import { allPartPhotos, codesOf } from '../domain/inventory';
+import { allPartPhotos, codesOf, fold } from '../domain/inventory';
 import { theme } from '../config/theme';
 
 export function Info({ icon, children, color = theme.ink }) {
@@ -30,7 +31,7 @@ export function Price({ children, label }) {
   </View>;
 }
 
-export default function InventoryCard({ part, quantity, onOpen, photoAction, heading, side, footer, children }) {
+export default function InventoryCard({ part, quantity, onOpen, photoAction, heading, side, footer, children, query = '', searchVisible = [] }) {
   const uri = allPartPhotos(part)[0];
   const title = part.partName || 'Piesă fără denumire';
   const car = [part.baraFata?.carMake || part.carMake, part.baraFata?.carModel || part.carModel].filter(Boolean).join(' ');
@@ -38,7 +39,11 @@ export default function InventoryCard({ part, quantity, onOpen, photoAction, hea
   const compatible = Array.isArray(part.baraFata?.compatibleYears) ? yearLabel(part.baraFata.compatibleYears)
     : [part.baraFata?.compatibleFrom, part.baraFata?.compatibleTo].filter(Boolean).join(' – ');
   const years = compatible || part.year || part.baraFata?.year;
-  const oem = codesOf(part.baraFata?.oemCodes?.length ? part.baraFata.oemCodes : part.oemCodes?.length ? part.oemCodes : part.oemCode).join(', ');
+  const oemCodes = codesOf(part.baraFata?.oemCodes?.length ? part.baraFata.oemCodes : part.oemCodes?.length ? part.oemCodes : part.oemCode);
+  const statuses = assemblyStatusLabels(part);
+  const shown = [...searchVisible, { label: 'Denumire piesă', value: title }, { label: 'Vehicul', value: car },
+    { label: 'Motorizare', value: engine }, { label: 'An fabricație', value: String(years ?? '') },
+    { label: 'Cod OEM', value: oemCodes }, { label: 'Marcă / model difuzor', value: part.speakerModel }, { label: 'Stare ansamblu', value: statuses }];
   const photo = <View style={styles.photo}>
     {uri ? <Image source={{ uri }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : <Icon name="box" size={27} color={theme.mutedInk} />}
   </View>;
@@ -52,11 +57,16 @@ export default function InventoryCard({ part, quantity, onOpen, photoAction, hea
       </View>}
     </View>
     <View style={styles.details}>
-      <View style={styles.titleRow}><Text style={styles.title}>{title}</Text>{heading}</View>
-      <Info icon="car">{car}</Info><Info icon="engine">{engine}</Info>
-      <Info icon="calendar">{years != null ? String(years) : ''}</Info>
-      <Info icon="barcode">{oem ? 'Cod OEM: ' + oem : ''}</Info>
-      <Info icon="check">{assemblyStatusLabels(part).join(' / ')}</Info>
+      <View style={styles.titleRow}><Text style={styles.title}><Highlight value={title} query={query} /></Text>{heading}</View>
+      <Info icon="car">{car && <Highlight value={car} query={query} />}</Info>
+      <Info icon="engine">{engine && <Highlight value={engine} query={query} />}</Info>
+      <Info icon="calendar">{years != null && <Highlight value={years} query={query} /> || ''}</Info>
+      <Info icon="barcode">{oemCodes.length ? <>Cod OEM: {oemCodes.map((code, index) =>
+        <React.Fragment key={index}>{index > 0 && ', '}<Highlight value={code} query={query} compact /></React.Fragment>)}</> : ''}</Info>
+      <Info icon="check">{statuses.length ? statuses.map((status, index) => <React.Fragment key={status}>{index > 0 && ' / '}<Highlight value={status}
+        query={assemblyStatuses.some(value => fold(value) === fold(query)) && fold(status) !== fold(query) ? '' : query} /></React.Fragment>) : ''}</Info>
+      {part.speakerModel && <Info icon="box">Marcă / model difuzor: <Highlight value={part.speakerModel} query={query} /></Info>}
+      {!!query.trim() && <PartSearchMatches part={part} query={query} shown={shown} style={{ color: theme.mutedInk, fontSize: 12 }} />}
       {children}
     </View>
     {side && <View style={styles.side}>{side}</View>}

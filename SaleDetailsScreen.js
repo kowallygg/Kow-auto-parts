@@ -53,10 +53,11 @@ export default function SaleDetailsScreen({ sale, part, archived, onEdit, onRetu
       <Text>{[part.lotName || part.lotId, part.donorCarName, part.location, part.defectDetails].filter(Boolean).join(' · ')}</Text>
       <Text>{sale.accessorySource ? '' : `Preț inițial: ${currencyText(sale.originalUnitPrice, sale.currency)} · `}Preț vânzare: {currencyText(sale.unitPrice, sale.currency)}</Text>
       <Text>Total: {currencyText(sale.total, sale.currency)}</Text>
+      {!!part.speakerModel && <Text>Marcă / model difuzor: {part.speakerModel}</Text>}
       {bodyworkDetails(part.bodywork).map(([label, value], index) => <Text key={index}>{label}: {value}</Text>)}
       {!!enabledLabels(part.accessoryAttributes).length && <Text>{enabledLabels(part.accessoryAttributes).join(' · ')}</Text>}
       {sale.units?.map(unit => <Text key={unit.id}>{unit.label}: {unit.components.map(item => part.bodywork
-        ? [componentLabel(item), ...(item.codes || []), ...enabledLabels(item.attributes)].join(' · ') : componentLabel(item)).join(', ') || 'fără accesorii'}</Text>)}
+        ? [componentLabel(item), ...(item.speakerModel ? [item.speakerModel] : []), ...(item.codes || []), ...enabledLabels(item.attributes)].join(' · ') : componentLabel(item)).join(', ') || 'fără accesorii'}</Text>)}
       {!!sale.returnedAt && <Text style={{ color: theme.danger }}>Returnată la {sale.returnedAt} · {sale.returnReason} · {sale.returnExplanation}</Text>}
     </View>
     <Button title="Editează vânzarea" color={theme.anthracite} onPress={() => { setReason(''); setMode('edit'); }} />

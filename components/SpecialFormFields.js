@@ -17,8 +17,8 @@ export function FormCard({ title, children }) {
   </View>;
 }
 
-export function FormCheckbox({ label, checked, onPress }) {
-  return <Pressable style={styles.option} accessibilityRole="checkbox" accessibilityLabel={label}
+export function FormCheckbox({ label, checked, onPress, style }) {
+  return <Pressable style={[styles.option, style]} accessibilityRole="checkbox" accessibilityLabel={label}
     accessibilityState={{ checked }} onPress={onPress}>
     <View style={[styles.checkbox, checked && styles.checked]} />
     <Text style={{ flex: 1 }}>{label}</Text>
@@ -37,13 +37,13 @@ export function AssemblyStatus({ value = COMPLETE, onChange }) {
   </>;
 }
 
-export function IdentificationFields({ title, data, onChange, stockParts = [], entries, status, children }) {
+export function IdentificationFields({ title, data, onChange, stockParts = [], entries, status, showPaint = true, children }) {
   return <FormCard title={title}>
     {status}
     <VehicleFields make={data.carMake || ''} model={data.carModel || ''} onChange={(carMake, carModel) => onChange({ carMake, carModel })} />
     <YearSelect label="An fabricație" value={data.year} onChange={year => onChange({ year })} />
     <YearSelect label="Ani compatibili" multiple value={data.compatibleYears} onChange={compatibleYears => onChange({ compatibleYears })} />
-    {[['color', 'Culoare'], ['colorCode', 'Cod vopsea']].map(([key, label]) => <SmartInput key={key} label={label}
+    {showPaint && [['color', 'Culoare'], ['colorCode', 'Cod vopsea']].map(([key, label]) => <SmartInput key={key} label={label}
       catalog={key} value={String(data[key] || '')} entries={stockParts.map(part => part[key] || part.baraFata?.[key]).filter(Boolean)}
       onChangeText={value => onChange({ [key]: value })} />)}
     <CompatibilityFields values={data.compatibilities} onChange={compatibilities => onChange({ compatibilities })} />

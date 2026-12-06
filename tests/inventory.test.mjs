@@ -42,7 +42,7 @@ test('QR arbitrar și URL păstrează octeții; registrul refuză stocul, vânz�
 });
 
 test('căutarea codurilor are denumiri românești și se păstrează codul cu denumiri diferite', () => {
-  assert.deepEqual(getPartSearchMatches(part, 'kkk'), [{ value: 'KKK', label: 'Cod componentă', component: 'Grila nr. 1' }]);
+  assert.deepEqual(getPartSearchMatches(part, 'kkk'), [{ value: 'KKK', label: 'Cod componentă', component: 'Grila nr. 1', ranges: [[0, 3]], labelRanges: [] }]);
   assert.equal(matchesPart(part, 'Zgâriată'), false);
   const items = codeEntries([part, { ...part, partName: 'Altă piesă' }, part]);
   const suggestions = findSuggestions(items, 'kk');

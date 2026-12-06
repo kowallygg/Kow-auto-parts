@@ -1,3 +1,4 @@
+import { speakerField } from '../../config/accessoryFields';
 import React from 'react';
 import BodyworkFields, { materials, mirrorFlags } from './BodyworkFields';
 
@@ -13,7 +14,7 @@ export const schema = {
     { title: 'Geamuri', items: [{ name: 'Geam mobil', flags: glass }, { name: 'Geam fix', flags: glass },
       'Macara geam', 'Motor macara geam', 'Cheder geam', 'Ornament exterior geam', 'Ornament interior geam'] },
     { title: 'Electronică', items: ['Modul electronic ușă', 'Instalație electrică', 'Senzor impact lateral', 'Airbag lateral'] },
-    { title: 'Audio', items: ['Difuzor bass', 'Difuzor medii', 'Tweeter'] },
+    { title: 'Audio', items: ['Difuzor normal', 'Difuzor bass', 'Difuzor medii', 'Tweeter'].map(name => ({ name, fields: [speakerField] })) },
     { title: 'Exterior și finisaje', items: [{ name: 'Oglindă exterioară completă', flags: [...mirrorFlags, 'Reglaj manual'] },
       'Față de ușă', 'Bandou exterior', 'Ornament cromat'] },
   ],

@@ -32,24 +32,80 @@ export function codeEntries(parts) {
     .map(item => ({ value: item.value, label: item.component ? `${part.partName} · ${item.component}` : part.partName })));
 }
 
-export const getPartSearchMatches = (part, query) => {
+function normalizedOffsets(text, compact) {
+  let offset = 0;
+  let normalized = '';
+  const offsets = [];
+  for (const char of String(text)) {
+    const next = char.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    for (const unit of next.split('')) {
+      if (compact && /[\s-]/.test(unit)) continue;
+      normalized += unit;
+      offsets.push([offset, offset + char.length]);
+    }
+    if (!next && offsets.length) offsets.at(-1)[1] = offset + char.length;
+    offset += char.length;
+  }
+  return { normalized, offsets };
+}
+
+export function matchRanges(value, query, compact = false) {
+  const needle = compact ? compactCode(query) : fold(query);
+  if (!needle) return [];
+  const { normalized, offsets } = normalizedOffsets(value, compact);
+  const ranges = [];
+  for (let index = normalized.indexOf(needle); index !== -1; index = normalized.indexOf(needle, index + needle.length)) {
+    ranges.push([offsets[index][0], offsets[index + needle.length - 1][1]]);
+  }
+  return ranges;
+}
+
+const searchableFields = {
+  partName: 'Denumire piesă', carMake: 'Marcă', carModel: 'Model', engine: 'Motorizare',
+  year: 'An fabricație', category: 'Categorie', categoryName: 'Categorie', subcategoryName: 'Subcategorie', position: 'Poziție',
+  transmissionType: 'Tip transmisie', wheelType: 'Tip roată', tireSize: 'Dimensiune anvelopă', location: 'Locație',
+  car: 'Mașină', diameter: 'Diametru', rimWidth: 'Lățime jantă', offset: 'ET', pcd: 'PCD', axlePosition: 'Punte',
+  color: 'Culoare', speakerModel: 'Marcă / model difuzor',
+};
+
+export function getPartSearchMatches(part, query) {
   const normalized = fold(query);
   if (!normalized) return [];
-  return getPartCodeMatches(part).filter(item => fold(item.value).includes(normalized) ||
-    (compactCode(normalized) && compactCode(item.value).includes(compactCode(normalized))));
-};
-export const matchesPart = (part, query) => {
-  const statusQuery = assemblyStatuses.find(status => fold(status) === fold(query));
-  const statuses = assemblyStatusLabels(part);
-  if (statusQuery && statuses.includes(statusQuery)) return true;
-  const values = ['partName', 'id', 'carMake', 'carModel', 'engine', 'year', 'category', 'subcategoryName', 'position',
-    'transmissionType', 'wheelType', 'tireSize', 'location', 'car', 'diameter', 'rimWidth', 'offset', 'pcd', 'axlePosition', 'color'];
-  const names = availableComponents(part).flatMap(item => [componentLabel(item), ...enabledLabels(item.attributes)]);
-  names.push(...bodyworkDetails(part.bodywork).flat(), ...enabledLabels(part.accessoryAttributes));
-  if (!statusQuery) names.push(...statuses);
-  names.push(...(part.compatibilities || []).map(item => `${item.make || ''} ${item.model || ''}`));
-  return fold([...values.map(key => part[key]), ...names].filter(Boolean).join(' ')).includes(fold(query)) || getPartSearchMatches(part, query).length > 0;
-};
+  const matches = [];
+  const add = (label, rawValue, { component, code = false, includeLabel = false, exact = false } = {}) => {
+    const value = Array.isArray(rawValue) ? rawValue.join(', ') : String(rawValue ?? '');
+    if (!value || exact && fold(value) !== normalized) return;
+    let ranges = matchRanges(value, query);
+    if (!ranges.length && code) ranges = matchRanges(value, query, true);
+    const labelRanges = includeLabel ? matchRanges(label, query) : [];
+    if ((!ranges.length && !labelRanges.length) ||
+      matches.some(item => item.label === label && item.value === value && item.component === component)) return;
+    matches.push({ label, value, ranges, labelRanges, ...(component ? { component } : {}) });
+  };
+  getPartCodeMatches(part).forEach(({ label, value, component }) => add(label, value, { code: true, component }));
+  if (part.qrCode && part.id && part.id !== part.qrCode) add('Identificator', part.id);
+  Object.entries(searchableFields).forEach(([key, label]) => add(label, part[key] || part.baraFata?.[key]));
+  const vehicle = [part.carMake || part.baraFata?.carMake, part.carModel || part.baraFata?.carModel].filter(Boolean).join(' ');
+  if (vehicle.includes(' ') && !matches.some(item => ['Marcă', 'Model'].includes(item.label))) add('Vehicul', vehicle);
+  add('Tip bară', part.baraFata?.bumperType === 'Alt tip' ? part.baraFata.customBumperType || 'Alt tip' : part.baraFata?.bumperType);
+  for (const item of availableComponents(part)) {
+    const component = componentLabel(item);
+    add('Accesoriu', component);
+    add('Marcă / model difuzor', item.speakerModel, { component });
+    enabledLabels(item.attributes).forEach(value => add('Caracteristică', value, { component }));
+  }
+  enabledLabels(part.accessoryAttributes).forEach(value => add('Caracteristică', value));
+  bodyworkDetails(part.bodywork).forEach(([label, value]) => add(label, value, { includeLabel: true }));
+  for (const pair of [...(part.compatibilities || []), ...(part.baraFata?.compatibilities || [])]) {
+    add('Compatibilitate', [pair.make, pair.model].filter(Boolean).join(' '));
+  }
+  for (const status of assemblyStatusLabels(part)) {
+    add('Stare ansamblu', status, { exact: assemblyStatuses.some(value => fold(value) === normalized) });
+  }
+  return matches;
+}
+
+export const matchesPart = (part, query) => !fold(query) || getPartSearchMatches(part, query).length > 0;
 export const codeSuggestions = (parts, query) => {
   const q = compactCode(query);
   return q ? [...new Set(codeEntries(parts).map(item => item.value))].filter(value => compactCode(value).includes(q)).slice(0, 6) : [];

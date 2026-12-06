@@ -18,7 +18,7 @@ const defaults = { type: 'completa', bumperType: 'Standard' };
 const standard = new Set(bumperGroups.flatMap(([, items]) => items.map(fold)));
 
 function freshComponent(group) {
-  return { id: identity(), group, name: group, position: presetPosition(group), codes: [], photos: [], details: '' };
+  return { id: identity(), group, name: group, position: presetPosition(group, 'bara_fata'), codes: [], photos: [], details: '' };
 }
 
 export default function BaraFataForm({ value, onChange, stockParts = [], photos = [], equipmentOnly = false, identificationOnly = false }) {
@@ -98,7 +98,7 @@ export default function BaraFataForm({ value, onChange, stockParts = [], photos 
         }} />
         {checked && name === pdcName && <QuantityStep label="Total senzori PDC" value={pdcTotal}
           onChange={value => update('pdcTotal', value)} />}
-        {current.map((item, index) => <ComponentForm key={item.id} item={item} index={index} pdcTotal={pdcTotal} occupied={pdcGroups.filter(group => group.id !== item.id).flatMap(group => group.positions || [])} codeEntries={suggestions} parentPhotos={photos}
+        {current.map((item, index) => <ComponentForm formId="bara_fata" key={item.id} item={item} index={index} pdcTotal={pdcTotal} occupied={pdcGroups.filter(group => group.id !== item.id).flatMap(group => group.positions || [])} codeEntries={suggestions} parentPhotos={photos}
           onChange={next => updateComponents(components.map(old => old.id === item.id ? next : old))}
           onRemove={() => updateComponents(components.filter(old => old.id !== item.id))} />)}
         {checked && <IconButton icon="add" label={name === pdcName ? "+ Adaugă grup" : "+ Adaugă exemplar"} onPress={() => updateComponents([...components, freshComponent(name)])} />}

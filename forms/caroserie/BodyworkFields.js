@@ -42,14 +42,20 @@ export function optionCatalogKey(schema, field, make, model) {
 }
 
 export function rememberBodyworkFields(schema, data, make, model) {
-  return Promise.all((schema?.fields || []).filter(field => field.catalog && data.fields?.[field.name] &&
-    (!field.vehicle || fold(make) && fold(model))).map(field => remember(optionCatalogKey(schema, field, make, model), data.fields[field.name])));
+  const properties = (schema?.fields || []).filter(field => field.catalog && data.fields?.[field.name] &&
+    (!field.vehicle || fold(make) && fold(model))).map(field => remember(optionCatalogKey(schema, field, make, model), data.fields[field.name]));
+  const accessoryFields = (schema?.groups || []).flatMap(group => group.items.filter(item => item.fields));
+  const accessories = (data.components || []).flatMap(item =>
+    (accessoryFields.find(definition => definition.name === groupName(item))?.fields || [])
+      .filter(field => field.catalog && fold(item[field.key]))
+      .map(field => remember(field.catalog, item[field.key])));
+  return Promise.all([...properties, ...accessories]);
 }
 
 const descriptor = item => typeof item === 'string' ? { name: item } : item;
 const groupName = item => item.group || item.name;
-const newComponent = (name, when) => ({ id: identity(), group: name, name, codes: [], photos: [],
-  position: presetPosition(name),
+const newComponent = (name, when, formId) => ({ id: identity(), group: name, name, codes: [], photos: [],
+  position: presetPosition(name, formId),
   ...(when ? { when } : {}),
 });
 
@@ -88,7 +94,7 @@ export default function BodyworkFields({ schema, value, onChange, photos = [], s
     addingExtra.current = true;
     try {
       setExtras(await remember(extrasKey, name));
-      putComponents([...components, newComponent(name)]);
+      putComponents([...components, newComponent(name, undefined, schema.id)]);
       setExtraName('');
     } catch { Alert.alert('Eroare', 'Dotarea nu a putut fi memorată.'); }
     finally { addingExtra.current = false; }
@@ -96,9 +102,18 @@ export default function BodyworkFields({ schema, value, onChange, photos = [], s
 
   const attribute = name => <Toggle key={name} label={name} checked={!!data.flags?.[name]} onPress={() => flipFlag(name)} />;
   const accessory = (definition, when, section = false) => {
-    const { name, flags, hidePosition } = descriptor(definition);
+    const { name, flags, hidePosition, fields, alternativeTo } = descriptor(definition);
     const matches = components.filter(item => fold(groupName(item)) === fold(name));
-    const add = () => putComponents([...components, newComponent(name, when)]);
+    const add = () => {
+      const insert = () => putComponents([...components, newComponent(name, when, schema.id)]);
+      if (!alternativeTo || !components.some(item => groupName(item) === alternativeTo)) {
+        insert();
+        return;
+      }
+      Alert.alert('Exemplare fizice distincte?', `„${name}” și „${alternativeTo}” se înregistrează separat numai dacă sunt două piese fizice diferite.`, [
+        { text: 'Renunță', style: 'cancel' }, { text: 'Sunt distincte', onPress: insert },
+      ]);
+    };
     return <View key={name}>
       {!section && <Toggle label={name} checked={!!matches.length} onPress={() => {
         if (!matches.length) add();
@@ -109,9 +124,9 @@ export default function BodyworkFields({ schema, value, onChange, photos = [], s
       }} />}
       {name === pdcName && matches.length > 0 && <QuantityStep label="Total senzori PDC" value={pdcTotal} onChange={value => commit({ pdcTotal: value })} />}
       {matches.map((item, index) => {
-        const position = presetPosition(name);
+        const position = presetPosition(name, schema.id);
         const update = next => putComponents(components.map(old => old.id === item.id ? { ...next, ...(position ? { position } : {}) } : old));
-        return <ComponentForm key={item.id} item={item} index={index} codeEntries={codes} parentPhotos={photos}
+        return <ComponentForm formId={schema.id} fields={fields} key={item.id} item={item} index={index} codeEntries={codes} parentPhotos={photos}
           hidePosition={section || hidePosition} pdcTotal={pdcTotal} occupied={pdc.filter(group => group.id !== item.id).flatMap(group => group.positions || [])}
           onChange={update} onRemove={() => putComponents(components.filter(old => old.id !== item.id))}>
           {flags?.map(flag => <Toggle key={flag} label={flag} checked={!!item.attributes?.[flag]}
@@ -154,7 +169,7 @@ export default function BodyworkFields({ schema, value, onChange, photos = [], s
     {showSections && data.state !== EMPTY && <FormCard title="Secțiuni">
       <IconButton icon="add" label="Adaugă secțiune" onPress={() => setSectionOpen(!sectionOpen)} />
       {sectionOpen && schema.sections.names.filter(name => !components.some(item => groupName(item) === name)).map(name =>
-        <Button key={name} title={name} onPress={() => { putComponents([...components, newComponent(name, sectionRule)]); setSectionOpen(false); }} />)}
+        <Button key={name} title={name} onPress={() => { putComponents([...components, newComponent(name, sectionRule, schema.id)]); setSectionOpen(false); }} />)}
       {schema.sections.names.map(name => accessory(name, sectionRule, true))}
     </FormCard>}
     {schema.extras && data.state !== EMPTY && <FormCard title="Dotări suplimentare">

@@ -1,7 +1,8 @@
+import { Highlight, PartSearchMatches } from './components/PartSearchHighlight';
 import PageScroll, { PageHeading, ScrollPositions } from './components/PageScroll';
 import CategoryTile from './components/CategoryTile';
 import { VehicleCatalogProvider } from './components/VehicleFields';
-import { asNewStock, stockSummary } from './domain/inventory';
+import { asNewStock, codesOf, stockSummary } from './domain/inventory';
 import AppHeader, { RouteBack } from './components/AppHeader';
 import ReturnedDefectsScreen from './ReturnedDefectsScreen';
 import CaroserieExterior from './forms/caroserie/CaroserieExterior';
@@ -49,7 +50,7 @@ const readArray = async key => {
   return parsed;
 };
 
-import { normalizeText, getPartSearchMatches, matchesPart, normalizeQr, validQr } from './partSearch';
+import { normalizeText, matchesPart, normalizeQr, validQr } from './partSearch';
 
 export default function App() {
   const [routes, setRoutes] = useState(['home']);
@@ -554,11 +555,16 @@ export default function App() {
             </Text>
 
             {searchResults.map(part => {
-              const matchedCodes = getPartSearchMatches(
-                part,
-                searchQuery
-              );
-
+              const car = [part.carMake, part.carModel].filter(Boolean).join(' ');
+              const qr = part.qrCode || part.id;
+              const oem = codesOf(part.oemCodes || part.oemCode);
+              const resultCodes = oem.length ? oem : codesOf(part.producerCodes || part.producerCode);
+              const resultCodeLabel = oem.length ? 'Cod OEM' : 'Cod producător';
+              const visible = [
+                { label: 'Denumire piesă', value: part.partName }, { label: 'Vehicul', value: car },
+                { label: 'Cod motor', value: part.engineCode }, { label: 'Cod QR', value: qr },
+                { label: 'Locație', value: part.location }, { label: resultCodeLabel, value: resultCodes },
+              ];
               return (
                 <TouchableOpacity
                   key={String(part.id)}
@@ -567,43 +573,17 @@ export default function App() {
                 >
                   <View style={styles.searchResultInfo}>
                     <Text style={styles.searchResultName}>
-                      {part.partName || 'Piesă fără denumire'}
+                      <Highlight value={part.partName || 'Piesă fără denumire'} query={part.partName ? searchQuery : ''} />
                     </Text>
-
                     <Text style={styles.searchResultMeta}>
-                      {[
-                        part.carMake,
-                        part.carModel,
-                        part.engineCode,
-                      ].filter(Boolean).join(' ')}
+                      <Highlight value={car} query={searchQuery} />{part.engineCode ? ' ' : ''}
+                      <Highlight value={part.engineCode} query={searchQuery} compact />
                     </Text>
-
-                    {matchedCodes.length > 0 ? (
-                      <View style={styles.matchContainer}>
-                        {matchedCodes.slice(0, 3).map((match, index) => (
-                          <Text
-                            key={`${match.path}-${index}`}
-                            style={styles.matchText}
-                          >
-                            Cod găsit: {match.value}{match.component ? ` · Componentă: ${match.component}` : ` · ${match.label}`}
-                          </Text>
-                        ))}
-                        {matchedCodes.length > 3 ? (
-                          <Text style={styles.matchText}>
-                            + încă {matchedCodes.length - 3} potriviri
-                          </Text>
-                        ) : null}
-                      </View>
-                    ) : (
-                      <Text style={styles.searchResultMeta}>
-                        {part.oemCode
-                          ? `OEM: ${part.oemCode}`
-                          : part.producerCode
-                            ? `Producător: ${part.producerCode}`
-                            : `QR: ${part.qrCode || part.id}`}
-                      </Text>
-                    )}
-                    <Text style={styles.searchResultMeta}>QR: {part.qrCode || part.id} · Locație: {part.location || 'Nespecificată'}</Text>
+                    {!!resultCodes.length && <Text style={styles.searchResultMeta}>{resultCodeLabel}: {resultCodes.map((code, index) =>
+                      <React.Fragment key={index}>{index > 0 && ', '}<Highlight value={code} query={searchQuery} compact /></React.Fragment>)}
+                    </Text>}
+                    <PartSearchMatches part={part} query={searchQuery} shown={visible} style={styles.matchText} />
+                    <Text style={styles.searchResultMeta}>QR: <Highlight value={qr} query={searchQuery} compact /> · Locație: <Highlight value={part.location || 'Nespecificată'} query={part.location ? searchQuery : ''} /></Text>
                   </View>
 
                   <Text style={styles.searchResultArrow}>›</Text>
@@ -764,9 +744,6 @@ const styles = StyleSheet.create({
     color: theme.muted,
     fontSize: 11,
     marginTop: 3,
-  },
-  matchContainer: {
-    marginTop: 4,
   },
   matchText: {
     color: theme.link,

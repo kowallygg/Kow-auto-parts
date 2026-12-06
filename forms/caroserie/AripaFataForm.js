@@ -5,7 +5,6 @@ export const schema = {
   id: 'aripa_fata', extras: true, compatibility: true,
   fields: [
     { name: 'Material', options: ['Plastic', 'Metal', 'Aluminiu'] },
-    { name: 'Tip aripă', options: ['Standard', 'Sport', 'Lățită'], catalog: true },
   ],
   groups: [
     { title: 'Electronică și iluminare', items: ['Semnalizator lateral', 'Cameră laterală', 'Side Marker'] },

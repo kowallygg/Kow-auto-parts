@@ -1,3 +1,6 @@
+import { speakerField } from './config/accessoryFields';
+import { fixedPartPosition, hasPaintFields, partPositions, positionsOf } from './config/partFormRules';
+import { FormCheckbox } from './components/SpecialFormFields';
 import { COMPLETE, isAssembly, legacyAssemblyType, manualAssemblyStatus } from './domain/assembly';
 import { compatibleYearsOf } from './domain/years';
 import { presetPosition } from './config/accessoryPositions';
@@ -22,26 +25,12 @@ import SpecialFormPage from './forms/caroserie/SpecialFormPage';
 import { normalizeQr, validQr, codeEntries } from './partSearch';
 import { fold, qrOf, matchesLegacyQr, componentsOf, codesOf } from './domain/inventory';
 import SmartInput from './components/SmartInput';
-import { CodeList } from './components/ComponentForm';
+import { AccessoryFields, CodeList } from './components/ComponentForm';
 import YearSelect from './components/YearSelect';
 import { validatePdc } from './domain/pdc';
 import PhotoManager from './components/PhotoManager';
 import { readCatalog, remember } from './storage/catalog';
 import { bodyworkSubcategories, categoryRegistry, categoryFields } from './config/categories';
-
-const BUMPER_POSITIONS = [
-  'stânga',
-  'dreapta',
-  'față',
-  'spate',
-  'stânga față',
-  'stânga spate',
-  'dreapta față',
-  'dreapta spate',
-  'mijloc',
-  'sus',
-  'jos',
-];
 
 const identificationKeys = ['carMake', 'carModel', 'year', 'color', 'colorCode', 'oemCodes', 'producerCodes', 'compatibleYears', 'compatibilities'];
 const provenanceKeys = ['carMake', 'carModel', 'year', 'color', 'colorCode', 'engine', 'engineCode'];
@@ -57,8 +46,8 @@ function provenanceValues(...records) {
   return values;
 }
 const identificationPatch = data => Object.fromEntries(identificationKeys.map(key => [key, data[key]]));
-const savePositions = components => (components || []).map(item => {
-  const position = presetPosition(item.group || item.name);
+const savePositions = (components, formId) => (components || []).map(item => {
+  const position = presetPosition(item.group || item.name, formId);
   return position ? { ...item, position } : item;
 });
 const identificationFrom = part => {
@@ -196,6 +185,10 @@ export default function AddPartScreen({
       ? 'special' : 'general');
   };
   const specialValue = form.bodywork?.id === specialId ? form.bodywork : null;
+  const subcategoryId = selectedSubcategory?.id;
+  const automaticPosition = fixedPartPosition(subcategoryId, specialValue);
+  const showPaint = hasPaintFields(subcategoryId);
+  const manualPartName = useRef(Boolean(existingPart?.partName));
   const [photos, setPhotos] = useState(existingPart?.photos || []);
   const [qrValidated, setQrValidated] = useState(isEdit);
   const [qrScannerVisible, setQrScannerVisible] = useState(false);
@@ -217,6 +210,7 @@ export default function AddPartScreen({
   const manual = useRef(new Set());
 
   const update = (key, value) => {
+    if (key === 'partName') manualPartName.current = true;
     if (provenanceKeys.includes(key)) manual.current.add(key);
     setForm(current => ({
       ...current,
@@ -268,6 +262,7 @@ export default function AddPartScreen({
       ...next.baraFata, components: componentsOf(lastPart).map(item => ({ ...item, photos: [] })),
     };
     Object.assign(next, identificationFrom(lastPart));
+    manualPartName.current = Boolean(next.partName);
     automatic.current = {};
     manual.current.clear();
     setForm(next); setPhotos([]); setQrValidated(false); setCategory(lastPart.category || '');
@@ -398,11 +393,11 @@ export default function AddPartScreen({
     setForm(current => ({ ...applyIdentification(current, identification), baraFata: details }));
   };
 
-  const continueFromBaraFata = () => {
-    setForm(current => ({
-      ...current,
-      partName: current.partName.trim() || `Bară față ${current.carMake} ${current.carModel}`.trim(),
-    }));
+  const continueFromSpecialForm = () => {
+    if (!manualPartName.current) {
+      const name = selectedSubcategory.name || bodyworkSubcategories.find(item => item.id === specialId)?.name;
+      setForm(current => ({ ...current, partName: name || current.partName }));
+    }
     closeSubpage();
   };
 
@@ -522,14 +517,14 @@ export default function AddPartScreen({
       id: specialId, schemaVersion: 1,
       ...specialValue,
       ...(assembly ? { state: specialValue?.state || COMPLETE } : {}),
-      components: savePositions(specialValue?.components),
+      components: savePositions(specialValue?.components, specialId),
       years: form.compatibleYears,
       compatibilities: compatible,
     }) : null;
     const bumper = isFrontBumper ? cleanCodes({
       type: 'completa', bumperType: 'Standard', schemaVersion: 1,
       ...form.baraFata, ...identificationPatch(form), compatibilities: compatible,
-      components: savePositions(componentsOf({ baraFata: form.baraFata })),
+      components: savePositions(componentsOf({ baraFata: form.baraFata }), specialId),
     }) : null;
     const manualStatus = assembly ? manualAssemblyStatus({ category, subcategory: specialId, baraFata: bumper, bodywork, assemblyStatus: bodywork?.state }) : undefined;
     const previousStatus = historicalUnits?.[0]?.manualAssemblyStatus || manualAssemblyStatus(existingPart || {});
@@ -571,6 +566,7 @@ export default function AddPartScreen({
       subcategory: selectedSubcategory?.id || '',
       subcategoryName: selectedSubcategory?.name || '',
       partName: form.partName.trim(),
+      position: automaticPosition || form.position,
       lotId: finalLotId,
       donorCarId: provenanceMode === 'car' ? selectedCarId : null,
       lotName: lots.find(
@@ -602,7 +598,9 @@ export default function AddPartScreen({
       if (keepDraft) await onSaveDraft(newPart, existingPart.id);
       else await onSavePartToStock(newPart, { editId: isEdit ? existingPart.id : undefined, draftId: isDraft ? existingPart.id : undefined });
 
-      await Promise.all([rememberVehicles([newPart]), ...(bodywork ? [rememberBodyworkFields(specialSchema, bodywork, newPart.carMake, newPart.carModel)] : [])]).catch(() => {});
+      await Promise.all([rememberVehicles([newPart]),
+        ...(bodywork ? [rememberBodyworkFields(specialSchema, bodywork, newPart.carMake, newPart.carModel)] : []),
+        ...(fold(newPart.speakerModel) ? [remember(speakerField.catalog, newPart.speakerModel)] : [])]).catch(() => {});
       savingRef.current = false;
       setIsSaving(false);
 
@@ -631,7 +629,7 @@ export default function AddPartScreen({
       value={isFrontBumper ? { ...form.baraFata, ...identificationPatch(form) } : specialValue}
       identification={isFrontBumper ? undefined : {
         title: `Identificare ${(selectedSubcategory.name || bodyworkSubcategories.find(item => item.id === specialId).name).toLocaleLowerCase('ro')}`,
-        data: form, onChange: changeIdentification,
+        data: form, onChange: changeIdentification, showPaint,
       }}
       photos={photos}
       stockParts={stockParts}
@@ -639,7 +637,7 @@ export default function AddPartScreen({
       model={form.carModel}
       onChange={isFrontBumper ? changeBumper : value => update('bodywork', value)}
       onBack={closeSubpage}
-      onContinue={isFrontBumper ? continueFromBaraFata : closeSubpage}
+      onContinue={continueFromSpecialForm}
     />;
   }
 
@@ -838,7 +836,8 @@ export default function AddPartScreen({
           <Section title="4. Datele piesei">
             {selectedSubcategory?.id !== 'bara_fata' && <VehicleFields make={form.carMake} model={form.carModel}
               onChange={(carMake, carModel) => changeIdentification({ carMake, carModel })} />}
-            {(selectedSubcategory?.id === 'bara_fata' ? visibleFields : [...visibleFields, ['Cod producător', 'producerCode']]).filter(([, key]) => !['carMake', 'carModel'].includes(key)).map(([label, key]) => (
+            {(selectedSubcategory?.id === 'bara_fata' ? visibleFields : [...visibleFields, ['Cod producător', 'producerCode']]).filter(([, key]) =>
+              !['carMake', 'carModel', 'position'].includes(key) && (key !== 'colorCode' || showPaint)).map(([label, key]) => (
               ['oemCode', 'producerCode'].includes(key) ? <CodeList key={key} label={label}
                 values={form[key + 's'] || codesOf(form[key])}
                 onChange={values => changeIdentification({ [key + 's']: values })}
@@ -851,57 +850,19 @@ export default function AddPartScreen({
               />
             ))}
 
+            {typeof form.speakerModel === 'string' && <AccessoryFields fields={[speakerField]} item={form} onChange={update} />}
             <Text style={styles.label}>Subcategorie: {selectedSubcategory?.name || 'Nespecificată'}</Text>
-            <ActionButton label="Alege subcategoria" onPress={() => setPage('subcategories')} />
-            {hasSpecialPage && !isFrontBumper && <ActionButton label="Editează datele specifice" onPress={() => setPage('special')} />}
-            {isFrontBumper ? (
-              <View style={styles.positionSection}>
-                <ActionButton label="Editează datele barei" onPress={() => setPage('special')} />
-                <Text style={styles.label}>Poziție / parte</Text>
-
-                <View style={styles.positionGrid}>
-                  {BUMPER_POSITIONS.map(item => {
-                    const selected = Array.isArray(form.position)
-                      ? form.position.includes(item)
-                      : false;
-
-                    return (
-                      <TouchableOpacity
-                        key={item}
-                        style={styles.positionOption}
-                        onPress={() => {
-                          const current = Array.isArray(form.position)
-                            ? form.position
-                            : [];
-
-                          const next = selected
-                            ? current.filter(value => value !== item)
-                            : [...current, item];
-
-                          update('position', next);
-                        }}
-                      >
-                        <View
-                          style={[
-                            styles.checkbox,
-                            selected && styles.checkboxSelected,
-                          ]}
-                        >
-                          {selected ? (
-                            <Text style={styles.checkmark}>✓</Text>
-                          ) : null}
-                        </View>
-                        <Text style={styles.positionText}>{item}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-
-                <Text style={styles.helper}>
-                  Poți selecta mai multe poziții.
-                </Text>
-              </View>
-            ) : null}
+            {(isFrontBumper || fields.some(([, key]) => key === 'position')) && <View style={styles.positionSection}>
+              <Text style={styles.label}>Poziție / parte</Text>
+              {automaticPosition ? <Text>{automaticPosition}</Text> : <View style={styles.positionGrid}>
+                {[...new Map([...partPositions, ...positionsOf(form.position)].map(item => [fold(item), item])).values()].map(item => {
+                  const current = positionsOf(form.position);
+                  const selected = current.some(position => fold(position) === fold(item));
+                  return <FormCheckbox key={item} style={styles.positionOption} label={item} checked={selected} onPress={() => update('position',
+                      selected ? current.filter(position => fold(position) !== fold(item)) : [...current, item])} />;
+                })}
+              </View>}
+            </View>}
           </Section>
         ) : null}
 
@@ -1346,32 +1307,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 9,
     marginBottom: 7,
-  },
-  positionText: {
-    color: theme.muted,
-    fontSize: 12,
-    fontWeight: '600',
-    textTransform: 'capitalize',
-    marginLeft: 8,
-  },
-  checkbox: {
-    width: 20,
-    height: 20,
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: theme.border,
-    backgroundColor: theme.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkboxSelected: {
-    backgroundColor: theme.success,
-    borderColor: theme.success,
-  },
-  checkmark: {
-    color: theme.text,
-    fontSize: 14,
-    fontWeight: '900',
   },
   threeFields: {
     flexDirection: 'row',

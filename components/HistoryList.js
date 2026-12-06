@@ -56,7 +56,7 @@ export default function HistoryList({ sales, stock, onOpen }) {
     </View>}
     </>}
     <Text style={{ fontWeight: '800' }}>Ultimele vânzări ({visible.length}) · {currencyText(visible.reduce((sum, item) => sum + revenueRon(item), 0))}</Text>
-    {visible.map(sale => <InventoryCard key={sale.id} part={salePart(sale, stock)}
+    {visible.map(sale => <InventoryCard key={sale.id} part={salePart(sale, stock)} query={filters.query}
       onOpen={() => onOpen(sale)}
       heading={sale.date && Number.isFinite(Date.parse(sale.date)) ? <Text style={{ color: theme.ink, fontSize: 10 }}>
         {new Date(sale.date).toLocaleDateString('ro-RO')}{'\n'}{new Date(sale.date).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' })}

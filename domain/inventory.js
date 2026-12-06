@@ -97,11 +97,12 @@ function componentPart(part, component, unitId) {
     partName: componentLabel(component), subcategory: component.group || component.id,
     subcategoryName: component.group || component.name, baraFata: null, bodywork: null, units: undefined, components: [],
     ...(component.attributes ? { accessoryAttributes: component.attributes } : {}),
+    speakerModel: component.speakerModel,
     oemCode: (component.codes || []).join(', '), oemCodes: component.codes || [], producerCode: '', producerCodes: [],
     photos: component.photos || [], type: undefined,
     assemblyStatus: undefined,
     quantity: isPdc(component) ? groupQuantity(component) : component.quantity || 1,
-    price: '', position: component.position || part.position,
+    price: '', position: component.position || '',
     compatibility: part.compatibility || (part.bodywork?.years ? { years: part.bodywork.years } : undefined) ||
       (part.baraFata ? { from: part.baraFata.compatibleFrom, to: part.baraFata.compatibleTo,
         ...(Array.isArray(part.baraFata.compatibleYears) ? { years: part.baraFata.compatibleYears } : {}) } : undefined),

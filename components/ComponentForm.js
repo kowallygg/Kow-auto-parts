@@ -1,4 +1,4 @@
-import { presetPosition } from '../config/accessoryPositions';
+import { editableAccessoryPosition, presetPosition } from '../config/accessoryPositions';
 import { Button, IconButton, Pressable, Text, View } from './Chrome';
 import React, { useState } from 'react';
 
@@ -22,8 +22,14 @@ export function CodeList({ label = 'Cod', values = [], onChange, entries, entryL
   </View>;
 }
 
-export default function ComponentForm({ item, onChange, onRemove, parentPhotos, codeEntries, index, pdcTotal, occupied = [], hidePosition = false, children }) {
-  const fixedPosition = presetPosition(item.group || item.name);
+export function AccessoryFields({ fields = [], item, onChange }) {
+  return fields.map(({ key, label, catalog, entries }) => <SmartInput key={key} label={label} catalog={catalog}
+    entries={entries} value={item[key] || ''} onChangeText={value => onChange(key, value)} />);
+}
+
+export default function ComponentForm({ item, onChange, onRemove, parentPhotos, codeEntries, index, pdcTotal, occupied = [], formId, hidePosition = false, fields = [], children }) {
+  const name = item.group || item.name;
+  const fixedPosition = presetPosition(name, formId);
   const update = (key, value) => onChange({ ...item, ...(fixedPosition ? { position: fixedPosition } : {}), [key]: value });
   const positions = item.positions || [];
   const pdc = isPdc(item);
@@ -51,8 +57,9 @@ export default function ComponentForm({ item, onChange, onRemove, parentPhotos, 
       </View>}
       {positions.length ? <Text>Cantitate calculată: {groupQuantity(item)}</Text> :
         <QuantityStep label="Cantitate grup" value={item.quantity ?? 1} max={Number(pdcTotal) || undefined} onChange={value => update('quantity', value)} />}
-    </> : !hidePosition && !fixedPosition && <SmartInput label="Poziție" value={item.position || ''} catalog="component-position" entries={['Stânga', 'Dreapta', 'Centru']} onChangeText={value => update('position', value)} />}
+    </> : !hidePosition && editableAccessoryPosition(formId, name) && <SmartInput label="Poziție" value={item.position || ''} catalog="component-position" entries={['Stânga', 'Dreapta', 'Centru']} onChangeText={value => update('position', value)} />}
     {children}
+    <AccessoryFields fields={fields} item={item} onChange={update} />
     <CodeList values={item.codes} onChange={value => update('codes', value)} entries={codeEntries} entryLabel={item.name} />
     <PhotoManager photos={item.photos} parentPhotos={parentPhotos} onRemoveItem={onRemove} onChange={value => update('photos', value)} />
   </View>;

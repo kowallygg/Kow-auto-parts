@@ -266,6 +266,7 @@ export default function PartDetailsScreen({
           <DetailRow label="Stare ansamblu" value={assemblyStatusLabels(part)} />
           {bodyworkDetails(part.compatibilities?.length ? { ...part.bodywork, compatibilities: [] } : part.bodywork)
             .map(([label, value], index) => <DetailRow key={index} label={label} value={value} />)}
+          <DetailRow label="Marcă / model difuzor" value={part.speakerModel} />
           <DetailRow label="Caracteristici" value={enabledLabels(part.accessoryAttributes)} />
           {part.compatibilities?.map((item, index) => <DetailRow key={item.id || index}
             label="Compatibilitate vehicul" value={[item.make, item.model].filter(Boolean).join(' ')} />)}
@@ -283,8 +284,10 @@ export default function PartDetailsScreen({
             {unit.components.map((item, index) => <View key={item.id} style={{ marginBottom: 8 }}>
               <Text style={styles.subTitle}>{index + 1}. {componentLabel(item)}</Text>
               <DetailRow label="Cod" value={item.codes} />
-              <DetailRow label="Caracteristici" value={enabledLabels(item.attributes)} />
+              <DetailRow label="Marcă / model difuzor" value={part.speakerModel} />
+          <DetailRow label="Caracteristici" value={enabledLabels(item.attributes)} />
               <DetailRow label="Detalii" value={item.details} />
+              <DetailRow label="Marcă / model difuzor" value={item.speakerModel} />
               <PhotoGallery photos={item.photos} onPress={setSelectedPhoto} />
             </View>)}
           </View>

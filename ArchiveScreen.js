@@ -1,3 +1,4 @@
+import { Highlight, PartSearchMatches } from './components/PartSearchHighlight';
 import PageScroll from './components/PageScroll';
 import { Button, Text, View } from './components/Chrome';
 import React, { useState } from 'react';
@@ -30,9 +31,12 @@ export default function ArchiveScreen({ state, goBack, onOpenSale, onRestock, on
       {items.filter(item => !query.trim() || matchesPart(item.part, query)).map(item => {
         const red = item.kind === 'defect' || (tab === 'trash' && expired(item.date));
         return <View key={item.id} style={{ gap: 6, padding: 11, backgroundColor: red ? theme.dangerSurface : theme.surface, borderRadius: 10 }}>
-          <Text style={{ fontWeight: '800', color: red ? theme.danger : theme.text }}>{item.part.partName}</Text>
-          <Text>{qrOf(item.part)} · {item.date?.slice(0, 10)} {red ? tab === 'trash' ? '· Expirat' : '· Defectă' : ''}</Text>
+          <Text style={{ fontWeight: '800', color: red ? theme.danger : theme.text }}><Highlight value={item.part.partName} query={query} /></Text>
+          <Text><Highlight value={qrOf(item.part)} query={query} compact /> · {item.date?.slice(0, 10)} {red ? tab === 'trash' ? '· Expirat' : '· Defectă' : ''}</Text>
           {!!item.part.defectDetails && <Text>{item.part.defectDetails}</Text>}
+          {!!query.trim() && <PartSearchMatches part={item.part} query={query} shown={[
+            { label: 'Denumire piesă', value: item.part.partName }, { label: 'Cod QR', value: qrOf(item.part) },
+          ]} />}
           <PhotoGallery photos={allPartPhotos(item.part)} />
           {tab === 'trash' ? <>
             <SmartInput label="QR nou, dacă e necesar" value={codes[item.id] || ''} onChangeText={value => setCodes(current => ({ ...current, [item.id]: value }))} autoCapitalize="none" />
