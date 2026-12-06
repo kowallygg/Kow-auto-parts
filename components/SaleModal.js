@@ -1,3 +1,4 @@
+import { isAssembly } from '../domain/assembly';
 import PageScroll from './PageScroll';
 import CustomerFields from './CustomerFields';
 import AppHeader, { confirmDiscard } from './AppHeader';
@@ -22,7 +23,7 @@ export default function SaleModal({ part, onClose, onSell, customerSales }) {
   const initialPrice = String(part.price || '0').match(/\d+(?:[.,]\d+)?/)?.[0] || '0';
   const currency = part.currency || String(part.price || '').match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON';
   const needsExact = units.length > 1 && new Set(units.map(unit => JSON.stringify(unit.components))).size > 1;
-  const saleModes = part.bodywork ? [...modes, ['accessory', 'Doar un accesoriu']] : modes;
+  const saleModes = isAssembly(part) ? [...modes, ['accessory', 'Doar un accesoriu']] : modes;
   const [manualUnits, setManualUnits] = useState(false);
   const distinct = needsExact || manualUnits;
   const [quantity, setQuantity] = useState('1');

@@ -1,3 +1,4 @@
+import { assemblyStatusLabels } from './domain/assembly';
 import { bodyworkDetails, enabledLabels } from './domain/bodywork';
 import { yearLabel } from './domain/years';
 import PageScroll from './components/PageScroll';
@@ -8,7 +9,7 @@ import { theme } from './config/theme';
 import { PhotoGallery } from './components/PhotoManager';
 import SaleModal from './components/SaleModal';
 import ShareManager, { sendOnWhatsApp } from './components/ShareManager';
-import { allPartPhotos, availableComponents, componentLabel, componentsOf, unitsOf } from './domain/inventory';
+import { allPartPhotos, availableComponents, componentLabel, unitsOf } from './domain/inventory';
 import React, { useState } from 'react';
 import { Alert, Image, Modal, ScrollView, StyleSheet } from 'react-native';
 
@@ -26,7 +27,8 @@ const FIELD_LABELS = {
   transmissionCode: 'Cod cutie',
   position: 'Poziție',
   axlePosition: 'Punte',
-  colorCode: 'Cod vopsea / culoare',
+  color: 'Culoare',
+  colorCode: 'Cod vopsea',
   wheelType: 'Tip roată',
   diameter: 'Diametru',
   rimWidth: 'Lățime jantă',
@@ -108,15 +110,13 @@ function DetailRow({ label, value }) {
   );
 }
 
-function BumperDetailRows({ data }) {
+function BumperDetailRows({ data, showCompatibilityPairs }) {
   const bumperType = data.bumperType === 'Alt tip' ? data.customBumperType || data.bumperType : data.bumperType;
   return <>
-    <DetailRow label="Tip piesă" value={data.type === 'completa' ? 'Bară față completă' : data.type === 'goala' ? 'Bară față goală' : data.type === 'incompleta' ? 'Bară față incompletă' : data.type} />
-    <DetailRow label="Culoare" value={data.color} />
     <DetailRow label="Tip bară" value={bumperType} />
     <DetailRow label="Generație" value={data.generation} />
     <DetailRow label="Compatibilitate" value={Array.isArray(data.compatibleYears) ? yearLabel(data.compatibleYears) : [data.compatibleFrom, data.compatibleTo].filter(Boolean).join(' – ')} />
-    {data.compatibilities?.map((item, index) => <DetailRow key={item.id || index}
+    {showCompatibilityPairs && data.compatibilities?.map((item, index) => <DetailRow key={item.id || index}
       label="Compatibilitate vehicul" value={[item.make, item.model].filter(Boolean).join(' ')} />)}
     <DetailRow label="Observații bară" value={data.observations} />
   </>;
@@ -212,6 +212,7 @@ export default function PartDetailsScreen({
     'transmissionCode',
     'position',
     'axlePosition',
+    'color',
     'colorCode',
     'wheelType',
     'diameter',
@@ -257,24 +258,26 @@ export default function PartDetailsScreen({
             <DetailRow
               key={key}
               label={FIELD_LABELS[key] || key}
-              value={part[key]}
+              value={key === 'color' ? part.color || part.baraFata?.color : part[key]}
             />
           ))}
 
           {!!part.compatibility && <DetailRow label="Compatibilitate" value={Array.isArray(part.compatibility.years) ? yearLabel(part.compatibility.years) : [part.compatibility.from, part.compatibility.to].filter(Boolean).join(' – ')} />}
-          {bodyworkDetails(part.bodywork).map(([label, value], index) => <DetailRow key={index} label={label} value={value} />)}
+          <DetailRow label="Stare ansamblu" value={assemblyStatusLabels(part)} />
+          {bodyworkDetails(part.compatibilities?.length ? { ...part.bodywork, compatibilities: [] } : part.bodywork)
+            .map(([label, value], index) => <DetailRow key={index} label={label} value={value} />)}
           <DetailRow label="Caracteristici" value={enabledLabels(part.accessoryAttributes)} />
           {part.compatibilities?.map((item, index) => <DetailRow key={item.id || index}
             label="Compatibilitate vehicul" value={[item.make, item.model].filter(Boolean).join(' ')} />)}
           {part.category === 'caroserie' && part.baraFata ? (
             <>
               <Text style={styles.subTitle}>Detalii bară față</Text>
-              <BumperDetailRows data={part.baraFata} />
+              <BumperDetailRows data={part.baraFata} showCompatibilityPairs={!part.compatibilities?.length} />
             </>
           ) : null}
         </View>
 
-        {(part.units ? unitsOf(part) : [{ id: part.id, components: componentsOf(part) }]).map(unit => unit.components.length > 0 && (
+        {(part.units ? unitsOf(part) : [{ id: part.id, components: availableComponents(part) }]).map(unit => unit.components.length > 0 && (
           <View key={unit.id} style={styles.section}>
             <Text style={styles.sectionTitle}>{unit.label ? `Dotări · ${unit.label}` : 'Dotări'}</Text>
             {unit.components.map((item, index) => <View key={item.id} style={{ marginBottom: 8 }}>

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
-import { Button, IconButton, Pressable, Text, View } from '../../components/Chrome';
+import { Button, IconButton, Text, View } from '../../components/Chrome';
 import ComponentForm from '../../components/ComponentForm';
 import CompatibilityFields from '../../components/CompatibilityFields';
 import QuantityStep from '../../components/QuantityStep';
@@ -12,6 +12,9 @@ import { isPdc, pdcName } from '../../domain/pdc';
 import { codeEntries } from '../../partSearch';
 import { readCatalog, remember } from '../../storage/catalog';
 import { theme } from '../../config/theme';
+import { COMPLETE, EMPTY } from '../../domain/assembly';
+import { presetPosition } from '../../config/accessoryPositions';
+import { AssemblyStatus, FormCard, FormCheckbox as Toggle, IdentificationFields } from '../../components/SpecialFormFields';
 
 const finishes = ['Facelift', 'Non-facelift'];
 export const materials = ['Metal', 'Aluminiu', 'Plastic', 'Carbon'];
@@ -19,16 +22,6 @@ export const mirrorFlags = [
   'Reglaj electric', 'Rabatabilă electric', 'Încălzire', 'Memorie', 'Heliomată (antiorbire automată)',
   'Senzor unghi mort', 'Cameră 360°', 'Semnalizator integrat', 'Iluminare sol', 'Coborâre automată la marșarier',
 ];
-
-export function Toggle({ label, checked, onPress }) {
-  return <Pressable accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked }} onPress={onPress}
-    style={{ flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 40 }}>
-    <View style={{ width: 18, height: 18, borderWidth: 1, borderColor: theme.border, borderRadius: 4, backgroundColor: checked ? theme.success : theme.surface }}>
-      {checked && <Text style={{ color: theme.inverse, textAlign: 'center', fontSize: 12 }}>✓</Text>}
-    </View>
-    <Text style={{ flex: 1 }}>{label}</Text>
-  </Pressable>;
-}
 
 function Options({ label, value, options, onChange, catalog, vehicleRequired }) {
   const [open, setOpen] = useState(false);
@@ -56,11 +49,11 @@ export function rememberBodyworkFields(schema, data, make, model) {
 const descriptor = item => typeof item === 'string' ? { name: item } : item;
 const groupName = item => item.group || item.name;
 const newComponent = (name, when) => ({ id: identity(), group: name, name, codes: [], photos: [],
-  position: name.endsWith('stânga') ? 'Stânga' : name.endsWith('dreapta') ? 'Dreapta' : '',
+  position: presetPosition(name),
   ...(when ? { when } : {}),
 });
 
-export default function BodyworkFields({ schema, value, onChange, photos = [], stockParts = [], make = '', model = '' }) {
+export default function BodyworkFields({ schema, value, onChange, photos = [], stockParts = [], make = '', model = '', identification }) {
   const data = value || {};
   const components = data.components || [];
   const extrasKey = `equipment/${schema.id}`;
@@ -104,7 +97,7 @@ export default function BodyworkFields({ schema, value, onChange, photos = [], s
   const attribute = name => <Toggle key={name} label={name} checked={!!data.flags?.[name]} onPress={() => flipFlag(name)} />;
   const accessory = (definition, when, section = false) => {
     const { name, flags, hidePosition } = descriptor(definition);
-    const matches = components.filter(item => groupName(item) === name);
+    const matches = components.filter(item => fold(groupName(item)) === fold(name));
     const add = () => putComponents([...components, newComponent(name, when)]);
     return <View key={name}>
       {!section && <Toggle label={name} checked={!!matches.length} onPress={() => {
@@ -116,7 +109,8 @@ export default function BodyworkFields({ schema, value, onChange, photos = [], s
       }} />}
       {name === pdcName && matches.length > 0 && <QuantityStep label="Total senzori PDC" value={pdcTotal} onChange={value => commit({ pdcTotal: value })} />}
       {matches.map((item, index) => {
-        const update = next => putComponents(components.map(old => old.id === item.id ? next : old));
+        const position = presetPosition(name);
+        const update = next => putComponents(components.map(old => old.id === item.id ? { ...next, ...(position ? { position } : {}) } : old));
         return <ComponentForm key={item.id} item={item} index={index} codeEntries={codes} parentPhotos={photos}
           hidePosition={section || hidePosition} pdcTotal={pdcTotal} occupied={pdc.filter(group => group.id !== item.id).flatMap(group => group.positions || [])}
           onChange={update} onRemove={() => putComponents(components.filter(old => old.id !== item.id))}>
@@ -130,43 +124,45 @@ export default function BodyworkFields({ schema, value, onChange, photos = [], s
 
   const sectionRule = schema.sections?.when;
   const showSections = sectionRule && isEquipmentActive({ when: sectionRule }, data);
-  return <View style={{ gap: 5 }}>
-    {schema.states && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5 }}>
-      {schema.states.map(state => <Button key={state} title={state} color={(data.state || schema.states[0]) === state ? theme.success : undefined}
-        onPress={() => commit({ state })} />)}
-    </View>}
+  const status = (schema.groups || schema.sections) && <AssemblyStatus value={data.state || COMPLETE} onChange={state => commit({ state })} />;
+  const properties = <>
     {(schema.fields || []).map(field => <Options key={field.name} label={field.name} value={data.fields?.[field.name]}
       options={typeof field.options === 'function' ? field.options(make, model) : field.options} onChange={value => setField(field.name, value)}
       vehicleRequired={field.vehicle && (!fold(make) || !fold(model))}
       catalog={field.catalog ? optionCatalogKey(schema, field, make, model) : undefined} />)}
-    {schema.facelift && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5 }}>
-      {finishes.map(label => <Button key={label} title={label} color={data.flags?.[label] ? theme.success : undefined} onPress={() => flipFlag(label)} />)}
-    </View>}
     {schema.yesNo && <Options label={schema.yesNo} options={['Da', 'Nu']} value={data.fields?.[schema.yesNo]} onChange={value => setField(schema.yesNo, value)} />}
-    {schema.compatibility && <>
+    {!identification && schema.compatibility && <>
       <YearSelect label="Ani compatibili" multiple value={data.years} onChange={years => commit({ years })} />
       <CompatibilityFields values={data.compatibilities} onChange={compatibilities => commit({ compatibilities })} />
     </>}
+  </>;
+  return <View>
+    {identification ? <IdentificationFields {...identification} stockParts={stockParts} entries={codes} status={status}>
+      {properties}
+    </IdentificationFields> : <>{status}{properties}</>}
+    {(schema.facelift || schema.attributes) && <FormCard title="Caracteristici">
+    {schema.facelift && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5 }}>
+      {finishes.map(label => <Button key={label} title={label} color={data.flags?.[label] ? theme.success : undefined} onPress={() => flipFlag(label)} />)}
+    </View>}
     {schema.attributes?.map(descriptor).filter(item => isEquipmentActive(item, data)).map(item => attribute(item.name))}
-    {data.state !== 'Goală' && (schema.groups || []).filter(group => isEquipmentActive(group, data)).map(group =>
-      <View key={group.title} style={{ gap: 4 }}>
-        <Text style={{ fontWeight: '800' }}>{group.title}</Text>
+    </FormCard>}
+    {data.state !== EMPTY && (schema.groups || []).filter(group => isEquipmentActive(group, data)).map(group =>
+      <FormCard key={group.title} title={group.title}>
         {group.items.map(descriptor).map(item => item.attribute ? attribute(item.name) : accessory(item, group.when))}
         {!!group.hint && <Text>{group.hint}</Text>}
-      </View>)}
-    {showSections && <View>
+      </FormCard>)}
+    {showSections && data.state !== EMPTY && <FormCard title="Secțiuni">
       <IconButton icon="add" label="Adaugă secțiune" onPress={() => setSectionOpen(!sectionOpen)} />
       {sectionOpen && schema.sections.names.filter(name => !components.some(item => groupName(item) === name)).map(name =>
         <Button key={name} title={name} onPress={() => { putComponents([...components, newComponent(name, sectionRule)]); setSectionOpen(false); }} />)}
       {schema.sections.names.map(name => accessory(name, sectionRule, true))}
-    </View>}
-    {schema.extras && data.state !== 'Goală' && <>
-      <Text style={{ fontWeight: '800' }}>Dotări suplimentare</Text>
+    </FormCard>}
+    {schema.extras && data.state !== EMPTY && <FormCard title="Dotări suplimentare">
       {custom.map(name => accessory(name))}
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <View style={{ flex: 1 }}><SmartInput label="Dotare nouă" value={extraName} onChangeText={setExtraName} onConfirmValue={addExtra} /></View>
         <IconButton icon="add" label="Adaugă dotare nouă" onPress={addExtra} />
       </View>
-    </>}
+    </FormCard>}
   </View>;
 }

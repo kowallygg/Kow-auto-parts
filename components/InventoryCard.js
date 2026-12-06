@@ -1,3 +1,4 @@
+import { assemblyStatusLabels } from '../domain/assembly';
 import { yearLabel } from '../domain/years';
 import React from 'react';
 import { Image, StyleSheet } from 'react-native';
@@ -55,6 +56,7 @@ export default function InventoryCard({ part, quantity, onOpen, photoAction, hea
       <Info icon="car">{car}</Info><Info icon="engine">{engine}</Info>
       <Info icon="calendar">{years != null ? String(years) : ''}</Info>
       <Info icon="barcode">{oem ? 'Cod OEM: ' + oem : ''}</Info>
+      <Info icon="check">{assemblyStatusLabels(part).join(' / ')}</Info>
       {children}
     </View>
     {side && <View style={styles.side}>{side}</View>}

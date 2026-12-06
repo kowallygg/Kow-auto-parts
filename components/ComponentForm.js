@@ -1,3 +1,4 @@
+import { presetPosition } from '../config/accessoryPositions';
 import { Button, IconButton, Pressable, Text, View } from './Chrome';
 import React, { useState } from 'react';
 
@@ -22,14 +23,15 @@ export function CodeList({ label = 'Cod', values = [], onChange, entries, entryL
 }
 
 export default function ComponentForm({ item, onChange, onRemove, parentPhotos, codeEntries, index, pdcTotal, occupied = [], hidePosition = false, children }) {
-  const update = (key, value) => onChange({ ...item, [key]: value });
+  const fixedPosition = presetPosition(item.group || item.name);
+  const update = (key, value) => onChange({ ...item, ...(fixedPosition ? { position: fixedPosition } : {}), [key]: value });
   const positions = item.positions || [];
   const pdc = isPdc(item);
   const [offset, setOffset] = useState(0);
   const total = Number.isSafeInteger(Number(pdcTotal)) ? Math.max(0, Number(pdcTotal)) : 0;
   const pageSize = 12;
   const pageStart = Math.min(offset, Math.max(0, Math.floor((total - 1) / pageSize) * pageSize));
-  return <View style={{ padding: 5, borderWidth: 1, borderColor: theme.border, borderRadius: 8, marginVertical: 4 }}>
+  return <View style={{ backgroundColor: theme.surface, padding: 5, borderWidth: 1, borderColor: theme.border, borderRadius: 8, marginVertical: 4 }}>
     <Text style={{ fontWeight: '600' }}>{item.name} · {pdc ? 'grup' : 'nr.'} {index + 1}</Text>
     {pdc ? <>
       <Text>Poziții opționale, din stânga vehiculului spre dreapta</Text>
@@ -49,7 +51,7 @@ export default function ComponentForm({ item, onChange, onRemove, parentPhotos, 
       </View>}
       {positions.length ? <Text>Cantitate calculată: {groupQuantity(item)}</Text> :
         <QuantityStep label="Cantitate grup" value={item.quantity ?? 1} max={Number(pdcTotal) || undefined} onChange={value => update('quantity', value)} />}
-    </> : !hidePosition && <SmartInput label="Poziție" value={item.position || ''} catalog="component-position" entries={['Stânga', 'Dreapta', 'Centru']} onChangeText={value => update('position', value)} />}
+    </> : !hidePosition && !fixedPosition && <SmartInput label="Poziție" value={item.position || ''} catalog="component-position" entries={['Stânga', 'Dreapta', 'Centru']} onChangeText={value => update('position', value)} />}
     {children}
     <CodeList values={item.codes} onChange={value => update('codes', value)} entries={codeEntries} entryLabel={item.name} />
     <PhotoManager photos={item.photos} parentPhotos={parentPhotos} onRemoveItem={onRemove} onChange={value => update('photos', value)} />

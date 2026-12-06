@@ -1,3 +1,6 @@
+import { COMPLETE, isAssembly, legacyAssemblyType, manualAssemblyStatus } from './domain/assembly';
+import { compatibleYearsOf } from './domain/years';
+import { presetPosition } from './config/accessoryPositions';
 import { bodyworkSchemas } from './forms/caroserie/registry';
 import { rememberBodyworkFields } from './forms/caroserie/BodyworkFields';
 import { bodyworkEquipment, editableBodywork } from './domain/bodywork';
@@ -39,6 +42,35 @@ const BUMPER_POSITIONS = [
   'sus',
   'jos',
 ];
+
+const identificationKeys = ['carMake', 'carModel', 'year', 'color', 'colorCode', 'oemCodes', 'producerCodes', 'compatibleYears', 'compatibilities'];
+const provenanceKeys = ['carMake', 'carModel', 'year', 'color', 'colorCode', 'engine', 'engineCode'];
+function provenanceValues(...records) {
+  const values = {};
+  for (const record of records) {
+    if (!record) continue;
+    const candidate = { ...record, carMake: record.brand ?? record.carMake, carModel: record.model ?? record.carModel };
+    for (const key of provenanceKeys) {
+      if (candidate[key] != null && String(candidate[key]).trim()) values[key] = String(candidate[key]);
+    }
+  }
+  return values;
+}
+const identificationPatch = data => Object.fromEntries(identificationKeys.map(key => [key, data[key]]));
+const savePositions = components => (components || []).map(item => {
+  const position = presetPosition(item.group || item.name);
+  return position ? { ...item, position } : item;
+});
+const identificationFrom = part => {
+  const bumper = part?.baraFata;
+  return {
+    ...Object.fromEntries(['carMake', 'carModel', 'year', 'color', 'colorCode'].map(key => [key, part?.[key] || bumper?.[key] || ''])),
+    oemCodes: part?.oemCodes || bumper?.oemCodes || codesOf(part?.oemCode),
+    producerCodes: part?.producerCodes || bumper?.producerCodes || codesOf(part?.producerCode),
+    compatibleYears: part?.compatibleYears || (bumper ? compatibleYearsOf(bumper) : part?.bodywork?.years || []),
+    compatibilities: part?.compatibilities || bumper?.compatibilities || part?.bodywork?.compatibilities || [],
+  };
+};
 
 const INITIAL_FORM = {
   partName: '',
@@ -130,14 +162,29 @@ export default function AddPartScreen({
   const [page, setPage] = useState(() => seed?.category === 'caroserie' &&
     (seed.subcategory?.id === 'bara_fata' || bodyworkSchemas[seed.subcategory?.id]) ? 'special' : 'general');
   const [selectedSubcategory, setSelectedSubcategory] = useState(existingPart?.subcategory ? { id: existingPart.subcategory, name: existingPart.subcategoryName } : seed?.subcategory || null);
-  const [form, setForm] = useState(() => ({
-    ...INITIAL_FORM, ...existingPart,
-    bodywork: bodyworkSchemas[existingPart?.subcategory] ? editableBodywork(existingPart) : existingPart?.bodywork,
-    currency: existingPart?.currency || String(existingPart?.price || '').match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON',
-    qrCode: isEdit ? existingPart.qrCode || existingPart.id : '',
-    quantity: existingPart?.quantity ?? '1',
-    price: String(existingPart?.price ?? '').replace(/\s+(RON|EUR|GBP)$/i, ''),
-  }));
+  const initialProvenance = useRef({});
+  const [form, setForm] = useState(() => {
+    const donor = donorCars.find(car => existingPart?.donorCarId != null && String(car.id) === String(existingPart.donorCarId));
+    const lotId = donor?.lotId ?? existingPart?.lotId;
+    const lot = lots.find(item => lotId != null && String(item.id) === String(lotId));
+    const identification = identificationFrom(existingPart);
+    const available = provenanceValues(lot, donor);
+    if (identification.carMake && available.carMake && fold(identification.carMake) !== fold(available.carMake)) delete available.carModel;
+    initialProvenance.current = Object.fromEntries(Object.entries(available).filter(([key]) => !(identification[key] ?? existingPart?.[key])));
+    return {
+      ...INITIAL_FORM, ...existingPart, ...identification, ...initialProvenance.current,
+      baraFata: existingPart?.baraFata && existingPart.units?.[0]
+        ? { ...existingPart.baraFata, components: existingPart.units[0].components,
+          type: legacyAssemblyType(existingPart.units[0].manualAssemblyStatus || manualAssemblyStatus(existingPart)),
+          pdcTotal: existingPart.units[0].pdcTotal ?? existingPart.baraFata.pdcTotal }
+        : existingPart?.baraFata,
+      bodywork: bodyworkSchemas[existingPart?.subcategory] ? editableBodywork(existingPart) : existingPart?.bodywork,
+      currency: existingPart?.currency || String(existingPart?.price || '').match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON',
+      qrCode: isEdit ? existingPart.qrCode || existingPart.id : '',
+      quantity: existingPart?.quantity ?? '1',
+      price: String(existingPart?.price ?? '').replace(/\s+(RON|EUR|GBP)$/i, ''),
+    };
+  });
   const specialId = category === 'caroserie' ? selectedSubcategory?.id : null;
   const specialSchema = bodyworkSchemas[specialId];
   const isFrontBumper = specialId === 'bara_fata';
@@ -166,8 +213,11 @@ export default function AddPartScreen({
     return true;
   });
   const savingRef = useRef(false);
+  const automatic = useRef(initialProvenance.current);
+  const manual = useRef(new Set());
 
   const update = (key, value) => {
+    if (provenanceKeys.includes(key)) manual.current.add(key);
     setForm(current => ({
       ...current,
       [key]: value,
@@ -217,6 +267,9 @@ export default function AddPartScreen({
     if (next.baraFata) next.baraFata = {
       ...next.baraFata, components: componentsOf(lastPart).map(item => ({ ...item, photos: [] })),
     };
+    Object.assign(next, identificationFrom(lastPart));
+    automatic.current = {};
+    manual.current.clear();
     setForm(next); setPhotos([]); setQrValidated(false); setCategory(lastPart.category || '');
     setSelectedSubcategory(lastPart.subcategory ? {id:lastPart.subcategory,name:lastPart.subcategoryName} : null);
     setSelectedCarId(lastPart.donorCarId || null); setSelectedLotId(lastPart.lotId || null); setProvenanceMode(lastPart.donorCarId ? 'car' : lastPart.lotId ? 'lot' : 'none'); closeSubpage();
@@ -272,53 +325,84 @@ export default function AddPartScreen({
     }
   };
 
-  const chooseLot = lot => {
-    setProvenanceMode('lot');
-    setSelectedLotId(lot.id);
-    setSelectedCarId(null);
-  };
-
   const rearTypeForVehicle = (current, carMake, carModel) => specialId === 'bara_spate' && current.bodywork?.id === specialId &&
     (fold(current.carMake) !== fold(carMake) || fold(current.carModel) !== fold(carModel)) ? { bodywork: {
       ...current.bodywork, fields: { ...current.bodywork.fields, 'Tip bară': '' },
     } } : {};
 
+  const applyIdentification = (current, patch) => {
+    const updates = { ...patch };
+    if ('carMake' in patch) {
+      Object.assign(updates, rearTypeForVehicle(current, patch.carMake, patch.carModel));
+      if (current.baraFata && (fold(current.carMake) !== fold(patch.carMake) || fold(current.carModel) !== fold(patch.carModel))) {
+        updates.baraFata = { ...current.baraFata, bumperType: 'Standard' };
+      }
+    }
+    for (const key of ['oem', 'producer']) {
+      if (`${key}Codes` in patch) updates[`${key}Code`] = codesOf(patch[`${key}Codes`]).join(', ');
+    }
+    return { ...current, ...updates };
+  };
+
+  const changeIdentification = patch => {
+    Object.keys(patch).filter(key => provenanceKeys.includes(key) && form[key] !== patch[key])
+      .forEach(key => manual.current.add(key));
+    setForm(current => applyIdentification(current, patch));
+  };
+
+  const applyProvenance = fields => {
+    const patch = {};
+    for (const key of provenanceKeys) {
+      if (manual.current.has(key)) continue;
+      if (!form[key] || form[key] === automatic.current[key]) {
+        if (fields[key] || automatic.current[key]) patch[key] = fields[key] || '';
+      }
+    }
+    const makeChanges = 'carMake' in patch && fold(form.carMake) !== fold(patch.carMake);
+    if (makeChanges && form.carModel && (manual.current.has('carModel') || form.carModel !== automatic.current.carModel)) {
+      delete patch.carMake;
+    }
+    if (form.carMake && fields.carMake && fold(form.carMake) !== fold(fields.carMake) && !patch.carMake) delete patch.carModel;
+    Object.assign(automatic.current, patch);
+    if ('carMake' in patch || 'carModel' in patch) {
+      patch.carMake ??= form.carMake;
+      patch.carModel ??= form.carModel;
+    }
+    setForm(current => applyIdentification(current, patch));
+  };
+
+  const chooseLot = lot => {
+    setProvenanceMode('lot');
+    setSelectedLotId(lot.id);
+    setSelectedCarId(null);
+    applyProvenance(provenanceValues(lot));
+  };
   const chooseCar = car => {
     setProvenanceMode('car');
     setSelectedCarId(car.id);
     setSelectedLotId(car.lotId || null);
-    const vehicle = { carMake: String(car.brand || ''), carModel: String(car.model || ''), year: String(car.year || ''), colorCode: String(car.colorCode || '') };
-    setForm(current => ({ ...current, ...vehicle, ...rearTypeForVehicle(current, vehicle.carMake, vehicle.carModel), engine: String(car.engine || ''), engineCode: String(car.engineCode || ''), baraFata: { ...(current.baraFata || {}), ...vehicle } }));
+    const lot = lots.find(item => car.lotId != null && String(item.id) === String(car.lotId));
+    applyProvenance(provenanceValues(lot, car));
   };
-
   const clearProvenance = () => {
     setProvenanceMode('none');
     setSelectedLotId(null);
     setSelectedCarId(null);
   };
 
+  const changeBumper = bumper => {
+    const identification = identificationPatch(bumper);
+    Object.keys(identification).filter(key => provenanceKeys.includes(key) && form[key] !== identification[key])
+      .forEach(key => manual.current.add(key));
+    const details = Object.fromEntries(Object.entries(bumper).filter(([key]) => !identificationKeys.includes(key)));
+    setForm(current => ({ ...applyIdentification(current, identification), baraFata: details }));
+  };
+
   const continueFromBaraFata = () => {
-    const bumper = form.baraFata || { type: 'completa', bumperType: 'Standard', components: [], schemaVersion: 1 };
-
-    const oemCodes = (bumper.oemCodes || [])
-      .map(code => String(code).trim())
-      .filter(Boolean);
-
     setForm(current => ({
       ...current,
-      baraFata: bumper,
-      partName: current.partName.trim()
-        || `Bară față ${bumper.carMake || ''} ${bumper.carModel || ''}`.trim(),
-      carMake: bumper.carMake || '',
-      carModel: bumper.carModel || '',
-      year: bumper.year || '',
-      colorCode: bumper.colorCode || '',
-      oemCodes,
-      oemCode: oemCodes.join(', '),
-      producerCodes: codesOf(bumper.producerCodes),
-      producerCode: codesOf(bumper.producerCodes).join(', '),
+      partName: current.partName.trim() || `Bară față ${current.carMake} ${current.carModel}`.trim(),
     }));
-
     closeSubpage();
   };
 
@@ -391,11 +475,6 @@ export default function AddPartScreen({
     }
 
     if (form.baraFata && selectedSubcategory?.id === 'bara_fata') {
-      const pairs = form.baraFata.compatibilities || [];
-      if (pairs.some(item => !!fold(item.make) !== !!fold(item.model))) {
-        Alert.alert('Compatibilitate', 'Completează marca și modelul pentru fiecare asociere.');
-        return;
-      }
       const error = validatePdc(componentsOf(form), form.baraFata.pdcTotal ?? form.baraFata.sensorCount);
       if (error) { Alert.alert('Grupuri PDC', error); return; }
       if (!Array.isArray(form.baraFata.compatibleYears) && Number(form.baraFata.compatibleFrom) > Number(form.baraFata.compatibleTo) && form.baraFata.compatibleTo) {
@@ -404,11 +483,11 @@ export default function AddPartScreen({
       }
     }
 
+    if (hasSpecialPage && (form.compatibilities || []).some(item => !!fold(item.make) !== !!fold(item.model))) {
+      Alert.alert('Compatibilitate', 'Completează marca și modelul pentru fiecare asociere.');
+      return;
+    }
     if (specialSchema && specialValue) {
-      if ((specialValue.compatibilities || []).some(item => !!fold(item.make) !== !!fold(item.model))) {
-        Alert.alert('Compatibilitate', 'Completează marca și modelul pentru fiecare asociere.');
-        return;
-      }
       const error = validatePdc(bodyworkEquipment(specialValue), specialValue.pdcTotal);
       if (error) { Alert.alert('Grupuri PDC', error); return; }
     }
@@ -437,33 +516,57 @@ export default function AddPartScreen({
         ? selectedLotId
         : provenanceMode === 'car' ? selectedLotId : null;
 
-    const bodywork = specialSchema && (specialValue || specialSchema.states) ? cleanCodes({
+    const compatible = (form.compatibilities || []).filter(item => fold(item.make) && fold(item.model));
+    const assembly = isFrontBumper || !!(specialSchema?.groups || specialSchema?.sections);
+    const bodywork = specialSchema ? cleanCodes({
       id: specialId, schemaVersion: 1,
-      ...(specialSchema.states ? { state: specialSchema.states[0] } : {}),
       ...specialValue,
-      ...(specialValue?.compatibilities ? { compatibilities: specialValue.compatibilities.filter(item => fold(item.make) && fold(item.model)) } : {}),
+      ...(assembly ? { state: specialValue?.state || COMPLETE } : {}),
+      components: savePositions(specialValue?.components),
+      years: form.compatibleYears,
+      compatibilities: compatible,
     }) : null;
-    const updatedEquipment = bodywork && bodyworkEquipment(bodywork);
-    const previousEquipment = bodyworkEquipment(editableBodywork(existingPart || {}));
-    const specialEdited = bodywork && JSON.stringify(updatedEquipment) !== JSON.stringify(previousEquipment);
+    const bumper = isFrontBumper ? cleanCodes({
+      type: 'completa', bumperType: 'Standard', schemaVersion: 1,
+      ...form.baraFata, ...identificationPatch(form), compatibilities: compatible,
+      components: savePositions(componentsOf({ baraFata: form.baraFata })),
+    }) : null;
+    const manualStatus = assembly ? manualAssemblyStatus({ category, subcategory: specialId, baraFata: bumper, bodywork, assemblyStatus: bodywork?.state }) : undefined;
+    const previousStatus = historicalUnits?.[0]?.manualAssemblyStatus || manualAssemblyStatus(existingPart || {});
+    const statusEdited = manualStatus !== previousStatus;
+    const savedStatus = !statusEdited && historicalUnits?.length && isAssembly(existingPart) ? manualAssemblyStatus(existingPart) : manualStatus;
+    const previousEquipment = bodywork ? editableBodywork(existingPart || {})?.components || [] : componentsOf({ baraFata: existingPart?.baraFata });
+    const firstUnit = historicalUnits?.[0];
+    const originalEquipment = bumper && firstUnit ? firstUnit.components : previousEquipment;
+    const editedEquipment = bodywork?.components || bumper?.components || [];
+    const originals = new Map(originalEquipment.map(item => [item.id, item]));
+    const edited = new Map(editedEquipment.map(item => [item.id, item]));
+    const updatedIds = new Set([...originals.keys(), ...edited.keys()].filter(id =>
+      JSON.stringify(originals.get(id)) !== JSON.stringify(edited.get(id))));
 
     const newPart = {
       ...cleanCodes(form),
+      oemCode: codesOf(form.oemCodes).join(', '),
+      producerCode: codesOf(form.producerCodes).join(', '),
       categoryName: mainCategories.find(item => item.id === category)?.label || existingPart?.categoryName,
-      baraFata: category === 'caroserie' && selectedSubcategory?.id === 'bara_fata' ? cleanCodes({
-        ...form.baraFata, ...(form.baraFata?.compatibilities ? { compatibilities: form.baraFata.compatibilities.filter(item => fold(item.make) && fold(item.model)) } : {}),
-      }) : null,
+      baraFata: bumper,
+      compatibleYears: form.compatibleYears,
+      compatibilities: compatible,
+      assemblyStatus: savedStatus,
       id: isEdit ? existingPart.id : form.qrCode,
       qrCode: form.qrCode,
       bodywork,
-      units: bodywork ? (specialEdited ? historicalUnits?.map(unit => ({
-        ...unit, ...(unit.originalComponents ? {} : { originalComponents: unit.components }), components: updatedEquipment,
-      })) : historicalUnits) : historicalUnits && form.baraFata !== existingPart?.baraFata
-        ? historicalUnits.map(unit => JSON.stringify(componentsOf(existingPart)) === JSON.stringify(componentsOf(form)) ? unit : {
-          ...unit, ...(unit.originalComponents ? {} : { originalComponents: unit.components }),
-          components: cleanCodes(componentsOf(form)), pdcTotal: form.baraFata?.pdcTotal,
-        })
-        : historicalUnits,
+      units: historicalUnits?.map(unit => {
+        if (!bodywork && !bumper) return unit;
+        const status = statusEdited ? { manualAssemblyStatus: manualStatus } : {};
+        if (!updatedIds.size && (!bumper || form.baraFata?.pdcTotal === existingPart.baraFata?.pdcTotal)) return { ...unit, ...status };
+        const components = unit.components.flatMap(item => updatedIds.has(item.id)
+          ? edited.has(item.id) ? [edited.get(item.id)] : [] : [item]);
+        const added = editedEquipment.filter(item => !originals.has(item.id) &&
+          !components.some(old => old.id === item.id) && !unit.soldAccessoryIds?.includes(item.id));
+        return { ...unit, ...status, originalComponents: unit.originalComponents || unit.components,
+          components: [...components, ...added], ...(bumper ? { pdcTotal: bumper.pdcTotal ?? unit.pdcTotal } : {}) };
+      }),
       category,
       subcategory: selectedSubcategory?.id || '',
       subcategoryName: selectedSubcategory?.name || '',
@@ -525,12 +628,16 @@ export default function AddPartScreen({
     return <SpecialFormPage
       id={specialId}
       title={selectedSubcategory.name || bodyworkSubcategories.find(item => item.id === specialId)?.name}
-      value={isFrontBumper ? form.baraFata : specialValue}
+      value={isFrontBumper ? { ...form.baraFata, ...identificationPatch(form) } : specialValue}
+      identification={isFrontBumper ? undefined : {
+        title: `Identificare ${(selectedSubcategory.name || bodyworkSubcategories.find(item => item.id === specialId).name).toLocaleLowerCase('ro')}`,
+        data: form, onChange: changeIdentification,
+      }}
       photos={photos}
       stockParts={stockParts}
       make={form.carMake}
       model={form.carModel}
-      onChange={value => update(isFrontBumper ? 'baraFata' : 'bodywork', value)}
+      onChange={isFrontBumper ? changeBumper : value => update('bodywork', value)}
       onBack={closeSubpage}
       onContinue={isFrontBumper ? continueFromBaraFata : closeSubpage}
     />;
@@ -718,7 +825,7 @@ export default function AddPartScreen({
             {mainCategories.map(item => (
               <CategoryTile key={item.id} art={item.id} label={item.label} selected={category === item.id}
                 onPress={() => {
-                  if (item.id === category) return;
+                  if (item.id === category) { setPage('subcategories'); return; }
                   setCategory(item.id);
                   setSelectedSubcategory(null);
                   if (item.id === 'caroserie') setPage('subcategories');
@@ -730,16 +837,11 @@ export default function AddPartScreen({
         {category ? (
           <Section title="4. Datele piesei">
             {selectedSubcategory?.id !== 'bara_fata' && <VehicleFields make={form.carMake} model={form.carModel}
-              onChange={(carMake, carModel) => setForm(current => ({
-                ...current, carMake, carModel,
-                ...rearTypeForVehicle(current, carMake, carModel),
-              }))} />}
+              onChange={(carMake, carModel) => changeIdentification({ carMake, carModel })} />}
             {(selectedSubcategory?.id === 'bara_fata' ? visibleFields : [...visibleFields, ['Cod producător', 'producerCode']]).filter(([, key]) => !['carMake', 'carModel'].includes(key)).map(([label, key]) => (
               ['oemCode', 'producerCode'].includes(key) ? <CodeList key={key} label={label}
                 values={form[key + 's'] || codesOf(form[key])}
-                onChange={values => setForm(current => ({
-                  ...current, [key + 's']: values, [key]: codesOf(values).join(', '),
-                }))}
+                onChange={values => changeIdentification({ [key + 's']: values })}
                 entries={codeEntries(stockParts)} entryLabel={form.partName}
               /> : key === 'year' ? <YearSelect key={key} label={label} value={form[key]} onChange={value => update(key, value)} /> : <Field key={key} label={label} catalog={key} entryLabel={form.partName}
                 entries={[...stockParts.map(part => part[key]), ...donorCars.map(car => car[{ carMake: 'brand', carModel: 'model' }[key] || key])].filter(value => value && (key !== 'position' || !['interior', 'exterior'].includes(fold(value))))}

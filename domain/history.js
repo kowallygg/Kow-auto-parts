@@ -1,3 +1,4 @@
+import { isAssembly, manualAssemblyStatus } from './assembly.js';
 import { identity, matchesLegacyQr, qrOf, unitsOf, validQr } from './inventory.js';
 import { matchesPart } from '../partSearch.js';
 
@@ -77,14 +78,17 @@ function restore(state, part, preferredQr, newQr, allowMerge = false) {
   const existing = state.stock.find(item => qrOf(item) === qr);
   const merge = existing && allowMerge && !newQr && String(existing.id) === String(part.id) &&
     String(existing.lotId || '') === String(part.lotId || '') && String(existing.donorCarId || '') === String(part.donorCarId || '');
-  const units = unitsOf(part);
+  const units = part.units || unitsOf(part);
   if (!validQr(qr) || (existing && activeStock(existing) && !merge) ||
     (!newQr && existing && !merge) ||
     (newQr && (state.usedQr.includes(qr) || matchesLegacyQr(state.legacyQr || [], qr)))) {
     throw new Error('QR-ul original nu este disponibil pentru această piesă. Introdu un QR nou.');
   }
   if (merge && activeStock(existing)) {
-    const combined = [...unitsOf(existing), ...units];
+    const combined = [...(existing.units || unitsOf(existing)), ...units.map(unit => {
+      const manual = unit.manualAssemblyStatus || manualAssemblyStatus(part);
+      return manual && manual !== manualAssemblyStatus(existing) ? { ...unit, manualAssemblyStatus: manual } : unit;
+    })];
     if (new Set(combined.map(unit => unit.id)).size !== combined.length) throw new Error('Unitățile se suprapun. Folosește un QR nou.');
     return { stock: state.stock.map(item => item === existing ? { ...item, quantity: combined.length, units: combined,
       returns: [...new Map([...(item.returns || []), ...(part.returns || [])].map(record => [record.saleId, record])).values()],
@@ -116,8 +120,8 @@ export function returnSale(state, id, input, now = new Date().toISOString()) {
   const reason = input.reason?.trim();
   if (!['stock', 'defect'].includes(input.destination) || !reason) throw new Error('Completează motivul și destinația returului.');
   const original = salePart(sale, state.stock);
-  const originalUnits = unitsOf(original);
-  const units = sale.units || originalUnits.map(unit => ({ ...unit, id: `retur/${sale.id}/${unit.id}` }));
+  const originalUnits = original.units || unitsOf(original);
+  const units = sale.physicalUnits || sale.units || originalUnits.map(unit => ({ ...unit, id: `retur/${sale.id}/${unit.id}` }));
   const record = { saleId: id, date: now, reason };
   const part = { ...original, units, returns: [...(original.returns || []), record] };
   const preferredQr = qrOf(part);
@@ -131,7 +135,7 @@ export function returnSale(state, id, input, now = new Date().toISOString()) {
     archivedSales: state.archivedSales.filter(item => item.id !== id), returnAudit: [entry, ...state.returnAudit] };
   if (input.destination === 'stock' && sale.accessorySource && !newQr) {
     const { unitId, component } = sale.accessorySource;
-    const source = state.stock.find(item => item.id === sale.partId && qrOf(item) === preferredQr && item.bodywork);
+    const source = state.stock.find(item => item.id === sale.partId && qrOf(item) === preferredQr && isAssembly(item));
     const sourceUnits = source && (source.units || unitsOf(source));
     const unit = sourceUnits?.find(item => item.id === unitId);
     if (!unit || unit.components.some(item => item.id === component.id)) {
@@ -139,8 +143,11 @@ export function returnSale(state, id, input, now = new Date().toISOString()) {
     }
     return { ...next, stock: state.stock.map(item => item !== source ? item : {
       ...item, returns: [...(item.returns || []), record],
-      bodywork: { ...item.bodywork, components: [...(item.bodywork.components || []).filter(row => row.id !== component.id), component] },
-      units: sourceUnits.map(row => row.id !== unitId ? row : { ...row, components: [...row.components, component] }),
+      ...(item.bodywork ? { bodywork: { ...item.bodywork, components: [...(item.bodywork.components || []).filter(row => row.id !== component.id), component] } } : {}),
+      units: sourceUnits.map(row => row.id !== unitId ? row : {
+        ...row, components: [...row.components, component],
+        soldAccessoryIds: (row.soldAccessoryIds || []).filter(componentId => componentId !== component.id),
+      }),
     }) };
   }
   if (input.destination === 'stock') return { ...next, ...restore(state, part, preferredQr, newQr, true) };

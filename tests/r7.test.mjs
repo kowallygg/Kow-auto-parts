@@ -118,3 +118,62 @@ test('un accesoriu condițional returnat cât secțiunea este dezactivată răm�
   parent.bodywork.flags[flag] = true;
   assert.equal(availableComponents(parent).some(item => item.id === 'win'), true);
 });
+
+test('R9 actualizează statusul pe unitate și reface alegerea manuală după retururile accesoriilor', async () => {
+  const { assemblyStatusLabels } = await import('../domain/assembly.js');
+  const state = stock();
+  const part = state.stock[0];
+  part.quantity = 2;
+  part.bodywork.flags[flag] = true;
+  part.bodywork.state = 'Incompletă';
+  const sellAccessory = (input, id, component) => sellPart(input, {
+    id, partId: part.id, unitPrice: 10, quantity: 1,
+    units: [{ id: `${part.id}/1`, mode: 'accessory', components: [component] }],
+  });
+  const first = sellAccessory(state, 'r9-first', 'win');
+  assert.deepEqual(assemblyStatusLabels(first.stock[0]), ['Incompletă']);
+  const second = sellAccessory(first, 'r9-last', 'mod');
+  assert.deepEqual(assemblyStatusLabels(second.stock[0]), ['Goală', 'Incompletă']);
+  assert.ok(matchesPart(second.stock[0], 'goala'));
+  assert.ok(!matchesPart(second.stock[0], 'completa'));
+  assert.equal(second.stock[0].quantity, 2);
+  assert.equal(second.drafts.length, 0);
+  const once = returnSale(second, 'r9-last', returnInput);
+  const twice = returnSale(once, 'r9-first', returnInput);
+  assert.deepEqual(assemblyStatusLabels(twice.stock[0]), ['Incompletă']);
+  assert.equal(twice.stock[0].bodywork.state, 'Incompletă');
+  assert.deepEqual(availableComponents(twice.stock[0]).map(item => item.id).sort(), ['mod', 'mod', 'win', 'win']);
+  assert.throws(() => returnSale(twice, 'r9-first', returnInput), /deja/);
+});
+
+test('R9 păstrează Bară față completă fără bife și permite vânzarea și returul accesoriului', async () => {
+  const { assemblyStatusLabels } = await import('../domain/assembly.js');
+  const state = stock();
+  const part = { id: 'B', qrCode: 'B', category: 'caroserie', subcategory: 'bara_fata', quantity: 1,
+    baraFata: { type: 'completa', components: [] } };
+  assert.deepEqual(assemblyStatusLabels(part), ['Completă']);
+  assert.deepEqual(assemblyStatusLabels({ id: 'G', subcategory: 'geamuri', bodywork: { id: 'geamuri', flags: { 'Geam dublu': true } } }), []);
+  part.baraFata.components = [modulePart];
+  state.stock = [part];
+  const sold = sellPart(state, { id: 'r9-bumper', partId: 'B', unitPrice: 5, quantity: 1,
+    units: [{ id: 'B/1', mode: 'accessory', components: ['mod'] }] });
+  assert.equal(sold.stock[0].quantity, 1);
+  assert.deepEqual(assemblyStatusLabels(sold.stock[0]), ['Goală']);
+  assert.deepEqual(assemblyStatusLabels(sold.sales[0].originalPart), []);
+  const returned = returnSale(sold, 'r9-bumper', returnInput);
+  assert.deepEqual(assemblyStatusLabels(returned.stock[0]), ['Completă']);
+  assert.deepEqual(availableComponents(returned.stock[0]), [modulePart]);
+  const all = sellPart(returned, { id: 'r9-all', partId: 'B', quantity: 1, unitPrice: 10 });
+  assert.equal(all.stock[0].quantity, 0);
+});
+
+test('R9 păstrează baza returnată ca Goală când accesoriile au rămas în De postat', async () => {
+  const { assemblyStatusLabels } = await import('../domain/assembly.js');
+  const state = stock();
+  state.stock[0].bodywork.flags[flag] = true;
+  const sold = sale(state, 'bare');
+  const restored = returnSale(sold, 'sale', returnInput);
+  assert.deepEqual(assemblyStatusLabels(restored.stock[0]), ['Goală']);
+  assert.equal(restored.drafts.length, 2);
+  assert.deepEqual(restored.drafts.flatMap(assemblyStatusLabels), []);
+});

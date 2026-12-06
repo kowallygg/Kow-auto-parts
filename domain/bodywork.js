@@ -19,7 +19,6 @@ export function bodyworkDetails(data) {
     isEquipmentActive({ when: data.flagConditions[label] }, data));
   return [
     ...Object.entries(data.fields || {}).filter(([, value]) => value),
-    ...(data.state ? [['Stare bară', data.state]] : []),
     ...visible.map(label => [label, 'Da']),
     ...(data.years?.length ? [['Ani compatibili', data.years.join(', ')]] : []),
     ...(data.compatibilities || []).filter(item => item.make && item.model).map(item => ['Compatibilitate', `${item.make} ${item.model}`]),
@@ -31,6 +30,7 @@ export function editableBodywork(part) {
   const unit = part.units?.[0];
   if (!unit) return saved || (part.components?.length ? { id: part.subcategory, schemaVersion: 1, components: part.components } : undefined);
   const base = saved || { id: part.subcategory, schemaVersion: 1 };
-  const inactive = (base.components || []).filter(item => base.state === 'Goală' || !isEquipmentActive(item, base));
-  return { ...base, components: [...unit.components, ...inactive.filter(item => !unit.components.some(component => component.id === item.id))] };
+  const inactive = (base.components || []).filter(item => !(unit.soldAccessoryIds || []).includes(item.id) &&
+    (base.state === 'Goală' || !isEquipmentActive(item, base)));
+  return { ...base, state: unit.manualAssemblyStatus || base.state, components: [...unit.components, ...inactive.filter(item => !unit.components.some(component => component.id === item.id))] };
 }

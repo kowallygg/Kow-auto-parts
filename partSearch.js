@@ -1,3 +1,4 @@
+import { assemblyStatusLabels, assemblyStatuses } from './domain/assembly.js';
 import { bodyworkDetails, enabledLabels } from './domain/bodywork.js';
 import { codesOf, componentLabel, availableComponents, fold, normalizeQr, validQr } from './domain/inventory.js';
 
@@ -38,10 +39,14 @@ export const getPartSearchMatches = (part, query) => {
     (compactCode(normalized) && compactCode(item.value).includes(compactCode(normalized))));
 };
 export const matchesPart = (part, query) => {
+  const statusQuery = assemblyStatuses.find(status => fold(status) === fold(query));
+  const statuses = assemblyStatusLabels(part);
+  if (statusQuery && statuses.includes(statusQuery)) return true;
   const values = ['partName', 'id', 'carMake', 'carModel', 'engine', 'year', 'category', 'subcategoryName', 'position',
-    'transmissionType', 'wheelType', 'tireSize', 'location', 'car', 'diameter', 'rimWidth', 'offset', 'pcd', 'axlePosition'];
+    'transmissionType', 'wheelType', 'tireSize', 'location', 'car', 'diameter', 'rimWidth', 'offset', 'pcd', 'axlePosition', 'color'];
   const names = availableComponents(part).flatMap(item => [componentLabel(item), ...enabledLabels(item.attributes)]);
   names.push(...bodyworkDetails(part.bodywork).flat(), ...enabledLabels(part.accessoryAttributes));
+  if (!statusQuery) names.push(...statuses);
   names.push(...(part.compatibilities || []).map(item => `${item.make || ''} ${item.model || ''}`));
   return fold([...values.map(key => part[key]), ...names].filter(Boolean).join(' ')).includes(fold(query)) || getPartSearchMatches(part, query).length > 0;
 };

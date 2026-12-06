@@ -1,4 +1,5 @@
-import { bodyworkEquipment, editableBodywork } from './bodywork.js';
+import { EMPTY, isAssembly, legacyAssemblyType, manualAssemblyStatus, markAccessoriesRemoved, unitAssemblyStatus } from './assembly.js';
+import { bodyworkEquipment, editableBodywork, isEquipmentActive } from './bodywork.js';
 import { groupQuantity, isPdc } from './pdc.js';
 
 export const fold = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
@@ -45,7 +46,8 @@ export function componentsOf(part) {
 
 export const componentLabel = item => item.position && !fold(item.name).endsWith(fold(item.position))
   ? `${item.name} · ${item.position}` : item.name;
-export const availableComponents = part => Array.isArray(part.units) ? unitsOf(part).flatMap(unit => unit.components) : componentsOf(part);
+export const availableComponents = part => Array.isArray(part.units) ? unitsOf(part).flatMap(unit => unit.components)
+  : manualAssemblyStatus(part) === EMPTY ? [] : componentsOf(part);
 export const allPartPhotos = part => [...new Set([...(part.photos || []), ...availableComponents(part).flatMap(item => item.photos || [])])];
 export const qrOf = item => normalizeQr(item.qrCode || item.partId || item.id);
 
@@ -78,13 +80,14 @@ export function putPart(state, part, { editId, draftId } = {}) {
 }
 
 export function unitsOf(part) {
-  if (Array.isArray(part.units)) return part.bodywork ? part.units.map(unit => ({
-    ...unit, components: bodyworkEquipment({ ...part.bodywork, components: unit.components }),
-  })) : part.units;
+  if (Array.isArray(part.units)) return part.units.map(unit => ({
+    ...unit, components: unitAssemblyStatus(part, unit) === EMPTY ? []
+      : part.bodywork ? unit.components.filter(item => isEquipmentActive(item, part.bodywork)) : unit.components,
+  }));
   return Array.from({ length: Number(part.quantity ?? 1) || 0 }, (_, index) => ({
     id: `${part.id}/${index + 1}`,
     label: `Unitatea ${index + 1}`,
-    components: componentsOf(part),
+    components: manualAssemblyStatus(part) === EMPTY ? [] : componentsOf(part),
   }));
 }
 
@@ -96,6 +99,7 @@ function componentPart(part, component, unitId) {
     ...(component.attributes ? { accessoryAttributes: component.attributes } : {}),
     oemCode: (component.codes || []).join(', '), oemCodes: component.codes || [], producerCode: '', producerCodes: [],
     photos: component.photos || [], type: undefined,
+    assemblyStatus: undefined,
     quantity: isPdc(component) ? groupQuantity(component) : component.quantity || 1,
     price: '', position: component.position || part.position,
     compatibility: part.compatibility || (part.bodywork?.years ? { years: part.bodywork.years } : undefined) ||
@@ -120,9 +124,11 @@ export function sellPart(state, request) {
       picks.length !== request.quantity || new Set(picks.map(unit => unit.id)).size !== picks.length ||
       (unordered && request.quantity > units.length)) throw new Error('Verifică unitățile, cantitatea și prețul.');
   const accessoryOnly = picks.some(pick => pick.mode === 'accessory');
-  if (accessoryOnly && (!part.bodywork || picks.length !== 1 || picks[0].components?.length !== 1)) {
+  if (accessoryOnly && (!isAssembly(part) || picks.length !== 1 || picks[0].components?.length !== 1)) {
     throw new Error('Selectează un singur accesoriu de pe o unitate.');
   }
+  const physicalUnits = part.units || units.map(unit => part.bodywork
+    ? { ...unit, components: part.bodywork.components || unit.components } : unit);
   const drafts = [];
   const soldUnits = picks.map(pick => {
     const unit = units.find(unit => unit.id === pick.id);
@@ -138,13 +144,22 @@ export function sellPart(state, request) {
       const id = `${request.id}/${drafts.length + 1}`;
       drafts.push({ ...componentPart(part, component, unit.id), id, saleId: request.id });
     }
+    const physical = physicalUnits.find(row => row.id === unit.id) || unit;
+    if (pick.mode === 'complete') return physical;
+    const removed = unit.components.filter(item => !kept.includes(item));
+    return isAssembly(part) ? markAccessoriesRemoved(physical, removed,
+      physical.components.filter(item => !removed.some(row => row.id === item.id))) : { ...unit, components: kept };
+  });
+  const soldVisible = accessoryOnly ? soldUnits : soldUnits.map((unit, index) => {
+    const visible = units.find(row => row.id === unit.id).components;
+    const kept = picks[index].mode === 'complete' ? visible : visible.filter(item => picks[index].components?.includes(item.id) && picks[index].mode !== 'bare');
     return { ...unit, components: kept };
   });
   const accessory = accessoryOnly ? soldUnits[0].components[0] : null;
   const sourceUnitId = accessoryOnly ? soldUnits[0].id : null;
-  const remaining = accessoryOnly ? units.map(unit => unit.id === sourceUnitId
-    ? { ...unit, components: unit.components.filter(item => item.id !== accessory.id) } : unit)
-    : units.filter(unit => !picks.some(pick => pick.id === unit.id));
+  const remaining = accessoryOnly ? physicalUnits.map(unit => unit.id === sourceUnitId
+    ? markAccessoriesRemoved(unit, [accessory], unit.components.filter(item => item.id !== accessory.id)) : unit)
+    : physicalUnits.filter(unit => !picks.some(pick => pick.id === unit.id));
   const currency = part.currency || String(part.price || '').match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON';
   const exchangeRate = currency === 'RON' ? 1 : Number(request.exchangeRate);
   if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) throw new Error('Curs valutar invalid.');
@@ -155,8 +170,11 @@ export function sellPart(state, request) {
       accessorySource: { unitId: sourceUnitId, component: accessory },
       partName: componentLabel(accessory),
       originalPart: { ...componentPart(part, accessory, sourceUnitId), qrCode: qrOf(part), quantity: 1 },
-    } : { originalPart: { ...part, units: units.filter(unit => picks.some(pick => pick.id === unit.id)), quantity: soldUnits.length } }),
-    units: accessoryOnly ? undefined : soldUnits, quantity: soldUnits.length, total, totalRon: Math.round(total * exchangeRate * 100) / 100, exchangeRate,
+    } : { originalPart: { ...part, units: physicalUnits.filter(unit => picks.some(pick => pick.id === unit.id)), quantity: soldUnits.length } }),
+    units: accessoryOnly ? undefined : soldVisible,
+    ...(!accessoryOnly && soldUnits.some((unit, index) => unit.components.length !== soldVisible[index].components.length)
+      ? { physicalUnits: soldUnits } : {}),
+    quantity: soldUnits.length, total, totalRon: Math.round(total * exchangeRate * 100) / 100, exchangeRate,
     originalUnitPrice: accessoryOnly ? undefined : Number(String(part.price || '0').match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(',', '.') || 0),
     unitPrice: price, currency, qrCode: qrOf(part), lotId: part.lotId || state.donorCars?.find(car => car.id === part.donorCarId)?.lotId || null, donorCarId: part.donorCarId || null,
     date: request.date || new Date().toISOString(),
@@ -170,11 +188,14 @@ export function sellPart(state, request) {
 export function asNewStock(part, clearDefect = true) {
   const { returns, parentQr, parentUnitId, returnedAt, returnReason, returnDestination, units, ...data } = part;
   const unit = units?.[0];
-  const equipment = part.bodywork ? { bodywork: editableBodywork(part) } : unit ? {
-    ...(part.baraFata ? { baraFata: { ...part.baraFata, components: unit.components, pdcTotal: unit.pdcTotal ?? part.baraFata.pdcTotal } }
-      : { components: unit.components }),
-  } : {};
-  return { ...data, ...equipment, id: '', qrCode: '', condition: clearDefect ? 'Stare bună' : part.condition, defectDetails: clearDefect ? '' : part.defectDetails, dateAdded: '' };
+  const assemblyStatus = unitAssemblyStatus(part, unit);
+  const equipment = part.bodywork ? { bodywork: {
+    ...editableBodywork(part), ...(assemblyStatus ? { state: assemblyStatus } : {}),
+  } } : part.baraFata ? { baraFata: {
+    ...part.baraFata, type: legacyAssemblyType(assemblyStatus),
+    ...(unit ? { components: unit.components, pdcTotal: unit.pdcTotal ?? part.baraFata.pdcTotal } : {}),
+  } } : unit ? { components: unit.components } : {};
+  return { ...data, ...equipment, assemblyStatus, id: '', qrCode: '', condition: clearDefect ? 'Stare bună' : part.condition, defectDetails: clearDefect ? '' : part.defectDetails, dateAdded: '' };
 }
 
 export function stockSummary(parts) {
