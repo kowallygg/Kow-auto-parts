@@ -2,7 +2,7 @@ import React from 'react';
 import BodyworkFields from './BodyworkFields';
 
 export const schema = {
-  id: 'aripa_fata', extras: true, compatibility: true,
+  id: 'aripa_fata', extras: true, facelift: true, compatibility: true,
   fields: [
     { name: 'Material', options: ['Plastic', 'Metal', 'Aluminiu'] },
   ],

@@ -29,6 +29,7 @@ export const partAssets = {
   'geamuri': local(require('../assets/ruby/geamuri.webp')),
   'trapa_panoramic': local(require('../assets/ruby/trapa_panoramic.webp')),
   'oglinzi': local(require('../assets/ruby/oglinzi.webp')),
+  trager: { source: require('../assets/ruby/trager.webp'), provenance: 'Pictogramă furnizată pentru proiect', license: 'Furnizată de utilizator' },
   'faruri': local(require('../assets/ruby/faruri.webp')),
   'stopuri': local(require('../assets/ruby/stopuri.webp')),
   'maner': local(require('../assets/ruby/maner.webp')),

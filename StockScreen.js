@@ -1,3 +1,4 @@
+import { ensembleState } from './domain/ensemble';
 import { Highlight } from './components/PartSearchHighlight';
 import VehicleFields from './components/VehicleFields';
 import PageScroll from './components/PageScroll';
@@ -8,11 +9,11 @@ import { theme } from './config/theme';
 import { fold, qrOf, stockSummary } from './domain/inventory';
 import { matchesPart } from './partSearch';
 
-export default function StockScreen({ stockParts = [], onOpenPart, scopeLabel }) {
+export default function StockScreen({ stockParts = [], onOpenPart, scopeLabel, assemblyStock = stockParts, showAccessoryRows = true }) {
   const [query, setQuery] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [[make, model], setVehicle] = useState(['', '']);
-  const visible = stockParts.filter(part => matchesPart(part, query) &&
+  const visible = stockParts.filter(part => (showAccessoryRows || !part.componentSource || !!query.trim()) && matchesPart(part, query) &&
     (!fold(make) || fold(part.baraFata?.carMake || part.carMake) === fold(make)) &&
     (!fold(model) || fold(part.baraFata?.carModel || part.carModel) === fold(model)));
   const { values, quantity } = stockSummary(visible);
@@ -32,15 +33,20 @@ export default function StockScreen({ stockParts = [], onOpenPart, scopeLabel })
     </View>
       {!visible.length && <Text style={{ padding: 12 }}>{stockParts.length ? 'Nu am găsit nicio piesă.' : 'Nu există piese active în stoc.'}</Text>}
       {visible.map(part => <InventoryCard key={part.id} part={part} query={query} searchVisible={[
-          { label: 'Cod QR', value: qrOf(part) }, { label: 'Locație', value: part.location },
+          { label: 'Cod QR', value: part.assemblyParentId ? part.qrCode : qrOf(part) }, { label: 'Locație', value: part.location },
           { label: 'Cod producător', value: part.producerCode }, { label: 'Cod vopsea', value: part.baraFata?.colorCode || part.colorCode },
         ]} quantity={part.quantity ?? 1} onOpen={() => onOpenPart?.(part)}
         side={<Price label="Preț vânzare">{part.price}</Price>}
         footer={<View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 5 }}>
-          <Info icon="scan">QR: <Highlight value={qrOf(part)} query={query} compact /></Info>
+          <Info icon="scan">QR: <Highlight value={part.assemblyParentId ? part.qrCode || '—' : qrOf(part)} query={part.assemblyParentId && !part.qrCode ? '' : query} compact /></Info>
           <Info icon="pin" color={theme.ruby}><Highlight value={part.location || 'Locație nespecificată'} query={part.location ? query : ''} /></Info>
           <Status>În stoc</Status>
         </View>}>
+        {part.assemblyParentId && <Info icon="box">{(() => {
+          const parent = assemblyStock.find(item => item.id === part.assemblyParentId);
+          return parent ? `Ansamblu: ${parent.partName} · QR ${parent.qrCode || '—'}` : 'Componentă de ansamblu';
+        })()}</Info>}
+        {part.ensemble && <Info icon="box">{ensembleState(assemblyStock, part).incomplete ? 'Ansamblu incomplet' : 'Ansamblu complet'}</Info>}
         {!!part.producerCode && <Info icon="barcode">Producător: <Highlight value={part.producerCode} query={query} compact /></Info>}
         {!!(part.baraFata?.colorCode || part.colorCode) && <Info icon="barcode">Cod vopsea: <Highlight value={part.baraFata?.colorCode || part.colorCode} query={query} compact /></Info>}
       </InventoryCard>)}

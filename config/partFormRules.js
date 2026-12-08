@@ -1,4 +1,4 @@
-const unpainted = new Set(['carenaj', 'scuturi', 'grila', 'geamuri', 'trapa_panoramic', 'parbriz', 'luneta']);
+const unpainted = new Set(['carenaj', 'scuturi', 'grila', 'geamuri', 'trapa_panoramic', 'parbriz', 'luneta', 'faruri', 'stopuri', 'trager']);
 export const hasPaintFields = id => !unpainted.has(id);
 
 export function fixedPartPosition(id, bodywork) {

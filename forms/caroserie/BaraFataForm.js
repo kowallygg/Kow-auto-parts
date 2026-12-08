@@ -9,7 +9,7 @@ import { codeEntries } from '../../partSearch';
 import QuantityStep from '../../components/QuantityStep';
 import { groupQuantity, isPdc, pdcName } from '../../domain/pdc';
 import SmartInput from '../../components/SmartInput';
-import ComponentForm from '../../components/ComponentForm';
+import ComponentForm, { EquipmentFrame } from '../../components/ComponentForm';
 import { AssemblyStatus, FormCard, FormCheckbox, IdentificationFields } from '../../components/SpecialFormFields';
 import { EMPTY, legacyAssemblyType, manualAssemblyStatus } from '../../domain/assembly';
 import { presetPosition } from '../../config/accessoryPositions';
@@ -89,7 +89,7 @@ export default function BaraFataForm({ value, onChange, stockParts = [], photos 
       const current = components.filter(item => fold(item.group || item.name) === fold(name));
       const checked = current.length > 0;
       const remove = () => updateComponents(components.filter(item => !current.includes(item)));
-      return <View key={name}>
+      return <EquipmentFrame key={name} active={checked}>
         <FormCheckbox label={name} checked={checked} onPress={() => {
           if (!checked) updateComponents([...components, freshComponent(name)]);
           else Alert.alert('Elimină dotarea?', 'Codurile și asocierile completate pentru această dotare vor fi scoase din formular.', [
@@ -98,11 +98,10 @@ export default function BaraFataForm({ value, onChange, stockParts = [], photos 
         }} />
         {checked && name === pdcName && <QuantityStep label="Total senzori PDC" value={pdcTotal}
           onChange={value => update('pdcTotal', value)} />}
-        {current.map((item, index) => <ComponentForm formId="bara_fata" key={item.id} item={item} index={index} pdcTotal={pdcTotal} occupied={pdcGroups.filter(group => group.id !== item.id).flatMap(group => group.positions || [])} codeEntries={suggestions} parentPhotos={photos}
+        {current.map((item, index) => <ComponentForm onAdd={index === current.length - 1 ? () => updateComponents([...components, freshComponent(name)]) : undefined} formId="bara_fata" key={item.id} item={item} index={index} pdcTotal={pdcTotal} occupied={pdcGroups.filter(group => group.id !== item.id).flatMap(group => group.positions || [])} codeEntries={suggestions} parentPhotos={photos}
           onChange={next => updateComponents(components.map(old => old.id === item.id ? next : old))}
           onRemove={() => updateComponents(components.filter(old => old.id !== item.id))} />)}
-        {checked && <IconButton icon="add" label={name === pdcName ? "+ Adaugă grup" : "+ Adaugă exemplar"} onPress={() => updateComponents([...components, freshComponent(name)])} />}
-      </View>;
+      </EquipmentFrame>;
     })}
     {controls}
   </FormCard>;

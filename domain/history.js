@@ -1,5 +1,6 @@
+import { findComponent, restoreComponent } from './componentTree.js';
 import { isAssembly, manualAssemblyStatus } from './assembly.js';
-import { identity, matchesLegacyQr, qrOf, unitsOf, validQr } from './inventory.js';
+import { identity, matchesLegacyQr, positionedPartSide, qrOf, unitsOf, validQr } from './inventory.js';
 import { matchesPart } from '../partSearch.js';
 
 export const thirtyDays = 30 * 24 * 60 * 60 * 1000;
@@ -134,18 +135,20 @@ export function returnSale(state, id, input, now = new Date().toISOString()) {
   const next = { ...state, sales: state.sales.filter(item => item.id !== id),
     archivedSales: state.archivedSales.filter(item => item.id !== id), returnAudit: [entry, ...state.returnAudit] };
   if (input.destination === 'stock' && sale.accessorySource && !newQr) {
-    const { unitId, component } = sale.accessorySource;
+    const { unitId, component, componentParentId } = sale.accessorySource;
     const source = state.stock.find(item => item.id === sale.partId && qrOf(item) === preferredQr && isAssembly(item));
     const sourceUnits = source && (source.units || unitsOf(source));
     const unit = sourceUnits?.find(item => item.id === unitId);
-    if (!unit || unit.components.some(item => item.id === component.id)) {
+    if (!unit || findComponent(unit.components, component.id) || componentParentId && !findComponent(unit.components, componentParentId)) {
       throw new Error('Accesoriul nu poate reveni pe unitatea originală. Folosește un QR nou.');
     }
     return { ...next, stock: state.stock.map(item => item !== source ? item : {
       ...item, returns: [...(item.returns || []), record],
-      ...(item.bodywork ? { bodywork: { ...item.bodywork, components: [...(item.bodywork.components || []).filter(row => row.id !== component.id), component] } } : {}),
+      ...(item.bodywork?.activeSlots ? { position: positionedPartSide(item.subcategory,
+        restoreComponent(unit.components, component, componentParentId).filter(row => !row.slot || item.bodywork.activeSlots.includes(row.slot))) } : {}),
+      ...(item.bodywork ? { bodywork: { ...item.bodywork, components: restoreComponent(item.bodywork.components || [], component, componentParentId) } } : {}),
       units: sourceUnits.map(row => row.id !== unitId ? row : {
-        ...row, components: [...row.components, component],
+        ...row, components: restoreComponent(row.components, component, componentParentId),
         soldAccessoryIds: (row.soldAccessoryIds || []).filter(componentId => componentId !== component.id),
       }),
     }) };

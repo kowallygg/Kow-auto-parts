@@ -30,11 +30,10 @@ const editableByForm = {
     'Lumini de poziție', 'Side Marker', 'Catadioptri', 'Spălătoare faruri', 'Capace spălătoare faruri', 'Suporturi spălătoare',
     'Suport lateral bară', 'Ghidaje aer laterale'],
   bara_spate: ['Ornament evacuare', 'Bandou bară spate', 'Ornament cromat', 'Scut inferior', 'Scut inferior bară spate', 'Ghidaje laterale'],
-  aripa_fata: ['Suport', 'Ornament cromat', 'Conductă de aer'],
+  aripa_fata: ['Suport'],
   carenaj: ['Conductă răcire frâne'],
   capota: ['Duze spălare parbriz', 'Amortizor capotă'],
-  portbagaj: ['Amortizor hayon', 'Amortizor electric hayon', 'Duză spălare lunetă', 'Iluminare număr înmatriculare'],
-  usa: ['Difuzor normal', 'Difuzor bass', 'Difuzor medii', 'Tweeter'],
+  portbagaj: ['Amortizor hayon', 'Amortizor electric hayon', 'Iluminare număr înmatriculare'],
 };
 
 export const editableAccessoryPosition = (formId, name) => !!editableByForm[formId]?.includes(name);

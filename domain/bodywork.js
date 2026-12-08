@@ -1,4 +1,5 @@
 export function isEquipmentActive(item, data) {
+  if (item.slot && Array.isArray(data.activeSlots) && !data.activeSlots.includes(item.slot)) return false;
   const rule = item.when;
   if (!rule) return true;
   if (rule.flag) return data.flags?.[rule.flag] === true;

@@ -111,6 +111,7 @@ export const bodyworkSubcategories = [
   { id: 'geamuri', name: 'Geamuri' },
   { id: 'trapa_panoramic', name: 'Trapă / Plafon panoramic' },
   { id: 'oglinzi', name: 'Oglinzi exterioare' },
+  { id: 'trager', name: 'Trager' },
   { id: 'faruri', name: 'Faruri' },
   { id: 'stopuri', name: 'Stopuri' },
   { id: 'maner', name: 'Mâner exterior' },

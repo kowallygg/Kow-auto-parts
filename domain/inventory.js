@@ -1,3 +1,4 @@
+import { availableSlots, findComponent, flattenComponents, removeComponent } from './componentTree.js';
 import { EMPTY, isAssembly, legacyAssemblyType, manualAssemblyStatus, markAccessoriesRemoved, unitAssemblyStatus } from './assembly.js';
 import { bodyworkEquipment, editableBodywork, isEquipmentActive } from './bodywork.js';
 import { groupQuantity, isPdc } from './pdc.js';
@@ -46,8 +47,8 @@ export function componentsOf(part) {
 
 export const componentLabel = item => item.position && !fold(item.name).endsWith(fold(item.position))
   ? `${item.name} · ${item.position}` : item.name;
-export const availableComponents = part => Array.isArray(part.units) ? unitsOf(part).flatMap(unit => unit.components)
-  : manualAssemblyStatus(part) === EMPTY ? [] : componentsOf(part);
+export const availableComponents = part => flattenComponents(Array.isArray(part.units) ? unitsOf(part).flatMap(unit => unit.components)
+  : manualAssemblyStatus(part) === EMPTY ? [] : componentsOf(part));
 export const allPartPhotos = part => [...new Set([...(part.photos || []), ...availableComponents(part).flatMap(item => item.photos || [])])];
 export const qrOf = item => normalizeQr(item.qrCode || item.partId || item.id);
 
@@ -67,13 +68,15 @@ export function putPart(state, part, { editId, draftId } = {}) {
   const old = state.stock.find(item => item.id === editId);
   if (editId && !old) throw new Error('Piesa nu mai există.');
   if (draftId && !state.drafts.some(item => item.id === draftId)) throw new Error('Ciorna a fost deja publicată.');
-  if (!validQr(qr) || (qrOf(old || {}) !== qr && (state.usedQr.includes(qr) || matchesLegacyQr(state.legacyQr || [], qr)))) throw new Error('Cod QR invalid sau deja utilizat.');
-  const saved = { ...part, id: editId || part.id, qrCode: qr };
+  if ((!validQr(qr) && !old?.assemblyParentId) || (validQr(qr) && qrOf(old || {}) !== qr && state.drafts.find(item => item.id === draftId)?.reservedQr !== qr && (state.usedQr.includes(qr) || matchesLegacyQr(state.legacyQr || [], qr)))) throw new Error('Cod QR invalid sau deja utilizat.');
+  const draft = state.drafts.find(item => item.id === draftId);
+  const { assemblyDraft, reservedQr, ...data } = part;
+  const saved = { ...data, id: editId || (draft?.assemblyDraft ? draft.id : part.id), qrCode: qr };
   if (old && Number(old.quantity ?? 1) !== Number(saved.quantity)) throw new Error('Cantitatea unei piese existente se modifică prin vânzare.');
   return {
     ...state,
     stock: old ? state.stock.map(item => item.id === editId ? saved : item) : [saved, ...state.stock],
-    usedQr: [...new Set([...state.usedQr, qr])],
+    usedQr: validQr(qr) ? [...new Set([...state.usedQr, qr])] : state.usedQr,
     drafts: state.drafts.filter(item => item.id !== draftId),
     lastPart: { ...saved, photos: [], qrCode: '', id: '' },
   };
@@ -94,11 +97,17 @@ export function unitsOf(part) {
 function componentPart(part, component, unitId) {
   return {
     ...part, qrCode: '', parentQr: qrOf(part), parentUnitId: unitId,
-    partName: componentLabel(component), subcategory: component.group || component.id,
-    subcategoryName: component.group || component.name, baraFata: null, bodywork: null, units: undefined, components: [],
-    ...(component.attributes ? { accessoryAttributes: component.attributes } : {}),
+    ...(component.slot ? { id: component.id } : {}),
+    physicalId: component.physicalId || `${unitId}/${component.id}`,
+    partName: component.slot ? `${part.partName} – ${component.slot}` : componentLabel(component),
+    subcategory: component.slot ? part.subcategory : component.group || component.id,
+    subcategoryName: component.slot ? part.subcategoryName : component.group || component.name,
+    baraFata: null, bodywork: null, units: undefined, components: component.components || [],
+    assemblyParentId: undefined, assemblySlot: undefined, ensemble: undefined,
+    discriminator: component.slot ? 'individual-position' : undefined,
+    ...(component.attributes || component.flags ? { accessoryAttributes: { ...component.attributes, ...component.flags } } : {}),
     speakerModel: component.speakerModel,
-    oemCode: (component.codes || []).join(', '), oemCodes: component.codes || [], producerCode: '', producerCodes: [],
+    oemCode: (component.codes || []).join(', '), oemCodes: component.codes || [], producerCode: (component.producerCodes || []).join(', '), producerCodes: component.producerCodes || [],
     photos: component.photos || [], type: undefined,
     assemblyStatus: undefined,
     quantity: isPdc(component) ? groupQuantity(component) : component.quantity || 1,
@@ -109,6 +118,29 @@ function componentPart(part, component, unitId) {
     ...(part.bodywork?.compatibilities ? { compatibilities: part.bodywork.compatibilities } : {}),
     observations: [part.observations, component.details].filter(Boolean).join('\n'),
   };
+}
+
+export function positionedPartSide(subcategory, components) {
+  const slots = availableSlots(components);
+  return subcategory === 'stopuri' ? ['Stânga', 'Dreapta'].filter(side => slots.some(slot => fold(slot).includes(fold(side)))) : slots;
+}
+
+export function projectedAccessories(part) {
+  if (!part.assemblyParentId && !['stopuri', 'maner', 'ornament', 'bandou'].includes(part.subcategory)) return [];
+  return unitsOf(part).flatMap(unit => flattenComponents(unit.components).map(component => {
+    const row = componentPart(part, component, unit.id);
+    return { ...row, id: row.physicalId, assemblyParentId: part.id, assemblySlot: component.slot || component.name,
+      componentSource: { partId: part.id, unitId: unit.id, componentId: component.id },
+      category: part.category, subcategory: part.subcategory, subcategoryName: part.subcategoryName,
+    };
+  }));
+}
+
+export function positionedDescription(part) {
+  if (!['stopuri', 'maner', 'ornament', 'bandou'].includes(part.subcategory)) return '';
+  const slots = [...new Set(availableComponents(part).filter(item => item.slot).map(item => item.slot))];
+  const type = part.bodywork?.fields?.Montaj || part.bodywork?.fields?.['Tip ornament'] || part.bodywork?.fields?.['Tip bandou'];
+  return [type, slots.join(', ') || (part.discriminator ? part.position : '')].filter(Boolean).join(' · ');
 }
 
 export function sellPart(state, request) {
@@ -135,12 +167,12 @@ export function sellPart(state, request) {
     const unit = units.find(unit => unit.id === pick.id);
     if (!unit) throw new Error('O unitate selectată nu mai este în stoc.');
     if (!['complete', 'bare', 'partial', 'accessory'].includes(pick.mode)) throw new Error('Mod de vânzare invalid.');
-    if (['partial', 'accessory'].includes(pick.mode) && (!pick.components?.length || pick.components.some(id => !unit.components.some(item => item.id === id)))) {
+    if (['partial', 'accessory'].includes(pick.mode) && (!pick.components?.length || pick.components.some(id => !(pick.mode === 'accessory' ? findComponent(unit.components, id) : unit.components.some(item => item.id === id))))) {
       throw new Error('Verifică accesoriile selectate.');
     }
     const kept = pick.mode === 'complete' ? unit.components : pick.mode === 'bare' ? []
       : unit.components.filter(item => pick.components?.includes(item.id));
-    if (accessoryOnly) return { ...unit, components: kept };
+    if (accessoryOnly) return { ...unit, components: [findComponent(unit.components, pick.components[0]).item] };
     for (const component of unit.components.filter(item => !kept.includes(item))) {
       const id = `${request.id}/${drafts.length + 1}`;
       drafts.push({ ...componentPart(part, component, unit.id), id, saleId: request.id });
@@ -159,7 +191,7 @@ export function sellPart(state, request) {
   const accessory = accessoryOnly ? soldUnits[0].components[0] : null;
   const sourceUnitId = accessoryOnly ? soldUnits[0].id : null;
   const remaining = accessoryOnly ? physicalUnits.map(unit => unit.id === sourceUnitId
-    ? markAccessoriesRemoved(unit, [accessory], unit.components.filter(item => item.id !== accessory.id)) : unit)
+    ? markAccessoriesRemoved(unit, [accessory], removeComponent(unit.components, accessory.id)) : unit)
     : physicalUnits.filter(unit => !picks.some(pick => pick.id === unit.id));
   const currency = part.currency || String(part.price || '').match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON';
   const exchangeRate = currency === 'RON' ? 1 : Number(request.exchangeRate);
@@ -168,8 +200,9 @@ export function sellPart(state, request) {
   const sale = {
     ...request,
     ...(accessoryOnly ? {
-      accessorySource: { unitId: sourceUnitId, component: accessory },
-      partName: componentLabel(accessory),
+      accessorySource: { unitId: sourceUnitId, component: accessory,
+        componentParentId: findComponent(units.find(unit => unit.id === sourceUnitId).components, accessory.id).parent },
+      partName: accessory.slot ? `${part.partName} – ${accessory.slot}` : componentLabel(accessory),
       originalPart: { ...componentPart(part, accessory, sourceUnitId), qrCode: qrOf(part), quantity: 1 },
     } : { originalPart: { ...part, units: physicalUnits.filter(unit => picks.some(pick => pick.id === unit.id)), quantity: soldUnits.length } }),
     units: accessoryOnly ? undefined : soldVisible,
@@ -181,7 +214,10 @@ export function sellPart(state, request) {
     date: request.date || new Date().toISOString(),
   };
   return {
-    ...state, stock: state.stock.map(item => item.id === part.id ? { ...item, units: remaining, quantity: remaining.length } : item),
+    ...state, stock: state.stock.map(item => item.id === part.id ? { ...item, units: remaining, quantity: remaining.length,
+      ...(part.bodywork?.activeSlots ? { position: positionedPartSide(part.subcategory,
+        remaining.flatMap(unit => unit.components.filter(component => isEquipmentActive(component, part.bodywork)))) } : {}),
+    } : item),
     sales: [sale, ...state.sales], drafts: [...drafts, ...state.drafts], usedQr: [...new Set([...state.usedQr, sale.qrCode])],
   };
 }
@@ -203,6 +239,7 @@ export function stockSummary(parts) {
   const values = {};
   let quantity = 0;
   for (const part of parts) {
+    if (part.assemblyParentId) continue;
     const units = Number(part.quantity ?? 1);
     const raw = String(part.price || '');
     const currency = part.currency || raw.match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON';

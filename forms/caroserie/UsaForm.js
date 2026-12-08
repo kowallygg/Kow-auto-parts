@@ -16,7 +16,7 @@ export const schema = {
     { title: 'Electronică', items: ['Modul electronic ușă', 'Instalație electrică', 'Senzor impact lateral', 'Airbag lateral'] },
     { title: 'Audio', items: ['Difuzor normal', 'Difuzor bass', 'Difuzor medii', 'Tweeter'].map(name => ({ name, fields: [speakerField] })) },
     { title: 'Exterior și finisaje', items: [{ name: 'Oglindă exterioară completă', flags: [...mirrorFlags, 'Reglaj manual'] },
-      'Față de ușă', 'Bandou exterior', 'Ornament cromat'] },
+      { name: 'Față de ușă', attribute: true }, 'Bandou exterior', 'Ornament cromat'] },
   ],
 };
 

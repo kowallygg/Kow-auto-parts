@@ -18,11 +18,14 @@ function getPartCodeMatches(part) {
     matches.push({ value, label, component });
   };
   for (const [key, label] of Object.entries(labels)) {
-    if (key === 'qrCode') add(part[key] || part.id, label);
+    if (key === 'qrCode') add(part[key] || (part.assemblyParentId ? '' : part.id), label);
     else codesOf(part[key] || part.baraFata?.[key]).forEach(value => add(value, label));
   }
   const components = availableComponents(part);
-  components.forEach(item => codesOf(item.codes).forEach(value => add(value, 'Cod componentă', componentLabel(item))));
+  components.forEach(item => {
+    codesOf(item.codes).forEach(value => add(value, 'Cod componentă', componentLabel(item)));
+    codesOf(item.producerCodes).forEach(value => add(value, 'Cod producător', componentLabel(item)));
+  });
   return matches;
 }
 
@@ -92,7 +95,7 @@ export function getPartSearchMatches(part, query) {
     const component = componentLabel(item);
     add('Accesoriu', component);
     add('Marcă / model difuzor', item.speakerModel, { component });
-    enabledLabels(item.attributes).forEach(value => add('Caracteristică', value, { component }));
+    enabledLabels({ ...item.flags, ...item.attributes }).forEach(value => add('Caracteristică', value, { component }));
   }
   enabledLabels(part.accessoryAttributes).forEach(value => add('Caracteristică', value));
   bodyworkDetails(part.bodywork).forEach(([label, value]) => add(label, value, { includeLabel: true }));

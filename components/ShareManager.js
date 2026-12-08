@@ -2,6 +2,7 @@ import AppHeader from './AppHeader';
 import { Button, Pressable, Text, View } from './Chrome';
 import React, { useState } from 'react';
 import { Alert, Modal, ScrollView } from 'react-native';
+import { flattenComponents } from '../domain/componentTree';
 import { componentLabel, unitsOf } from '../domain/inventory';
 import { makeListing } from '../domain/listing';
 import { shareListing } from '../services/share';
@@ -17,14 +18,14 @@ export async function sendOnWhatsApp(part, donor, chosen) {
   }
 }
 
-export default function ShareManager({ part, donor, onClose }) {
+export default function ShareManager({ part, donor, onClose, ensemble }) {
   const [selected, setSelected] = useState([]);
-  const options = unitsOf(part).flatMap(unit => unit.components.map(item => ({ key: `${unit.id}/${item.id}`, item, unit: unit.label })));
+  const options = unitsOf(part).flatMap(unit => flattenComponents(unit.components).map(item => ({ key: `${unit.id}/${item.id}`, item, unit: unit.label })));
   const send = async () => {
     if (await sendOnWhatsApp(part, donor, options.filter(option => selected.includes(option.key)).map(option => option.item))) onClose();
   };
   return <Modal animationType="slide" onRequestClose={onClose}>
-    <AppHeader title="Trimite doar accesoriu" onBack={onClose} />
+    <AppHeader title={ensemble ? 'Trimite selecție de piese' : 'Trimite doar accesoriu'} onBack={onClose} />
     <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 8, gap: 10, flexGrow: 1, backgroundColor: theme.background }}>
       {options.map(({ key, item, unit }) => {
         const checked = selected.includes(key);

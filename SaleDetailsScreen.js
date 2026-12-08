@@ -1,6 +1,7 @@
 import { bodyworkDetails, enabledLabels } from './domain/bodywork';
 import PageScroll from './components/PageScroll';
 import AppHeader, { useRouteBack, confirmDiscard } from './components/AppHeader';
+import { FormCheckbox } from './components/SpecialFormFields';
 import { Button, Text, View } from './components/Chrome';
 import QrScannerScreen from './QrScannerScreen';
 import { Modal } from 'react-native';
@@ -21,6 +22,7 @@ export default function SaleDetailsScreen({ sale, part, archived, onEdit, onRetu
   const [customerPhone, setPhone] = useState(sale.customerPhone || '');
   const [reason, setReason] = useState('');
   const [scanner, setScanner] = useState(false);
+  const [separateAssembly, setSeparateAssembly] = useState(false);
   const [newQr, setNewQr] = useState('');
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -62,7 +64,7 @@ export default function SaleDetailsScreen({ sale, part, archived, onEdit, onRetu
     </View>
     <Button title="Editează vânzarea" color={theme.anthracite} onPress={() => { setReason(''); setMode('edit'); }} />
     {!sale.returnedAt && <Button title="Anulare / retur" color={theme.ruby} onPress={() => { setReason(''); setMode('return'); }} />}
-    <Button title="Adaugă din nou în stoc" color={theme.success} onPress={onRestock} />
+    {!sale.assemblyItems && <Button title="Adaugă din nou în stoc" color={theme.success} onPress={onRestock} />}
     {!!mode && <SmartInput label="Motiv" value={reason} onChangeText={setReason} />}
     {mode === 'edit' && <>
       <SmartInput label="Dată (AAAA-LL-ZZ sau ISO)" value={date} onChangeText={setDate} />
@@ -75,6 +77,8 @@ export default function SaleDetailsScreen({ sale, part, archived, onEdit, onRetu
       }))} />
     </>}
     {mode === 'return' && <>
+      {!!sale.assemblyItems?.length && <FormCheckbox label="Returnează separat de ansamblu" checked={separateAssembly}
+        onPress={() => setSeparateAssembly(!separateAssembly)} />}
       <Text>QR actual: {qrOf(part)}</Text>
       <SmartInput label="QR nou, doar dacă originalul e indisponibil" value={newQr} onChangeText={setNewQr} autoCapitalize="none" />
       <Button title="Scanează QR nou" onPress={() => setScanner(true)} />
@@ -82,7 +86,7 @@ export default function SaleDetailsScreen({ sale, part, archived, onEdit, onRetu
         <AppHeader title="Scanează QR nou" onBack={() => setScanner(false)} />
         <QrScannerScreen onClose={() => setScanner(false)} onCodeScanned={code => { setNewQr(code); setScanner(false); }} />
       </Modal>}
-      <Button title="Reintrodu în stoc" color={theme.success} disabled={busy} onPress={() => run(() => onReturn({ destination: 'stock', reason, newQr }))} />
+      <Button title="Reintrodu în stoc" color={theme.success} disabled={busy} onPress={() => run(() => onReturn({ destination: 'stock', separateAssembly, reason, newQr }))} />
       <Button title="Marchează ca defectă" color={theme.danger} disabled={busy} onPress={() => run(() => onReturn({ destination: 'defect', reason, newQr }))} />
     </>}
     {!!sale.audit?.length && <View style={{ gap: 6 }}>

@@ -1,0 +1,122 @@
+import React from 'react';
+import { Alert, Modal } from 'react-native';
+import AppHeader, { RouteBack } from './AppHeader';
+import PageScroll, { PageHeading } from './PageScroll';
+import { Button, Text, View } from './Chrome';
+import SmartInput from './SmartInput';
+import QrScannerScreen from '../QrScannerScreen';
+import { frontSlots } from '../config/frontAssembly';
+import { theme } from '../config/theme';
+import { ensembleChildren, individualStockUnit, inheritAssemblyValues } from '../domain/ensemble';
+import { identity, unitsOf } from '../domain/inventory';
+import { matchesPart } from '../partSearch';
+
+export function useAssemblyEditor(parent, stock, plan, onPlan) {
+  const [dialog, setDialog] = React.useState(null);
+  const items = [...ensembleChildren(stock, parent.id, false).filter(item => !plan.some(row => row.detach === item.id || !row.unitId && row.id === item.id)),
+    ...plan.filter(row => !row.detach).map(row => ({ ...(row.part || row.edit || row.preview || stock.find(item => item.id === row.id)), assemblySlot: row.slot }))];
+  const edit = (slot, part) => setDialog({ mode: 'edit', slot, part });
+  const chooseStock = slot => setDialog({ mode: 'stock', slot });
+  const scan = slot => setDialog({ mode: 'scan', slot });
+  const openSlot = (slot, part) => {
+    if (part && Number(part.quantity ?? 1) > 0) {
+      Alert.alert(slot.name, part.partName, [
+        { text: 'Renunță', style: 'cancel' },
+        { text: 'Editează', onPress: () => edit(slot, part) },
+        { text: 'Detașează', onPress: () => {
+          const pending = plan.find(row => row.id === part.id || row.part?.id === part.id || row.preview?.id === part.id);
+          if (pending && !stock.some(row => row.id === part.id && row.assemblyParentId === parent.id)) {
+            onPlan(plan.filter(row => row !== pending));
+          } else {
+            Alert.alert('Detașează componenta', '', [
+              { text: 'Anulează', style: 'cancel' },
+              ...[['draft', 'În De postat'], ['stock', 'În stoc']].map(([destination, text]) => ({
+                text, onPress: () => onPlan([...plan.filter(row => row.id !== part.id), { detach: part.id, destination }]),
+              })),
+            ]);
+          }
+        } },
+      ]);
+    } else {
+      Alert.alert(slot.name, '', [
+        { text: 'Adaugă piesă', onPress: () => edit(slot) }, { text: 'Din stoc', onPress: () => chooseStock(slot) },
+        { text: 'Scanează QR', onPress: () => scan(slot) },
+      ]);
+    }
+  };
+  return { dialog, setDialog, items, openSlot, edit, chooseStock, scan, parent, stock, plan, onPlan };
+}
+
+export default function AssemblyEditor({ editor, renderPart }) {
+  const { dialog, setDialog, parent, stock, items, plan, onPlan } = editor;
+  const [query, setQuery] = React.useState('');
+  const back = React.useRef(null);
+  const register = React.useCallback(handler => {
+    back.current = handler;
+    return () => { if (back.current === handler) back.current = null; };
+  }, []);
+  if (!dialog) return null;
+  const close = () => { setDialog(null); setQuery(''); };
+  const eligible = stock.filter(item => item.id !== parent.id && !item.assemblyParentId && Number(item.quantity ?? 1) > 0 &&
+    !items.some(row => row.id === item.id) && (!dialog.slot?.subcategory || dialog.slot.subcategory === item.subcategory));
+  const select = (part, selectedUnit) => {
+    if (Number(part.quantity ?? 1) > 1 && !selectedUnit) {
+      setDialog({ mode: 'unit', part, slot: dialog.slot });
+      return;
+    }
+    const candidate = selectedUnit ? { id: part.id, unitId: selectedUnit.id, preview: individualStockUnit(part, selectedUnit.id) } : { id: part.id };
+    const candidates = frontSlots.filter(slot => slot.subcategory === part.subcategory &&
+      !items.some(item => item.assemblySlot === slot.id && Number(item.quantity ?? 1) > 0));
+    const attach = slot => { onPlan([...plan, { ...candidate, slot: slot.id }]); close(); };
+    if (dialog.slot) attach(dialog.slot);
+    else if (candidates.length === 1) attach(candidates[0]);
+    else if (!candidates.length) attach({ id: identity() });
+    else setDialog({ mode: 'slot', candidate, candidates });
+  };
+  if (dialog.mode === 'scan') return <Modal onRequestClose={close}>
+    <QrScannerScreen onClose={close} onCodeScanned={code => {
+      const match = eligible.find(item => item.qrCode && item.qrCode === code);
+      if (match) select(match);
+      else Alert.alert('Piesă indisponibilă', 'QR-ul nu indică o piesă fizică disponibilă pentru această poziție.');
+    }} />
+  </Modal>;
+  if (dialog.mode === 'edit') {
+    const slot = dialog.slot;
+    const original = dialog.part;
+    const seed = slot.subcategory ? { category: 'caroserie', subcategory: { id: slot.subcategory, name: slot.name } } : { category: 'caroserie' };
+    const part = inheritAssemblyValues(original || {
+      id: identity(), category: seed.category, subcategory: seed.subcategory?.id, subcategoryName: seed.subcategory?.name,
+      partName: slot.name, carMake: parent.carMake, carModel: parent.carModel, year: parent.year, position: slot.position,
+    }, parent);
+    const childBack = () => back.current ? back.current() : close();
+    return <Modal onRequestClose={childBack}>
+      <View style={{ flex: 1, backgroundColor: theme.background }}>
+        <RouteBack.Provider value={register}>
+          <PageHeading.Provider value={<AppHeader title={slot.name} onBack={childBack} />}>
+          {renderPart(part, seed, close, async (saved, options) => {
+            const previous = plan.find(row => row.id === saved.id || row.part?.id === saved.id || row.preview?.id === saved.id);
+            const exists = stock.some(row => row.id === saved.id);
+            onPlan([...plan.filter(row => row !== previous), previous?.unitId ? { ...previous, edit: saved, children: options?.assemblyPlan }
+              : exists ? { id: saved.id, edit: saved, slot: slot.id, children: options?.assemblyPlan }
+              : { part: saved, slot: slot.id, children: options?.assemblyPlan }]);
+          })}
+          </PageHeading.Provider>
+        </RouteBack.Provider>
+      </View>
+    </Modal>;
+  }
+  return <Modal onRequestClose={close}>
+    <AppHeader title={dialog.mode === 'slot' ? 'Alege poziția' : dialog.mode === 'unit' ? 'Alege unitatea fizică' : 'Piesă din stoc'} onBack={close} />
+    <PageScroll header={false} contentContainerStyle={{ padding: 10, gap: 6, backgroundColor: theme.background, flexGrow: 1 }}>
+      {dialog.mode === 'slot' ? dialog.candidates.map(slot => <Button key={slot.id} title={slot.name} onPress={() => {
+        onPlan([...plan, { ...dialog.candidate, slot: slot.id }]); close();
+      }} />) : dialog.mode === 'unit' ? unitsOf(dialog.part).filter(unit => !plan.some(row => row.unitId === unit.id))
+        .map(unit => <Button key={unit.id} title={unit.label} onPress={() => select(dialog.part, unit)} />) : <>
+        <SmartInput label="Caută în stoc" value={query} onChangeText={setQuery} search />
+        {eligible.filter(item => matchesPart(item, query)).map(item =>
+          <Button key={item.id} title={[item.partName, item.qrCode].filter(Boolean).join(' · ')} onPress={() => select(item)} />)}
+        {!eligible.length && <Text>Nu există piese fizice disponibile pentru asociere.</Text>}
+      </>}
+    </PageScroll>
+  </Modal>;
+}

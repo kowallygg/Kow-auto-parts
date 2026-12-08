@@ -1,3 +1,5 @@
+import AssemblyEditor, { useAssemblyEditor } from './components/AssemblyEditor';
+import { identity, positionedPartSide } from './domain/inventory';
 import { speakerField } from './config/accessoryFields';
 import { fixedPartPosition, hasPaintFields, partPositions, positionsOf } from './config/partFormRules';
 import { FormCheckbox } from './components/SpecialFormFields';
@@ -116,7 +118,9 @@ export default function AddPartScreen({
   mode = 'add',
   onSaveDraft,
 }) {
+  const isAssemblyChild = mode === 'assembly-child';
   const isEdit = mode === 'edit';
+  const optionalQr = isAssemblyChild || !!existingPart?.assemblyParentId;
   const isRestock = mode === 'restock';
   const isDraft = mode === 'draft-edit';
   const [category, setCategory] = useState(existingPart?.category || seed?.category || '');
@@ -169,7 +173,7 @@ export default function AddPartScreen({
         : existingPart?.baraFata,
       bodywork: bodyworkSchemas[existingPart?.subcategory] ? editableBodywork(existingPart) : existingPart?.bodywork,
       currency: existingPart?.currency || String(existingPart?.price || '').match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON',
-      qrCode: isEdit ? existingPart.qrCode || existingPart.id : '',
+      qrCode: optionalQr ? existingPart?.qrCode || '' : isEdit ? existingPart.qrCode || existingPart.id : existingPart?.reservedQr || '',
       quantity: existingPart?.quantity ?? '1',
       price: String(existingPart?.price ?? '').replace(/\s+(RON|EUR|GBP)$/i, ''),
     };
@@ -189,14 +193,19 @@ export default function AddPartScreen({
   const automaticPosition = fixedPartPosition(subcategoryId, specialValue);
   const showPaint = hasPaintFields(subcategoryId);
   const manualPartName = useRef(Boolean(existingPart?.partName));
+  const managedParts = (specialValue?.components || []).filter(item => item.slot &&
+    [...(specialSchema?.positions?.(specialValue) || []), ...(specialValue?.customSlots || [])].includes(item.slot));
   const [photos, setPhotos] = useState(existingPart?.photos || []);
-  const [qrValidated, setQrValidated] = useState(isEdit);
+  const [qrValidated, setQrValidated] = useState(isEdit || !!existingPart?.qrCode && isAssemblyChild || !!existingPart?.reservedQr);
   const [qrScannerVisible, setQrScannerVisible] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [provenanceMode, setProvenanceMode] = useState(existingPart?.donorCarId ? 'car' : existingPart?.lotId ? 'lot' : 'none');
   const [selectedLotId, setSelectedLotId] = useState(existingPart?.lotId || null);
   const [selectedCarId, setSelectedCarId] = useState(existingPart?.donorCarId || null);
-  const draftState = JSON.stringify([category, selectedSubcategory, form, photos, provenanceMode, selectedLotId, selectedCarId]);
+  const [assemblyPlan, setAssemblyPlan] = useState([]);
+  const assemblyEditor = useAssemblyEditor({ ...form, id: existingPart?.id, photos, lotId: selectedLotId, donorCarId: selectedCarId },
+    stockParts, assemblyPlan, setAssemblyPlan);
+  const draftState = JSON.stringify([category, selectedSubcategory, form, photos, provenanceMode, selectedLotId, selectedCarId, assemblyPlan]);
   const initialDraft = useRef(draftState);
   useRouteBack(() => {
     if (qrScannerVisible) setQrScannerVisible(false);
@@ -231,10 +240,10 @@ export default function AddPartScreen({
       return false;
     }
 
-    const duplicate = (!isEdit || code !== qrOf(existingPart)) &&
+    const duplicate = (!(isEdit || isAssemblyChild) || code !== (existingPart && qrOf(existingPart))) && code !== existingPart?.reservedQr &&
       [...stockParts, ...usedQrParts].find(part => qrOf(part) === code);
 
-    if (duplicate || ((!isEdit || code !== qrOf(existingPart)) && matchesLegacyQr(legacyQr, code))) {
+    if (duplicate || ((!(isEdit || isAssemblyChild) || code !== (existingPart && qrOf(existingPart))) && code !== existingPart?.reservedQr && matchesLegacyQr(legacyQr, code))) {
       Alert.alert(
         'Cod QR deja folosit',
         `Codul ${code} aparține deja piesei „${duplicate?.partName || 'fără denumire'}”.`
@@ -425,7 +434,7 @@ export default function AddPartScreen({
       return;
     }
 
-    if (!keepDraft && (!validQr(form.qrCode) || !qrValidated)) {
+    if (!keepDraft && (!optionalQr || form.qrCode) && (!validQr(form.qrCode) || !qrValidated)) {
       Alert.alert(
         'Cod QR',
         'Introdu și confirmă codul QR înainte de salvare.'
@@ -433,7 +442,7 @@ export default function AddPartScreen({
       return;
     }
 
-    const qrAlreadyUsed = !keepDraft && (!isEdit || form.qrCode !== qrOf(existingPart)) &&
+    const qrAlreadyUsed = !keepDraft && !!form.qrCode && (!(isEdit || isAssemblyChild) || form.qrCode !== (existingPart && qrOf(existingPart))) && form.qrCode !== existingPart?.reservedQr &&
       [...stockParts, ...usedQrParts].some(part => qrOf(part) === form.qrCode);
 
     if (qrAlreadyUsed) {
@@ -445,7 +454,7 @@ export default function AddPartScreen({
       return;
     }
 
-    if (!form.locationType && !existingPart?.location && !keepDraft) {
+    if (!form.locationType && !existingPart?.location && !keepDraft && !isAssemblyChild) {
       Alert.alert(
         'Atenție',
         'Selectează locația piesei.'
@@ -487,6 +496,15 @@ export default function AddPartScreen({
       if (error) { Alert.alert('Grupuri PDC', error); return; }
     }
 
+    if (specialId === 'fata_completa' && String(form.assemblyCost ?? '').trim() &&
+      (!Number.isFinite(Number(String(form.assemblyCost).replace(',', '.'))) || Number(String(form.assemblyCost).replace(',', '.')) < 0)) {
+      Alert.alert('Cost invalid', 'Introdu un cost de achiziție valid.');
+      return;
+    }
+    if (isEdit && quantity > 1 && (assemblyPlan.length || managedParts.length > 0)) {
+      Alert.alert('Unități fizice distincte', 'Înregistrarea are mai multe unități. Pozițiile distincte se configurează pe o singură unitate fizică.');
+      return;
+    }
     const priceNumber = Number(
       String(form.price || '0').replace(',', '.')
     );
@@ -512,12 +530,13 @@ export default function AddPartScreen({
         : provenanceMode === 'car' ? selectedLotId : null;
 
     const compatible = (form.compatibilities || []).filter(item => fold(item.make) && fold(item.model));
-    const assembly = isFrontBumper || !!(specialSchema?.groups || specialSchema?.sections);
+    const assembly = isFrontBumper || !!(!specialSchema?.noStatus && (specialSchema?.groups || specialSchema?.sections));
     const bodywork = specialSchema ? cleanCodes({
       id: specialId, schemaVersion: 1,
       ...specialValue,
       ...(assembly ? { state: specialValue?.state || COMPLETE } : {}),
       components: savePositions(specialValue?.components, specialId),
+      ...(specialSchema.managedPositions ? { activeSlots: [...(specialSchema.positions?.(specialValue || {}) || []), ...(specialValue?.customSlots || [])] } : {}),
       years: form.compatibleYears,
       compatibilities: compatible,
     }) : null;
@@ -541,14 +560,17 @@ export default function AddPartScreen({
 
     const newPart = {
       ...cleanCodes(form),
-      oemCode: codesOf(form.oemCodes).join(', '),
+      oemCode: specialSchema?.noOem ? existingPart?.oemCode || '' : codesOf(form.oemCodes).join(', '),
+      ...(specialSchema?.noOem ? { oemCodes: existingPart?.oemCodes || [] } : {}),
       producerCode: codesOf(form.producerCodes).join(', '),
       categoryName: mainCategories.find(item => item.id === category)?.label || existingPart?.categoryName,
       baraFata: bumper,
       compatibleYears: form.compatibleYears,
       compatibilities: compatible,
       assemblyStatus: savedStatus,
-      id: isEdit ? existingPart.id : form.qrCode,
+      id: isEdit || isAssemblyChild ? existingPart?.id || identity() : form.qrCode,
+      ensemble: (specialId === 'fata_completa' && (!isEdit || quantity === 1)) || existingPart?.ensemble || undefined,
+      ...(specialId === 'fata_completa' ? { reviewAssemblyPrice: false } : {}),
       qrCode: form.qrCode,
       bodywork,
       units: historicalUnits?.map(unit => {
@@ -566,9 +588,11 @@ export default function AddPartScreen({
       subcategory: selectedSubcategory?.id || '',
       subcategoryName: selectedSubcategory?.name || '',
       partName: form.partName.trim(),
-      position: automaticPosition || form.position,
+      position: automaticPosition || (specialValue?.flags?.['Set complet'] && specialId === 'faruri' ? ['Stânga', 'Dreapta'] :
+        specialSchema?.managedPositions ? positionedPartSide(specialId, managedParts) : form.position),
       lotId: finalLotId,
       donorCarId: provenanceMode === 'car' ? selectedCarId : null,
+      ...(linkedCar?.vin ? { vin: linkedCar.vin } : {}),
       lotName: lots.find(
         lot => String(lot.id) === String(finalLotId)
       )?.name || (provenanceMode !== 'none' ? existingPart?.lotName || '' : ''),
@@ -576,11 +600,11 @@ export default function AddPartScreen({
         ? `${linkedCar.brand || ''} ${linkedCar.model || ''}`.trim()
         : provenanceMode === 'car' ? existingPart?.donorCarName || '' : '',
       location,
-      price: keepDraft && !String(form.price).trim() ? '' : `${priceNumber} ${form.currency || 'RON'}`,
+      price: (keepDraft || optionalQr) && !String(form.price).trim() ? '' : `${priceNumber} ${form.currency || 'RON'}`,
       currency: form.currency || 'RON',
       photos,
       dateAdded: (!isRestock && existingPart?.dateAdded) || new Date().toLocaleDateString('ro-RO'),
-      quantity,
+      quantity: isAssemblyChild || !isEdit && (specialId === 'fata_completa' || specialSchema?.managedPositions) ? 1 : quantity,
     };
 
     if (typeof onSavePartToStock !== 'function') {
@@ -596,7 +620,7 @@ export default function AddPartScreen({
 
     try {
       if (keepDraft) await onSaveDraft(newPart, existingPart.id);
-      else await onSavePartToStock(newPart, { editId: isEdit ? existingPart.id : undefined, draftId: isDraft ? existingPart.id : undefined });
+      else await onSavePartToStock(newPart, { editId: isEdit ? existingPart.id : undefined, draftId: isDraft ? existingPart.id : undefined, assemblyPlan });
 
       await Promise.all([rememberVehicles([newPart]),
         ...(bodywork ? [rememberBodyworkFields(specialSchema, bodywork, newPart.carMake, newPart.carModel)] : []),
@@ -604,7 +628,7 @@ export default function AddPartScreen({
       savingRef.current = false;
       setIsSaving(false);
 
-      Alert.alert(
+      if (!isAssemblyChild) Alert.alert(
         'Salvat',
         keepDraft ? 'Ciorna a fost actualizată.' : 'Piesa a fost salvată în stoc.'
       );
@@ -623,7 +647,7 @@ export default function AddPartScreen({
     }
   };
   if (page === 'special' && hasSpecialPage) {
-    return <SpecialFormPage
+    return <><SpecialFormPage
       id={specialId}
       title={selectedSubcategory.name || bodyworkSubcategories.find(item => item.id === specialId)?.name}
       value={isFrontBumper ? { ...form.baraFata, ...identificationPatch(form) } : specialValue}
@@ -635,10 +659,21 @@ export default function AddPartScreen({
       stockParts={stockParts}
       make={form.carMake}
       model={form.carModel}
-      onChange={isFrontBumper ? changeBumper : value => update('bodywork', value)}
+      onChange={isFrontBumper ? changeBumper : value => {
+        if (specialId === 'faruri' && value.flags?.['Set complet'] !== specialValue?.flags?.['Set complet']) {
+          setForm(current => value.flags?.['Set complet']
+            ? { ...current, bodywork: { ...value, manualPosition: current.position } }
+            : { ...current, bodywork: value, position: specialValue?.manualPosition || '' });
+        } else update('bodywork', value);
+      }}
       onBack={closeSubpage}
       onContinue={continueFromSpecialForm}
-    />;
+      assembly={assemblyEditor}
+    />
+    {specialId === 'fata_completa' && <AssemblyEditor editor={assemblyEditor} renderPart={(part, seed, close, save) =>
+      <AddPartScreen mode="assembly-child" existingPart={part} seed={seed} goBack={close} onSavePartToStock={save}
+        lots={lots} donorCars={donorCars} stockParts={stockParts} usedQrParts={usedQrParts} legacyQr={legacyQr} />} />}
+    </>;
   }
 
   if (page === 'subcategories') {
@@ -837,7 +872,7 @@ export default function AddPartScreen({
             {selectedSubcategory?.id !== 'bara_fata' && <VehicleFields make={form.carMake} model={form.carModel}
               onChange={(carMake, carModel) => changeIdentification({ carMake, carModel })} />}
             {(selectedSubcategory?.id === 'bara_fata' ? visibleFields : [...visibleFields, ['Cod producător', 'producerCode']]).filter(([, key]) =>
-              !['carMake', 'carModel', 'position'].includes(key) && (key !== 'colorCode' || showPaint)).map(([label, key]) => (
+              !['carMake', 'carModel', 'position'].includes(key) && (key !== 'colorCode' || showPaint) && (key !== 'oemCode' || !specialSchema?.noOem)).map(([label, key]) => (
               ['oemCode', 'producerCode'].includes(key) ? <CodeList key={key} label={label}
                 values={form[key + 's'] || codesOf(form[key])}
                 onChange={values => changeIdentification({ [key + 's']: values })}
@@ -852,9 +887,12 @@ export default function AddPartScreen({
 
             {typeof form.speakerModel === 'string' && <AccessoryFields fields={[speakerField]} item={form} onChange={update} />}
             <Text style={styles.label}>Subcategorie: {selectedSubcategory?.name || 'Nespecificată'}</Text>
-            {(isFrontBumper || fields.some(([, key]) => key === 'position')) && <View style={styles.positionSection}>
+            {specialSchema?.managedPositions && managedParts.length > 0 && <Text style={styles.label}>
+              Poziție / parte: {positionedPartSide(specialId, managedParts).join(', ')}
+            </Text>}
+            {!specialSchema?.managedPositions && ((isFrontBumper || fields.some(([, key]) => key === 'position')) && <View style={styles.positionSection}>
               <Text style={styles.label}>Poziție / parte</Text>
-              {automaticPosition ? <Text>{automaticPosition}</Text> : <View style={styles.positionGrid}>
+              {automaticPosition || specialId === 'faruri' && specialValue?.flags?.['Set complet'] ? <Text>{automaticPosition || 'Stânga, Dreapta'}</Text> : <View style={styles.positionGrid}>
                 {[...new Map([...partPositions, ...positionsOf(form.position)].map(item => [fold(item), item])).values()].map(item => {
                   const current = positionsOf(form.position);
                   const selected = current.some(position => fold(position) === fold(item));
@@ -862,7 +900,7 @@ export default function AddPartScreen({
                       selected ? current.filter(position => fold(position) !== fold(item)) : [...current, item])} />;
                 })}
               </View>}
-            </View>}
+            </View>)}
           </Section>
         ) : null}
 
@@ -957,12 +995,15 @@ export default function AddPartScreen({
         <Section title="7. Preț">
           <Field
             label="Cantitate în stoc"
+            persistentLabel="Cantitate"
             value={form.quantity}
-            onChangeText={value => { if (!isEdit) update('quantity', value); }}
+            onChangeText={value => { if (!isEdit && !isAssemblyChild && specialId !== 'fata_completa' && !specialSchema?.managedPositions) update('quantity', value); }}
             keyboardType="number-pad"
             placeholder="1"
           />
 
+          {specialId === 'fata_completa' && <Field label="Cost achiziție ansamblu (RON)" value={form.assemblyCost}
+            onChangeText={value => update('assemblyCost', value)} keyboardType="decimal-pad" />}
           <Field
             label={`Preț de vânzare (${form.currency || 'RON'})`}
             value={form.price}

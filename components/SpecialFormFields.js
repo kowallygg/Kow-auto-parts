@@ -25,19 +25,19 @@ export function FormCheckbox({ label, checked, onPress, style }) {
   </Pressable>;
 }
 
-export function AssemblyStatus({ value = COMPLETE, onChange }) {
+export function AssemblyStatus({ value = COMPLETE, onChange, masculine }) {
   return <>
     <View style={styles.option}>
-      <Button title={COMPLETE} color={value !== EMPTY ? theme.success : undefined}
+      <Button title={masculine ? 'Complet' : COMPLETE} color={value !== EMPTY ? theme.success : undefined}
         onPress={() => { if (value === EMPTY) onChange(COMPLETE); }} />
-      <Button title={EMPTY} color={value === EMPTY ? theme.success : undefined} onPress={() => onChange(EMPTY)} />
+      <Button title={masculine ? 'Gol' : EMPTY} color={value === EMPTY ? theme.success : undefined} onPress={() => onChange(EMPTY)} />
     </View>
     {value !== EMPTY && <FormCheckbox label="Piesă incompletă" checked={value === INCOMPLETE}
       onPress={() => onChange(value === INCOMPLETE ? COMPLETE : INCOMPLETE)} />}
   </>;
 }
 
-export function IdentificationFields({ title, data, onChange, stockParts = [], entries, status, showPaint = true, children }) {
+export function IdentificationFields({ title, data, onChange, stockParts = [], entries, status, showPaint = true, hideOem = false, children }) {
   return <FormCard title={title}>
     {status}
     <VehicleFields make={data.carMake || ''} model={data.carModel || ''} onChange={(carMake, carModel) => onChange({ carMake, carModel })} />
@@ -48,7 +48,7 @@ export function IdentificationFields({ title, data, onChange, stockParts = [], e
       onChangeText={value => onChange({ [key]: value })} />)}
     <CompatibilityFields values={data.compatibilities} onChange={compatibilities => onChange({ compatibilities })} />
     {children}
-    {[['oemCodes', 'Cod OEM'], ['producerCodes', 'Cod producător']].map(([key, label]) => <CodeList key={key}
+    {[['oemCodes', 'Cod OEM'], ['producerCodes', 'Cod producător']].filter(([key]) => !hideOem || key !== 'oemCodes').map(([key, label]) => <CodeList key={key}
       label={label} values={Array.isArray(data[key]) ? data[key] : codesOf(data[key] || data[key.slice(0, -1)])}
       onChange={value => onChange({ [key]: value })} entries={entries} entryLabel={data.partName || title.replace('Identificare ', '')} />)}
   </FormCard>;

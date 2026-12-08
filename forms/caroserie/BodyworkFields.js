@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { Button, IconButton, Text, View } from '../../components/Chrome';
-import ComponentForm from '../../components/ComponentForm';
+import ComponentForm, { EquipmentFrame } from '../../components/ComponentForm';
 import CompatibilityFields from '../../components/CompatibilityFields';
 import QuantityStep from '../../components/QuantityStep';
 import SmartInput from '../../components/SmartInput';
@@ -59,7 +59,7 @@ const newComponent = (name, when, formId) => ({ id: identity(), group: name, nam
   ...(when ? { when } : {}),
 });
 
-export default function BodyworkFields({ schema, value, onChange, photos = [], stockParts = [], make = '', model = '', identification }) {
+export default function BodyworkFields({ schema, value, onChange, photos = [], stockParts = [], make = '', model = '', identification, renderExtra }) {
   const data = value || {};
   const components = data.components || [];
   const extrasKey = `equipment/${schema.id}`;
@@ -67,11 +67,10 @@ export default function BodyworkFields({ schema, value, onChange, photos = [], s
   const [extraName, setExtraName] = useState('');
   const addingExtra = useRef(false);
   const [sectionOpen, setSectionOpen] = useState(false);
-  const known = (schema.groups || []).flatMap(group => group.items.map(descriptor).filter(item => !item.attribute).map(item => item.name));
   const reserved = [...(schema.groups || []).flatMap(group => group.items.map(item => descriptor(item).name)), ...(schema.attributes || []).map(item => descriptor(item).name),
-    ...(schema.sections?.names || [])];
-  const custom = [...new Map([...extras.map(item => item.value), ...components.filter(item => !item.when).map(groupName)]
-    .filter(name => !known.some(label => fold(label) === fold(name))).map(name => [fold(name), name])).values()];
+    ...(schema.sections?.names || []), ...(schema.retired || [])];
+  const custom = [...new Map([...extras.map(item => item.value), ...components.filter(item => !item.when && !item.slot).map(groupName)]
+    .filter(name => !reserved.some(label => fold(label) === fold(name))).map(name => [fold(name), name])).values()];
   const codes = codeEntries(stockParts);
   const pdc = components.filter(isPdc);
   const pdcTotal = data.pdcTotal ?? pdc.length;
@@ -100,7 +99,11 @@ export default function BodyworkFields({ schema, value, onChange, photos = [], s
     finally { addingExtra.current = false; }
   };
 
-  const attribute = name => <Toggle key={name} label={name} checked={!!data.flags?.[name]} onPress={() => flipFlag(name)} />;
+  const attribute = name => {
+    const checked = data.flags?.[name] ?? components.some(item => groupName(item) === name);
+    return <Toggle key={name} label={name} checked={checked}
+      onPress={() => commit({ flags: { ...data.flags, [name]: !checked } })} />;
+  };
   const accessory = (definition, when, section = false) => {
     const { name, flags, hidePosition, fields, alternativeTo } = descriptor(definition);
     const matches = components.filter(item => fold(groupName(item)) === fold(name));
@@ -114,7 +117,7 @@ export default function BodyworkFields({ schema, value, onChange, photos = [], s
         { text: 'Renunță', style: 'cancel' }, { text: 'Sunt distincte', onPress: insert },
       ]);
     };
-    return <View key={name}>
+    return <EquipmentFrame key={name} active={matches.length > 0}>
       {!section && <Toggle label={name} checked={!!matches.length} onPress={() => {
         if (!matches.length) add();
         else Alert.alert('Elimină dotarea?', name, [
@@ -126,22 +129,25 @@ export default function BodyworkFields({ schema, value, onChange, photos = [], s
       {matches.map((item, index) => {
         const position = presetPosition(name, schema.id);
         const update = next => putComponents(components.map(old => old.id === item.id ? { ...next, ...(position ? { position } : {}) } : old));
-        return <ComponentForm formId={schema.id} fields={fields} key={item.id} item={item} index={index} codeEntries={codes} parentPhotos={photos}
+        return <ComponentForm onAdd={!section && index === matches.length - 1 ? add : undefined} formId={schema.id} fields={fields} key={item.id} item={item} index={index} codeEntries={codes} parentPhotos={photos}
           hidePosition={section || hidePosition} pdcTotal={pdcTotal} occupied={pdc.filter(group => group.id !== item.id).flatMap(group => group.positions || [])}
           onChange={update} onRemove={() => putComponents(components.filter(old => old.id !== item.id))}>
           {flags?.map(flag => <Toggle key={flag} label={flag} checked={!!item.attributes?.[flag]}
             onPress={() => update({ ...item, attributes: { ...item.attributes, [flag]: !item.attributes?.[flag] } })} />)}
         </ComponentForm>;
       })}
-      {!section && !!matches.length && <IconButton icon="add" label={name === pdcName ? '+ Adaugă grup' : '+ Adaugă exemplar'} onPress={add} />}
-    </View>;
+    </EquipmentFrame>;
   };
 
   const sectionRule = schema.sections?.when;
   const showSections = sectionRule && isEquipmentActive({ when: sectionRule }, data);
-  const status = (schema.groups || schema.sections) && <AssemblyStatus value={data.state || COMPLETE} onChange={state => commit({ state })} />;
+  const status = !schema.noStatus && (schema.groups || schema.sections) && <AssemblyStatus masculine={schema.masculine} value={data.state || COMPLETE} onChange={state => commit({ state })} />;
   const properties = <>
-    {(schema.fields || []).map(field => <Options key={field.name} label={field.name} value={data.fields?.[field.name]}
+    {(schema.setComplete || schema.oemFlag) && <View style={{ flexDirection: 'row', gap: 5 }}>
+      {schema.setComplete && <View style={{ flex: 1 }}>{attribute('Set complet')}</View>}
+      {schema.oemFlag && <View style={{ flex: 1 }}>{attribute('OEM')}</View>}
+    </View>}
+    {(schema.fields || []).filter(field => !field.visible || field.visible(data)).map(field => <Options key={field.name} label={field.name} value={data.fields?.[field.name]}
       options={typeof field.options === 'function' ? field.options(make, model) : field.options} onChange={value => setField(field.name, value)}
       vehicleRequired={field.vehicle && (!fold(make) || !fold(model))}
       catalog={field.catalog ? optionCatalogKey(schema, field, make, model) : undefined} />)}
@@ -155,11 +161,16 @@ export default function BodyworkFields({ schema, value, onChange, photos = [], s
     {identification ? <IdentificationFields {...identification} stockParts={stockParts} entries={codes} status={status}>
       {properties}
     </IdentificationFields> : <>{status}{properties}</>}
-    {(schema.facelift || schema.attributes) && <FormCard title="Caracteristici">
+    {(schema.facelift || schema.attributes && (!schema.attributesPerPosition || !components.some(item => item.slot))) && <FormCard title="Caracteristici">
     {schema.facelift && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5 }}>
       {finishes.map(label => <Button key={label} title={label} color={data.flags?.[label] ? theme.success : undefined} onPress={() => flipFlag(label)} />)}
     </View>}
     {schema.attributes?.map(descriptor).filter(item => isEquipmentActive(item, data)).map(item => attribute(item.name))}
+    </FormCard>}
+    {renderExtra?.({ data, onChange: commit, photos, codes })}
+    {schema.defects && <FormCard title="Defecte">
+      {schema.defects.map(attribute)}
+      <SmartInput label="Alte defecte" value={data.fields?.['Alte defecte'] || ''} onChangeText={value => setField('Alte defecte', value)} />
     </FormCard>}
     {data.state !== EMPTY && (schema.groups || []).filter(group => isEquipmentActive(group, data)).map(group =>
       <FormCard key={group.title} title={group.title}>

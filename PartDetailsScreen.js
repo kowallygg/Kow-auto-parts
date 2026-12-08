@@ -1,3 +1,5 @@
+import EnsembleDetails from './components/EnsembleDetails';
+import { ensembleDescendants } from './domain/ensemble';
 import { assemblyStatusLabels } from './domain/assembly';
 import { bodyworkDetails, enabledLabels } from './domain/bodywork';
 import { yearLabel } from './domain/years';
@@ -152,6 +154,7 @@ export default function PartDetailsScreen({
   onDelete,
   lots = [],
   donorCars = [],
+  assemblyStock = [], parentAssembly, onOpenRelated, onDismantle,
 }) {
   const [selectedPhoto, setSelectedPhoto] = useState(null);
   const [saleModalVisible, setSaleModalVisible] = useState(false);
@@ -172,6 +175,14 @@ export default function PartDetailsScreen({
       </View>
     );
   }
+
+  const ensembleParts = part.ensemble ? ensembleDescendants(assemblyStock, part.id) : [];
+  const sharePart = part.ensemble ? { ...part, units: undefined,
+    photos: [...new Set([...(part.photos || []), ...ensembleParts.flatMap(allPartPhotos)])],
+    bodywork: { ...part.bodywork, components: ensembleParts.map(item => ({
+      id: item.id, name: item.partName, codes: item.oemCodes || [], photos: allPartPhotos(item),
+      offerPrice: item.price || '', offerCurrency: item.currency || 'RON', details: item.price || '',
+    })) } } : part;
 
   const stockQuantity = Math.max(
     0,
@@ -250,7 +261,7 @@ export default function PartDetailsScreen({
         {!!gallery[0] && <TouchableOpacity onPress={() => setSelectedPhoto(gallery[0])}><Image source={{uri:gallery[0]}} style={{width:"100%",height:220,borderRadius:12,marginBottom:12}} resizeMode="cover" /></TouchableOpacity>}
         <Text style={styles.headerTitle}>{part.partName}</Text>
         <Text style={styles.sectionTitle}>{part.price} · {stockQuantity} buc.</Text>
-        <Text style={styles.subTitle}>QR: {part.qrCode || part.id}</Text>
+        <Text style={styles.subTitle}>QR: {part.qrCode || (part.assemblyParentId ? '—' : part.id)}</Text>
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Datele piesei</Text>
 
@@ -398,9 +409,13 @@ export default function PartDetailsScreen({
           )}
         </View>
 
+        {parentAssembly && <Button title={`Ansamblu: ${parentAssembly.partName} · QR ${parentAssembly.qrCode || '—'}`}
+          onPress={() => onOpenRelated(parentAssembly)} />}
+        {part.ensemble && <EnsembleDetails part={part} stock={assemblyStock} sales={customerSales}
+          onOpen={onOpenRelated} onDismantle={onDismantle} />}
         <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
-          <Button title="Trimite pe WhatsApp" color={theme.success} onPress={() => sendOnWhatsApp(part, linkedCar)} />
-          {availableComponents(part).length > 0 && <Button title="Trimite doar accesoriu" color={theme.success} onPress={() => setShareVisible(true)} />}
+          <Button title="Trimite pe WhatsApp" color={theme.success} onPress={() => sendOnWhatsApp(sharePart, linkedCar)} />
+          {(part.ensemble ? ensembleParts.length : availableComponents(part).length) > 0 && <Button title={part.ensemble ? 'Trimite selecție de piese' : 'Trimite doar accesoriu'} color={theme.success} onPress={() => setShareVisible(true)} />}
           <Button title="Editează" color={theme.anthracite} onPress={onEdit} />
         </View>
         <TouchableOpacity
@@ -412,11 +427,11 @@ export default function PartDetailsScreen({
             {stockQuantity > 0 ? 'Vinde piesa' : 'Stoc epuizat'}
           </Text>
         </TouchableOpacity>
-        <TouchableOpacity accessibilityRole="button" onPress={() => Alert.alert('Mută piesa în coș?', part.partName, [
+        {!part.ensemble && !part.assemblyParentId && !part.componentSource && <TouchableOpacity accessibilityRole="button" onPress={() => Alert.alert('Mută piesa în coș?', part.partName, [
           { text: 'Anulează', style: 'cancel' }, { text: 'Mută în coș', style: 'destructive', onPress: onDelete },
         ])}>
           <Text style={{ color: '#b91c1c', marginTop: 16 }}>Mută în coș</Text>
-        </TouchableOpacity>
+        </TouchableOpacity>}
       </PageScroll>
 
       <Modal
@@ -443,8 +458,8 @@ export default function PartDetailsScreen({
         </View>
       </Modal>
 
-      {saleModalVisible && <SaleModal part={part} customerSales={customerSales} onSell={onSellPart} onClose={() => setSaleModalVisible(false)} />}
-      {shareVisible && <ShareManager part={part} donor={linkedCar} onClose={() => setShareVisible(false)} />}
+      {saleModalVisible && <SaleModal part={part} assemblyParts={ensembleParts} customerSales={customerSales} onSell={onSellPart} onClose={() => setSaleModalVisible(false)} />}
+      {shareVisible && <ShareManager ensemble={part.ensemble} part={sharePart} donor={linkedCar} onClose={() => setShareVisible(false)} />}
     </View>
   );
 }

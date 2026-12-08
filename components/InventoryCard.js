@@ -5,7 +5,7 @@ import React from 'react';
 import { Image, StyleSheet } from 'react-native';
 import { Pressable, Text, View } from './Chrome';
 import Icon from './Icon';
-import { allPartPhotos, codesOf, fold } from '../domain/inventory';
+import { allPartPhotos, codesOf, fold, positionedDescription } from '../domain/inventory';
 import { theme } from '../config/theme';
 
 export function Info({ icon, children, color = theme.ink }) {
@@ -40,6 +40,7 @@ export default function InventoryCard({ part, quantity, onOpen, photoAction, hea
     : [part.baraFata?.compatibleFrom, part.baraFata?.compatibleTo].filter(Boolean).join(' – ');
   const years = compatible || part.year || part.baraFata?.year;
   const oemCodes = codesOf(part.baraFata?.oemCodes?.length ? part.baraFata.oemCodes : part.oemCodes?.length ? part.oemCodes : part.oemCode);
+  const positions = positionedDescription(part);
   const statuses = assemblyStatusLabels(part);
   const shown = [...searchVisible, { label: 'Denumire piesă', value: title }, { label: 'Vehicul', value: car },
     { label: 'Motorizare', value: engine }, { label: 'An fabricație', value: String(years ?? '') },
@@ -65,6 +66,8 @@ export default function InventoryCard({ part, quantity, onOpen, photoAction, hea
         <React.Fragment key={index}>{index > 0 && ', '}<Highlight value={code} query={query} compact /></React.Fragment>)}</> : ''}</Info>
       <Info icon="check">{statuses.length ? statuses.map((status, index) => <React.Fragment key={status}>{index > 0 && ' / '}<Highlight value={status}
         query={assemblyStatuses.some(value => fold(value) === fold(query)) && fold(status) !== fold(query) ? '' : query} /></React.Fragment>) : ''}</Info>
+      {positions ? <Info icon="pin"><Highlight value={positions} query={query} /></Info> : null}
+      {part.subcategory === 'trager' && statuses.length > 0 && <Info icon="box">Trager {statuses.map(status => ({ Completă: 'complet', Incompletă: 'incomplet', Goală: 'gol' })[status]).join(' / ')}</Info>}
       {part.speakerModel && <Info icon="box">Marcă / model difuzor: <Highlight value={part.speakerModel} query={query} /></Info>}
       {!!query.trim() && <PartSearchMatches part={part} query={query} shown={shown} style={{ color: theme.mutedInk, fontSize: 12 }} />}
       {children}

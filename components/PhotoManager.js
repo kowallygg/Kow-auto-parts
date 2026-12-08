@@ -25,7 +25,7 @@ export function PhotoGallery({ photos = [], onRemove, onPress }) {
   </>;
 }
 
-export default function PhotoManager({ photos = [], onChange, parentPhotos = [], onRemoveItem }) {
+export default function PhotoManager({ photos = [], onChange, parentPhotos = [], onRemoveItem, onAddItem, addLabel }) {
   const [selection, setSelection] = useState(null);
   const [busy, setBusy] = useState(false);
   const add = async camera => {
@@ -41,12 +41,13 @@ export default function PhotoManager({ photos = [], onChange, parentPhotos = [],
     { text: 'Renunță', style: 'cancel' }, { text: 'Elimină', style: 'destructive', onPress: onRemoveItem },
   ]);
   return <View style={styles.section}>
-    <PhotoGallery photos={photos} onRemove={index => onChange(photos.filter((_, i) => i !== index))} />
+    {!!photos.length && <PhotoGallery photos={photos} onRemove={index => onChange(photos.filter((_, i) => i !== index))} />}
     {onRemoveItem ? <View style={{ flexDirection: 'row', gap: 3 }}>
       <IconButton label="Cameră" icon="camera" disabled={busy} onPress={() => add(true)} />
       <IconButton label="Galerie" icon="gallery" disabled={busy} onPress={() => add(false)} />
       <IconButton label="Asociază fotografii" icon="attach" disabled={!parentPhotos.length} onPress={associate} />
       <IconButton label="Elimină exemplarul" icon="trash" color={theme.danger} onPress={removeItem} />
+      {onAddItem && <IconButton label={addLabel} icon="add" color={theme.success} onPress={onAddItem} />}
     </View> : <View style={styles.row}>
       <Button title="Cameră" icon="camera" disabled={busy} onPress={() => add(true)} />
       <Button title="Galerie" icon="gallery" disabled={busy} onPress={() => add(false)} />
