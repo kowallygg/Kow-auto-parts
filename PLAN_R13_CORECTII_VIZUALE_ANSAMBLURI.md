@@ -20,3 +20,13 @@ Din pagina ansamblului, butonul WhatsApp permite selectarea individuală a compo
 
 ## Verificări suplimentare
 Încarcă fotografii înainte de alegerea categoriei, adaugă capotă și far, asociază fotografii distincte și comune, salvează și redeschide. Verifică editarea și eliminarea unei asocieri fără pierderea celorlalte referințe. Testează WhatsApp cu far disponibil dar debifat: numai datele și fotografiile pieselor selectate, fără galeria generală, fără duplicate și fără modificări de stoc. Testează componentă fără fotografii, ansamblu incomplet, trimitere integrală și păstrarea fotografiilor după dezmembrare. Aplică universal, fără implementarea altor subcategorii acum.
+
+
+## 5. Home — afișarea rezultatelor căutării
+Bug observat: la căutarea „Aripa” apar 6 rezultate, dar cardul alb acoperă aproximativ două, iar restul textului se suprapune peste butoanele Home. Elimină constrângerile de înălțime și poziționarea care provoacă overflow. Cardul alb trebuie să crească natural pentru toate rezultatele, în fluxul normal al paginii derulabile. Toate rezultatele rămân în card, iar butoanele Adaugă piesă, De postat, Stoc piese și Administrare sunt împinse în jos, fără suprapuneri. Bara inferioară de navigare rămâne fixă, cu spațiu suficient pentru derularea ultimului element. Păstrează algoritmul, numărul rezultatelor, evidențierea roșie și accesul la detalii.
+
+## 6. Home — resetarea căutării la navigare
+La părăsirea paginii Home către orice alt meniu sau detaliu de piesă, resetează căutarea Home și ascunde tastatura. La revenirea prin săgeată, back Android sau tab Acasă, câmpul este gol, rezultatele închise și pagina revine la aspectul normal. Adaugă X în dreapta câmpului când există text; apăsarea golește textul, închide rezultatele și ascunde tastatura. Nu reseta căutarea în timpul tastării sau derulării și nu modifica filtrele altor ecrane.
+
+## Teste Home
+Caută „Aripa” și verifică 6 sau mai multe rezultate, inclusiv componente din ansambluri; toate trebuie să fie vizibile prin derulare, fără text în spatele butoanelor. Testează zero, unu și multe rezultate, tastatură deschisă/închisă, X, navigare către detalii și alte meniuri, revenire prin toate mecanismele. Păstrează designul existent și funcționalitatea căutării.
