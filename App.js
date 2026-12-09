@@ -26,7 +26,7 @@ import HomeScreen, { RubyTabBar } from './HomeScreen';
 import SaleDetailsScreen from './SaleDetailsScreen';
 import ArchiveScreen from './ArchiveScreen';
 import { activeStock, allSales, archiveDue, editSale, returnSale, deleteReturnedDefect, salePart, actOnTrash, trashPart, revenueRon, filteredSales } from './domain/history';
-import { putPart, sellPart, qrOf, matchesLegacyQr } from './domain/inventory';
+import { putHandleParts, putPart, sellPart, qrOf, matchesLegacyQr } from './domain/inventory';
 import { createInventory } from './storage/snapshot';
 import { sqliteSnapshot } from './storage/sqliteSnapshot';
 import { persistLegacyPhotos } from './services/legacyPhotos';
@@ -160,6 +160,7 @@ export default function App() {
 
   const handleSavePartToStock = async (part, options) => {
     const snapshot = await inventory.update(state => {
+      if (options?.handleParts?.length) return putHandleParts(state, options.handleParts, options);
       const next = putPart(state, part, options);
       const saved = options?.editId ? next.stock.find(item => item.id === options.editId) : next.stock.find(item => item.qrCode === part.qrCode);
       return applyAssemblyPlan(next, saved.id, options?.assemblyPlan || []);

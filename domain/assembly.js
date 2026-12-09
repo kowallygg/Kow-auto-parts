@@ -7,7 +7,7 @@ export const assemblyStatuses = [COMPLETE, INCOMPLETE, EMPTY];
 export const legacyAssemblyType = status => Object.keys(legacy).find(key => legacy[key] === status);
 
 const assemblies = new Set(['bara_fata', 'bara_spate', 'aripa_fata', 'capota', 'portbagaj', 'usa', 'carenaj', 'scuturi', 'trapa_panoramic', 'faruri', 'stopuri', 'trager', 'maner', 'ornament', 'bandou']);
-export const isAssembly = part => part.discriminator !== 'individual-position' && !!(part.baraFata || assemblyStatuses.includes(part.assemblyStatus) || assemblies.has(part.bodywork?.id) ||
+export const isAssembly = part => (part.individualHandleSlot || part.discriminator !== 'individual-position') && !!(part.baraFata || assemblyStatuses.includes(part.assemblyStatus) || assemblies.has(part.bodywork?.id) ||
   assemblies.has(part.subcategory) && (!part.category || part.category === 'caroserie') ||
   !part.bodywork?.id && (part.bodywork?.state || part.bodywork?.components?.length));
 

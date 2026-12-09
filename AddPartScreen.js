@@ -1,5 +1,7 @@
+import DoorPositionFields from './components/DoorPositionFields';
+import { compatibilityPositions, doorPosition } from './domain/positionCompatibility';
 import AssemblyEditor, { useAssemblyEditor } from './components/AssemblyEditor';
-import { identity, positionedPartSide } from './domain/inventory';
+import { identity, individualHandleParts, positionedPartSide } from './domain/inventory';
 import { speakerField } from './config/accessoryFields';
 import { fixedPartPosition, hasPaintFields, partPositions, positionsOf } from './config/partFormRules';
 import { FormCheckbox } from './components/SpecialFormFields';
@@ -132,7 +134,7 @@ export default function AddPartScreen({
     setCategoryDialogOpen(false);
     setNewCategory('');
   };
-  const historicalUnits = isEdit ? existingPart?.units : undefined;
+  const historicalUnits = (isEdit || isAssemblyChild) ? existingPart?.units : undefined;
   useEffect(() => { readCatalog('categories').then(setCategories).catch(() => {}); }, []);
   const mainCategories = [...categoryRegistry, ...categories.map(({ value }) => ({ id: 'custom:' + fold(value), label: value }))];
   const categoryLabel = newCategory.trim();
@@ -163,7 +165,7 @@ export default function AddPartScreen({
     const identification = identificationFrom(existingPart);
     const available = provenanceValues(lot, donor);
     if (identification.carMake && available.carMake && fold(identification.carMake) !== fold(available.carMake)) delete available.carModel;
-    initialProvenance.current = Object.fromEntries(Object.entries(available).filter(([key]) => !(identification[key] ?? existingPart?.[key])));
+    initialProvenance.current = isAssemblyChild ? {} : Object.fromEntries(Object.entries(available).filter(([key]) => !(identification[key] ?? existingPart?.[key])));
     return {
       ...INITIAL_FORM, ...existingPart, ...identification, ...initialProvenance.current,
       baraFata: existingPart?.baraFata && existingPart.units?.[0]
@@ -171,7 +173,19 @@ export default function AddPartScreen({
           type: legacyAssemblyType(existingPart.units[0].manualAssemblyStatus || manualAssemblyStatus(existingPart)),
           pdcTotal: existingPart.units[0].pdcTotal ?? existingPart.baraFata.pdcTotal }
         : existingPart?.baraFata,
-      bodywork: bodyworkSchemas[existingPart?.subcategory] ? editableBodywork(existingPart) : existingPart?.bodywork,
+      bodywork: existingPart?.individualHandleSlot ? {
+        ...existingPart.bodywork, individualHandleSlot: existingPart.individualHandleSlot, components: [{
+          id: existingPart.id, slot: existingPart.individualHandleSlot, flags: existingPart.accessoryAttributes,
+          positionCompatibility: existingPart.positionCompatibility, codes: identification.oemCodes, producerCodes: identification.producerCodes,
+          photos: existingPart.photos, components: editableBodywork(existingPart)?.components || [],
+        }],
+      } : existingPart?.subcategory === 'maner' && existingPart.bodywork ? {
+        ...editableBodywork(existingPart),
+        components: (editableBodywork(existingPart)?.components || []).map(item => {
+          const slot = doorPosition(item.slot);
+          return slot ? { ...item, slot, name: slot, position: slot } : item;
+        }),
+      } : bodyworkSchemas[existingPart?.subcategory] ? editableBodywork(existingPart) : existingPart?.bodywork,
       currency: existingPart?.currency || String(existingPart?.price || '').match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON',
       qrCode: optionalQr ? existingPart?.qrCode || '' : isEdit ? existingPart.qrCode || existingPart.id : existingPart?.reservedQr || '',
       quantity: existingPart?.quantity ?? '1',
@@ -195,6 +209,9 @@ export default function AddPartScreen({
   const manualPartName = useRef(Boolean(existingPart?.partName));
   const managedParts = (specialValue?.components || []).filter(item => item.slot &&
     [...(specialSchema?.positions?.(specialValue) || []), ...(specialValue?.customSlots || [])].includes(item.slot));
+  const handleBatch = specialId === 'maner' && !isAssemblyChild && managedParts.length > 0;
+  const [handleQrs, setHandleQrs] = useState({});
+  const [scanHandleSlot, setScanHandleSlot] = useState(null);
   const [photos, setPhotos] = useState(existingPart?.photos || []);
   const [qrValidated, setQrValidated] = useState(isEdit || !!existingPart?.qrCode && isAssemblyChild || !!existingPart?.reservedQr);
   const [qrScannerVisible, setQrScannerVisible] = useState(false);
@@ -205,12 +222,12 @@ export default function AddPartScreen({
   const [assemblyPlan, setAssemblyPlan] = useState([]);
   const assemblyEditor = useAssemblyEditor({ ...form, id: existingPart?.id, photos, lotId: selectedLotId, donorCarId: selectedCarId },
     stockParts, assemblyPlan, setAssemblyPlan);
-  const draftState = JSON.stringify([category, selectedSubcategory, form, photos, provenanceMode, selectedLotId, selectedCarId, assemblyPlan]);
+  const draftState = JSON.stringify([category, selectedSubcategory, form, photos, provenanceMode, selectedLotId, selectedCarId, assemblyPlan, handleQrs]);
   const initialDraft = useRef(draftState);
   useRouteBack(() => {
-    if (qrScannerVisible) setQrScannerVisible(false);
+    if (qrScannerVisible) { setQrScannerVisible(false); setScanHandleSlot(null); }
     else if (categoryDialogOpen) { if (!savingCategory) closeCategoryDialog(); }
-    else if (page !== 'general') closeSubpage();
+    else if (page === 'subcategories' || page === 'special' && !isAssemblyChild) closeSubpage();
     else if (!isSaving) confirmDiscard(initialDraft.current !== draftState, goBack);
     return true;
   });
@@ -505,6 +522,20 @@ export default function AddPartScreen({
       Alert.alert('Unități fizice distincte', 'Înregistrarea are mai multe unități. Pozițiile distincte se configurează pe o singură unitate fizică.');
       return;
     }
+    if (!isEdit && !isAssemblyChild && specialId === 'maner' && !managedParts.length && !keepDraft) {
+      Alert.alert('Poziție fizică', 'Selectează cel puțin un mâner fizic în formularul specific.');
+      return;
+    }
+    const qrByPosition = handleBatch ? Object.fromEntries(managedParts.map((item, index) =>
+      [doorPosition(item.slot), index === 0 ? form.qrCode : handleQrs[item.slot] || ''])) : {};
+    if (!keepDraft && handleBatch) {
+      const codes = Object.values(qrByPosition);
+      if (codes.some(code => !validQr(code)) || new Set(codes).size !== codes.length ||
+        codes.slice(1).some(code => matchesLegacyQr(legacyQr, code) || [...stockParts, ...usedQrParts].some(part => qrOf(part) === code))) {
+        Alert.alert('Coduri QR pentru mânere', 'Introdu sau scanează un QR distinct și disponibil pentru fiecare poziție fizică.');
+        return;
+      }
+    }
     const priceNumber = Number(
       String(form.price || '0').replace(',', '.')
     );
@@ -535,7 +566,15 @@ export default function AddPartScreen({
       id: specialId, schemaVersion: 1,
       ...specialValue,
       ...(assembly ? { state: specialValue?.state || COMPLETE } : {}),
-      components: savePositions(specialValue?.components, specialId),
+      components: savePositions(specialValue?.components, specialId).map(item => {
+        if (specialId === 'maner' && item.slot) {
+          const slot = doorPosition(item.slot);
+          return { ...item, slot, name: slot, position: slot, positionCompatibility: compatibilityPositions(slot, item.positionCompatibility) };
+        }
+        if (specialId !== 'usa' || !['Mâner exterior', 'Broască ușă'].includes(item.group || item.name)) return item;
+        const physical = doorPosition(form.position) || doorPosition(item.position);
+        return { ...item, ...(physical ? { position: physical } : {}), positionCompatibility: compatibilityPositions(physical, item.positionCompatibility) };
+      }),
       ...(specialSchema.managedPositions ? { activeSlots: [...(specialSchema.positions?.(specialValue || {}) || []), ...(specialValue?.customSlots || [])] } : {}),
       years: form.compatibleYears,
       compatibilities: compatible,
@@ -619,8 +658,11 @@ export default function AddPartScreen({
     setIsSaving(true);
 
     try {
+      const handleParts = !keepDraft && handleBatch ? individualHandleParts(newPart,
+        bodywork.components.filter(item => item.slot), qrByPosition) : undefined;
       if (keepDraft) await onSaveDraft(newPart, existingPart.id);
-      else await onSavePartToStock(newPart, { editId: isEdit ? existingPart.id : undefined, draftId: isDraft ? existingPart.id : undefined, assemblyPlan });
+      else await onSavePartToStock(handleParts?.[0] || newPart, { editId: isEdit ? existingPart.id : undefined,
+        draftId: isDraft ? existingPart.id : undefined, assemblyPlan, handleParts });
 
       await Promise.all([rememberVehicles([newPart]),
         ...(bodywork ? [rememberBodyworkFields(specialSchema, bodywork, newPart.carMake, newPart.carModel)] : []),
@@ -666,8 +708,9 @@ export default function AddPartScreen({
             : { ...current, bodywork: value, position: specialValue?.manualPosition || '' });
         } else update('bodywork', value);
       }}
-      onBack={closeSubpage}
-      onContinue={continueFromSpecialForm}
+      onBack={isAssemblyChild ? () => { if (!savingRef.current) confirmDiscard(initialDraft.current !== draftState, goBack); } : closeSubpage}
+      onContinue={isAssemblyChild ? () => savePart() : continueFromSpecialForm}
+      saving={isSaving}
       assembly={assemblyEditor}
     />
     {specialId === 'fata_completa' && <AssemblyEditor editor={assemblyEditor} renderPart={(part, seed, close, save) =>
@@ -740,6 +783,16 @@ export default function AddPartScreen({
               ✓ Cod confirmat: {form.qrCode}
             </Text>
           ) : null}
+          {handleBatch && managedParts.length > 1 && <>
+            <Text style={styles.label}>Primul QR · {managedParts[0].slot}</Text>
+            {managedParts.slice(1).map(item => <View key={item.id}>
+              <SmartInput label={`QR · ${item.slot}`} value={handleQrs[item.slot] || ''} autoCapitalize="none"
+                onChangeText={value => setHandleQrs(current => ({ ...current, [item.slot]: value }))} />
+              <ActionButton label={`Scanează QR · ${item.slot}`} onPress={() => {
+                setScanHandleSlot(item.slot); setQrScannerVisible(true);
+              }} />
+            </View>)}
+          </>}
         </Section>
 
         <Section title="2. Proveniență">
@@ -885,6 +938,10 @@ export default function AddPartScreen({
               />
             ))}
 
+            {isAssemblyChild && !hasSpecialPage && <YearSelect label="Ani compatibili" multiple
+              value={form.compatibleYears} onChange={compatibleYears => update('compatibleYears', compatibleYears)} />}
+            {specialId !== 'maner' && Array.isArray(form.positionCompatibility) && <DoorPositionFields physical={form.position}
+              values={form.positionCompatibility} onChange={values => update('positionCompatibility', values)} />}
             {typeof form.speakerModel === 'string' && <AccessoryFields fields={[speakerField]} item={form} onChange={update} />}
             <Text style={styles.label}>Subcategorie: {selectedSubcategory?.name || 'Nespecificată'}</Text>
             {specialSchema?.managedPositions && managedParts.length > 0 && <Text style={styles.label}>
@@ -1064,11 +1121,15 @@ export default function AddPartScreen({
       <Modal
         visible={qrScannerVisible}
         animationType="slide"
-        onRequestClose={() => setQrScannerVisible(false)}
+        onRequestClose={() => { setQrScannerVisible(false); setScanHandleSlot(null); }}
       >
         <QrScannerScreen
-          onClose={() => setQrScannerVisible(false)}
+          onClose={() => { setQrScannerVisible(false); setScanHandleSlot(null); }}
           onCodeScanned={code => {
+            if (scanHandleSlot) {
+              setHandleQrs(current => ({ ...current, [scanHandleSlot]: normalizeQr(code) }));
+              setScanHandleSlot(null); setQrScannerVisible(false); return;
+            }
             const accepted = acceptQrCode(code);
 
             if (accepted) {

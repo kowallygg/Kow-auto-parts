@@ -1,3 +1,4 @@
+import { compatibilityPositions, doorPosition } from './positionCompatibility.js';
 import { availableSlots, findComponent, flattenComponents, removeComponent } from './componentTree.js';
 import { EMPTY, isAssembly, legacyAssemblyType, manualAssemblyStatus, markAccessoriesRemoved, unitAssemblyStatus } from './assembly.js';
 import { bodyworkEquipment, editableBodywork, isEquipmentActive } from './bodywork.js';
@@ -82,6 +83,32 @@ export function putPart(state, part, { editId, draftId } = {}) {
   };
 }
 
+export function individualHandleParts(part, handles, qrByPosition) {
+  return handles.map((handle, index) => {
+    const position = doorPosition(handle.slot);
+    const qrCode = qrByPosition[position];
+    return { ...part, id: index === 0 ? part.id : qrCode, qrCode,
+      partName: part.individualHandleSlot ? part.partName : `${part.partName} – ${position}`,
+      ...(index > 0 ? { assemblyCost: undefined } : {}),
+      individualHandleSlot: position, discriminator: 'individual-position', quantity: 1, position,
+      positionCompatibility: compatibilityPositions(position, handle.positionCompatibility),
+      accessoryAttributes: handle.flags || {},
+      oemCodes: codesOf(handle.codes), oemCode: codesOf(handle.codes).join(', '),
+      producerCodes: codesOf(handle.producerCodes), producerCode: codesOf(handle.producerCodes).join(', '),
+      photos: [...new Set([...(handle.photos || []), ...(part.photos || [])])],
+      bodywork: { ...part.bodywork, components: handle.components || [], activeSlots: undefined },
+      units: part.individualHandleSlot ? part.units?.map(unit => ({ ...unit, components: handle.components || [] })) : undefined,
+    };
+  });
+}
+
+// The inventory store writes once after every QR has passed the same validation as an ordinary listing.
+export function putHandleParts(state, parts, options) {
+  if (!parts.length || new Set(parts.map(part => part.qrCode)).size !== parts.length ||
+      new Set(parts.map(part => part.position)).size !== parts.length) throw new Error('Fiecare mâner are nevoie de o poziție și un QR distinct.');
+  return parts.reduce((current, part, index) => putPart(current, part, index === 0 ? options : {}), state);
+}
+
 export function unitsOf(part) {
   if (Array.isArray(part.units)) return part.units.map(unit => ({
     ...unit, components: unitAssemblyStatus(part, unit) === EMPTY ? []
@@ -104,14 +131,15 @@ function componentPart(part, component, unitId) {
     subcategoryName: component.slot ? part.subcategoryName : component.group || component.name,
     baraFata: null, bodywork: null, units: undefined, components: component.components || [],
     assemblyParentId: undefined, assemblySlot: undefined, ensemble: undefined,
-    discriminator: component.slot ? 'individual-position' : undefined,
-    ...(component.attributes || component.flags ? { accessoryAttributes: { ...component.attributes, ...component.flags } } : {}),
+    discriminator: component.slot ? 'individual-position' : undefined, individualHandleSlot: undefined,
+    accessoryAttributes: component.attributes || component.flags ? { ...component.attributes, ...component.flags } : undefined,
     speakerModel: component.speakerModel,
     oemCode: (component.codes || []).join(', '), oemCodes: component.codes || [], producerCode: (component.producerCodes || []).join(', '), producerCodes: component.producerCodes || [],
     photos: component.photos || [], type: undefined,
     assemblyStatus: undefined,
     quantity: isPdc(component) ? groupQuantity(component) : component.quantity || 1,
     price: '', position: component.position || '',
+    positionCompatibility: component.positionCompatibility,
     compatibility: part.compatibility || (part.bodywork?.years ? { years: part.bodywork.years } : undefined) ||
       (part.baraFata ? { from: part.baraFata.compatibleFrom, to: part.baraFata.compatibleTo,
         ...(Array.isArray(part.baraFata.compatibleYears) ? { years: part.baraFata.compatibleYears } : {}) } : undefined),

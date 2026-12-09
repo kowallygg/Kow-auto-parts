@@ -278,6 +278,7 @@ export default function PartDetailsScreen({
           {bodyworkDetails(part.compatibilities?.length ? { ...part.bodywork, compatibilities: [] } : part.bodywork)
             .map(([label, value], index) => <DetailRow key={index} label={label} value={value} />)}
           <DetailRow label="Marcă / model difuzor" value={part.speakerModel} />
+          <DetailRow label="Compatibil și cu" value={part.positionCompatibility} />
           <DetailRow label="Caracteristici" value={enabledLabels(part.accessoryAttributes)} />
           {part.compatibilities?.map((item, index) => <DetailRow key={item.id || index}
             label="Compatibilitate vehicul" value={[item.make, item.model].filter(Boolean).join(' ')} />)}
@@ -296,7 +297,9 @@ export default function PartDetailsScreen({
               <Text style={styles.subTitle}>{index + 1}. {componentLabel(item)}</Text>
               <DetailRow label="Cod" value={item.codes} />
               <DetailRow label="Marcă / model difuzor" value={part.speakerModel} />
+          <DetailRow label="Compatibil și cu" value={part.positionCompatibility} />
           <DetailRow label="Caracteristici" value={enabledLabels(item.attributes)} />
+              <DetailRow label="Compatibil și cu" value={item.positionCompatibility} />
               <DetailRow label="Detalii" value={item.details} />
               <DetailRow label="Marcă / model difuzor" value={item.speakerModel} />
               <PhotoGallery photos={item.photos} onPress={setSelectedPhoto} />

@@ -1,3 +1,4 @@
+import { compatibilityPositions } from './domain/positionCompatibility.js';
 import { assemblyStatusLabels, assemblyStatuses } from './domain/assembly.js';
 import { bodyworkDetails, enabledLabels } from './domain/bodywork.js';
 import { codesOf, componentLabel, availableComponents, fold, normalizeQr, validQr } from './domain/inventory.js';
@@ -91,9 +92,11 @@ export function getPartSearchMatches(part, query) {
   const vehicle = [part.carMake || part.baraFata?.carMake, part.carModel || part.baraFata?.carModel].filter(Boolean).join(' ');
   if (vehicle.includes(' ') && !matches.some(item => ['Marcă', 'Model'].includes(item.label))) add('Vehicul', vehicle);
   add('Tip bară', part.baraFata?.bumperType === 'Alt tip' ? part.baraFata.customBumperType || 'Alt tip' : part.baraFata?.bumperType);
+  compatibilityPositions(undefined, part.positionCompatibility).forEach(value => add('Compatibil și cu', value));
   for (const item of availableComponents(part)) {
     const component = componentLabel(item);
     add('Accesoriu', component);
+    compatibilityPositions(undefined, item.positionCompatibility).forEach(value => add('Compatibil și cu', value, { component }));
     add('Marcă / model difuzor', item.speakerModel, { component });
     enabledLabels({ ...item.flags, ...item.attributes }).forEach(value => add('Caracteristică', value, { component }));
   }

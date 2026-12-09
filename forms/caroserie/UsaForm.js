@@ -8,8 +8,8 @@ export const schema = {
   fields: [{ name: 'Material', options: materials }],
   attributes: ['Geam fără ramă', 'Ușă culisantă', 'Deschidere electrică'],
   groups: [
-    { title: 'Prindere și închidere', items: ['Balama superioară', 'Balama inferioară', 'Limitator ușă', { name: 'Broască ușă', flags: ['Soft Close'] },
-      { name: 'Mâner exterior', flags: ['Keyless', 'Iluminare', 'Orificiu pentru butuc', 'Butuc cheie inclus', 'Cablu deschidere inclus'] },
+    { title: 'Prindere și închidere', items: ['Balama superioară', 'Balama inferioară', 'Limitator ușă', { name: 'Broască ușă', positionCompatibility: true, flags: ['Soft Close'] },
+      { name: 'Mâner exterior', positionCompatibility: true, flags: ['Keyless', 'Iluminare', 'Orificiu pentru butuc', 'Butuc cheie inclus', 'Cablu deschidere inclus'] },
       'Senzor Keyless', 'Antenă Keyless'] },
     { title: 'Geamuri', items: [{ name: 'Geam mobil', flags: glass }, { name: 'Geam fix', flags: glass },
       'Macara geam', 'Motor macara geam', 'Cheder geam', 'Ornament exterior geam', 'Ornament interior geam'] },

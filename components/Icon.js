@@ -2,6 +2,7 @@ import React from 'react';
 import Svg, { Path } from 'react-native-svg';
 
 const paths = {
+  close: 'M6 6l12 12M18 6 6 18',
   camera: 'M3 7h4l2-3h6l2 3h4v13H3zm9 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z',
   gallery: 'M3 4h18v16H3zm2 12 4-4 3 3 4-5 5 5M8 9h1',
   attach: 'M8 13l6-6a2 2 0 0 1 3 3l-7 7a4 4 0 0 1-6-6l8-8a5 5 0 0 1 7 7l-6 6',

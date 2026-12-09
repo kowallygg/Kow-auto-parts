@@ -1,3 +1,5 @@
+import { DoorPositionGrid } from './components/DoorPositionFields';
+import { matchesPosition } from './domain/positionCompatibility';
 import { ensembleState } from './domain/ensemble';
 import { Highlight } from './components/PartSearchHighlight';
 import VehicleFields from './components/VehicleFields';
@@ -6,14 +8,16 @@ import React, { useState } from 'react';
 import { Button, Text, TextInput, View } from './components/Chrome';
 import InventoryCard, { Info, Price, Status } from './components/InventoryCard';
 import { theme } from './config/theme';
-import { fold, qrOf, stockSummary } from './domain/inventory';
+import { availableComponents, fold, qrOf, stockSummary } from './domain/inventory';
 import { matchesPart } from './partSearch';
 
 export default function StockScreen({ stockParts = [], onOpenPart, scopeLabel, assemblyStock = stockParts, showAccessoryRows = true }) {
   const [query, setQuery] = useState('');
+  const [position, setPosition] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [[make, model], setVehicle] = useState(['', '']);
   const visible = stockParts.filter(part => (showAccessoryRows || !part.componentSource || !!query.trim()) && matchesPart(part, query) &&
+    (matchesPosition(part, position) || availableComponents(part).some(item => matchesPosition(item, position))) &&
     (!fold(make) || fold(part.baraFata?.carMake || part.carMake) === fold(make)) &&
     (!fold(model) || fold(part.baraFata?.carModel || part.carModel) === fold(model)));
   const { values, quantity } = stockSummary(visible);
@@ -24,7 +28,10 @@ export default function StockScreen({ stockParts = [], onOpenPart, scopeLabel, a
       autoCorrect={false} autoCapitalize="none" returnKeyType="search" search /></View>
       <Button title="Filtre" icon="filter" onPress={() => setShowFilters(!showFilters)} />
     </View>
-    {showFilters && <VehicleFields make={make} model={model} remember={false} onChange={(brand, next) => setVehicle([brand, next])} />}
+    {showFilters && <><VehicleFields make={make} model={model} remember={false} onChange={(brand, next) => setVehicle([brand, next])} />
+      <Text>Poziție fizică sau compatibilă</Text>
+      <DoorPositionGrid selected={[position]} onToggle={value => setPosition(current => current === value ? '' : value)} />
+    </>}
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 5, paddingHorizontal: 4 }}>
       <Text>Total piese: {quantity}</Text>
       <Text>Valoare stoc: <Text style={{ color: '#FF626A', fontWeight: '800' }}>

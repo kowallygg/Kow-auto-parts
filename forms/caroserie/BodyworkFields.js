@@ -1,3 +1,5 @@
+import DoorPositionFields from '../../components/DoorPositionFields';
+import { doorPosition } from '../../domain/positionCompatibility';
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { Button, IconButton, Text, View } from '../../components/Chrome';
@@ -105,10 +107,12 @@ export default function BodyworkFields({ schema, value, onChange, photos = [], s
       onPress={() => commit({ flags: { ...data.flags, [name]: !checked } })} />;
   };
   const accessory = (definition, when, section = false) => {
-    const { name, flags, hidePosition, fields, alternativeTo } = descriptor(definition);
+    const { name, flags, hidePosition, fields, alternativeTo, positionCompatibility } = descriptor(definition);
     const matches = components.filter(item => fold(groupName(item)) === fold(name));
     const add = () => {
-      const insert = () => putComponents([...components, newComponent(name, when, schema.id)]);
+      const physical = positionCompatibility ? doorPosition(identification?.data?.position) : undefined;
+      const insert = () => putComponents([...components, { ...newComponent(name, when, schema.id),
+        ...(physical ? { position: physical, positionCompatibility: [physical] } : {}) }]);
       if (!alternativeTo || !components.some(item => groupName(item) === alternativeTo)) {
         insert();
         return;
@@ -127,9 +131,10 @@ export default function BodyworkFields({ schema, value, onChange, photos = [], s
       }} />}
       {name === pdcName && matches.length > 0 && <QuantityStep label="Total senzori PDC" value={pdcTotal} onChange={value => commit({ pdcTotal: value })} />}
       {matches.map((item, index) => {
-        const position = presetPosition(name, schema.id);
+        const position = (positionCompatibility && doorPosition(identification?.data?.position)) || presetPosition(name, schema.id);
         const update = next => putComponents(components.map(old => old.id === item.id ? { ...next, ...(position ? { position } : {}) } : old));
-        return <ComponentForm onAdd={!section && index === matches.length - 1 ? add : undefined} formId={schema.id} fields={fields} key={item.id} item={item} index={index} codeEntries={codes} parentPhotos={photos}
+        return <ComponentForm afterCodes={positionCompatibility ? <DoorPositionFields physical={position || item.position}
+          values={item.positionCompatibility} onChange={values => update({ ...item, positionCompatibility: values })} /> : null} onAdd={!section && index === matches.length - 1 ? add : undefined} formId={schema.id} fields={fields} key={item.id} item={item} index={index} codeEntries={codes} parentPhotos={photos}
           hidePosition={section || hidePosition} pdcTotal={pdcTotal} occupied={pdc.filter(group => group.id !== item.id).flatMap(group => group.positions || [])}
           onChange={update} onRemove={() => putComponents(components.filter(old => old.id !== item.id))}>
           {flags?.map(flag => <Toggle key={flag} label={flag} checked={!!item.attributes?.[flag]}

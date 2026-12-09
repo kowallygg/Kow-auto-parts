@@ -17,9 +17,9 @@ export function FormCard({ title, children }) {
   </View>;
 }
 
-export function FormCheckbox({ label, checked, onPress, style }) {
+export function FormCheckbox({ label, checked, onPress, style, disabled }) {
   return <Pressable style={[styles.option, style]} accessibilityRole="checkbox" accessibilityLabel={label}
-    accessibilityState={{ checked }} onPress={onPress}>
+    accessibilityState={{ checked, disabled: !!disabled }} disabled={disabled} onPress={onPress}>
     <View style={[styles.checkbox, checked && styles.checked]} />
     <Text style={{ flex: 1 }}>{label}</Text>
   </Pressable>;

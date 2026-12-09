@@ -28,7 +28,7 @@ export function AccessoryFields({ fields = [], item, onChange }) {
     entries={entries} value={item[key] || ''} onChangeText={value => onChange(key, value)} />);
 }
 
-export default function ComponentForm({ item, onChange, onRemove, parentPhotos, codeEntries, index, pdcTotal, occupied = [], formId, hidePosition = false, fields = [], onAdd, children }) {
+export default function ComponentForm({ item, onChange, onRemove, parentPhotos, codeEntries, index, pdcTotal, occupied = [], formId, hidePosition = false, fields = [], onAdd, afterCodes, children }) {
   const name = item.group || item.name;
   const fixedPosition = presetPosition(name, formId);
   const update = (key, value) => onChange({ ...item, ...(fixedPosition ? { position: fixedPosition } : {}), [key]: value });
@@ -61,6 +61,7 @@ export default function ComponentForm({ item, onChange, onRemove, parentPhotos, 
     {children}
     <AccessoryFields fields={fields} item={item} onChange={update} />
     <CodeList number={`Nr. ${index + 1}`} values={item.codes} onChange={value => update('codes', value)} entries={codeEntries} entryLabel={item.name} />
+    {afterCodes}
     <PhotoManager onAddItem={onAdd} addLabel={pdc ? "+ Adaugă grup" : "+ Adaugă exemplar"} photos={item.photos} parentPhotos={parentPhotos} onRemoveItem={onRemove} onChange={value => update('photos', value)} />
   </View>;
 }

@@ -1,8 +1,9 @@
+import { hasPaintFields } from '../config/partFormRules';
 import React from 'react';
 import { Alert, Modal } from 'react-native';
 import AppHeader, { RouteBack } from './AppHeader';
 import PageScroll, { PageHeading } from './PageScroll';
-import { Button, Text, View } from './Chrome';
+import { Button, IconButton, Text, View } from './Chrome';
 import SmartInput from './SmartInput';
 import QrScannerScreen from '../QrScannerScreen';
 import { frontSlots } from '../config/frontAssembly';
@@ -38,10 +39,7 @@ export function useAssemblyEditor(parent, stock, plan, onPlan) {
         } },
       ]);
     } else {
-      Alert.alert(slot.name, '', [
-        { text: 'Adaugă piesă', onPress: () => edit(slot) }, { text: 'Din stoc', onPress: () => chooseStock(slot) },
-        { text: 'Scanează QR', onPress: () => scan(slot) },
-      ]);
+      setDialog({ mode: 'choose', slot });
     }
   };
   return { dialog, setDialog, items, openSlot, edit, chooseStock, scan, parent, stock, plan, onPlan };
@@ -73,6 +71,20 @@ export default function AssemblyEditor({ editor, renderPart }) {
     else if (!candidates.length) attach({ id: identity() });
     else setDialog({ mode: 'slot', candidate, candidates });
   };
+  if (dialog.mode === 'choose') return <Modal transparent onRequestClose={close}>
+    <View style={{ flex: 1, justifyContent: 'center', padding: 18, backgroundColor: '#0009' }}>
+      <View style={{ backgroundColor: theme.surface, borderRadius: 16, padding: 12, gap: 5 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Text style={{ fontWeight: '800', flexShrink: 1 }}>{dialog.slot.name}</Text>
+          <IconButton label="Închide selectorul" icon="close" onPress={close} />
+        </View>
+        <Button title="Scanează QR" onPress={() => setDialog({ ...dialog, mode: 'scan' })} />
+        <Button title="Din stoc" onPress={() => setDialog({ ...dialog, mode: 'stock' })} />
+        <Button title="Adaugă piesă nouă" onPress={() => setDialog({ ...dialog, mode: 'edit' })} />
+        <Button title="Anulează" onPress={close} />
+      </View>
+    </View>
+  </Modal>;
   if (dialog.mode === 'scan') return <Modal onRequestClose={close}>
     <QrScannerScreen onClose={close} onCodeScanned={code => {
       const match = eligible.find(item => item.qrCode && item.qrCode === code);
@@ -87,6 +99,8 @@ export default function AssemblyEditor({ editor, renderPart }) {
     const part = inheritAssemblyValues(original || {
       id: identity(), category: seed.category, subcategory: seed.subcategory?.id, subcategoryName: seed.subcategory?.name,
       partName: slot.name, carMake: parent.carMake, carModel: parent.carModel, year: parent.year, position: slot.position,
+      compatibleYears: [...(parent.compatibleYears || [])],
+      ...(hasPaintFields(slot.subcategory) ? { colorCode: parent.colorCode, color: parent.color } : {}),
     }, parent);
     const childBack = () => back.current ? back.current() : close();
     return <Modal onRequestClose={childBack}>
