@@ -1,12 +1,16 @@
-import PageScroll from './components/PageScroll';
+import PageScroll, { PageHeading } from './components/PageScroll';
 import { Text, TouchableOpacity, View } from './components/Chrome';
 import HistoryList from './components/HistoryList';
 import { revenueRon } from './domain/history';
 import { theme } from './config/theme';
 
-import React, { useMemo, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import React, { useContext, useMemo, useRef, useState } from 'react';
+import { Dimensions, ScrollView, StyleSheet } from 'react-native';
 
+const sections = [
+  { id: 'history', label: 'VÂNZĂRI' }, { id: 'cars', label: 'MAȘINI' },
+  { id: 'lots', label: 'LOTURI' }, { id: 'overview', label: 'GENERAL' },
+];
 const toNumber = value => {
   const number = Number(String(value ?? '0').replace(',', '.'));
   return Number.isFinite(number) ? number : 0;
@@ -54,6 +58,13 @@ export default function SalesScreen({
   onOpenSale,
 }) {
   const [tab, setTab] = useState('history');
+  const [width, setWidth] = useState(() => Dimensions?.get?.('window')?.width || 360);
+  const pager = useRef(null);
+  const heading = useContext(PageHeading);
+  const showTab = id => {
+    setTab(id);
+    pager.current?.scrollTo?.({ x: width * sections.findIndex(section => section.id === id), animated: true });
+  };
 
   const getSaleTotal = revenueRon;
 
@@ -165,15 +176,10 @@ export default function SalesScreen({
 
   const renderTabs = () => (
     <View style={styles.tabs}>
-      {[
-        { id: 'overview', label: 'GENERAL' },
-        { id: 'lots', label: 'LOTURI' },
-        { id: 'cars', label: 'MAȘINI' },
-        { id: 'history', label: 'ISTORIC' },
-      ].map(item => (
+      {sections.map(item => (
         <TouchableOpacity
           key={item.id}
-          onPress={() => setTab(item.id)}
+          onPress={() => showTab(item.id)} accessibilityState={{ selected: tab === item.id }}
           style={[styles.tab, tab === item.id && styles.tabActive]}
         >
           <Text
@@ -449,23 +455,34 @@ export default function SalesScreen({
   );
 
 
-  return (
-    <View style={styles.container}>
+  const contents = {
+    history: <HistoryList historicalSales={sales} sales={activeSales} stock={stockParts} onOpen={onOpenSale} lots={lots} cars={donorCars} />,
+    cars: renderCars(), lots: renderLots(), overview: renderOverview(),
+  };
+  return <View style={styles.container} onLayout={event => {
+    const next = event.nativeEvent.layout.width;
+    if (next && next !== width) {
+      setWidth(next);
+      requestAnimationFrame(() => pager.current?.scrollTo?.({ x: next * sections.findIndex(section => section.id === tab), animated: false }));
+    }
+  }}>
+    {heading}
+    {renderTabs()}
+    <ScrollView ref={pager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+      directionalLockEnabled nestedScrollEnabled style={{ flex: 1 }}
+      onMomentumScrollEnd={event => {
+        const index = Math.max(0, Math.min(sections.length - 1, Math.round(event.nativeEvent.contentOffset.x / width)));
+        setTab(sections[index].id);
+      }}>
+      {sections.map(section => <View key={section.id} style={{ width }} accessibilityElementsHidden={tab !== section.id}
+        importantForAccessibility={tab === section.id ? 'auto' : 'no-hide-descendants'}>
+        <PageScroll header={false} scrollId={`sales/${section.id}`} nestedScrollEnabled contentContainerStyle={styles.content}>
+          {contents[section.id]}
+        </PageScroll>
+      </View>)}
+    </ScrollView>
+  </View>;
 
-
-
-      <PageScroll
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-      >
-        {renderTabs()}
-        {tab === 'overview' ? renderOverview() : null}
-        {tab === 'lots' ? renderLots() : null}
-        {tab === 'cars' ? renderCars() : null}
-        {tab === 'history' ? <HistoryList sales={activeSales} stock={stockParts} onOpen={onOpenSale} /> : null}
-      </PageScroll>
-    </View>
-  );
 }
 
 const styles = StyleSheet.create({

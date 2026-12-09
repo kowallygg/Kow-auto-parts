@@ -1,3 +1,4 @@
+import AssemblyCommercialFields from '../../components/AssemblyCommercialFields';
 import React from 'react';
 import { Button, View } from '../../components/Chrome';
 import { FormCheckbox, IdentificationFields } from '../../components/SpecialFormFields';
@@ -8,7 +9,7 @@ import { identity } from '../../domain/inventory';
 
 export const schema = { id: 'fata_completa', noStatus: true, noOem: true };
 
-export default function FrontAssemblyForm({ identification, stockParts, value, onChange, assembly }) {
+export default function FrontAssemblyForm({ identification, stockParts, value, onChange, assembly, donorCars }) {
   const data = value || {};
   const flags = data.flags || {};
   const [custom, setCustom] = React.useState(false);
@@ -34,5 +35,6 @@ export default function FrontAssemblyForm({ identification, stockParts, value, o
         setName(''); setCustom(false);
       }} />
     </View>}
+    <AssemblyCommercialFields editor={assembly} cars={donorCars} />
   </>;
 }

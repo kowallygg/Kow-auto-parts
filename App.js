@@ -8,7 +8,7 @@ import AppHeader, { RouteBack } from './components/AppHeader';
 import ReturnedDefectsScreen from './ReturnedDefectsScreen';
 import CaroserieExterior from './forms/caroserie/CaroserieExterior';
 import { categoryRegistry } from './config/categories';
-import { BackHandler, PanResponder, SafeAreaView } from 'react-native';
+import { BackHandler, Keyboard, PanResponder, SafeAreaView } from 'react-native';
 import { Text, TouchableOpacity, View } from './components/Chrome';
 import { theme } from './config/theme';
 
@@ -75,7 +75,7 @@ export default function App() {
     return () => listener?.remove();
   }, [currentScreen]);
   const edgeGesture = PanResponder?.create?.({
-    onMoveShouldSetPanResponder: (_event, gesture) => gesture.x0 < 25 && gesture.dx > 32 && Math.abs(gesture.dy) < 18,
+    onMoveShouldSetPanResponder: (_event, gesture) => currentScreen !== 'sales' && gesture.x0 < 25 && gesture.dx > 32 && Math.abs(gesture.dy) < 18,
     onPanResponderRelease: (_event, gesture) => { if (gesture.dx > 55) handleBack(); },
   });
   const [stockParts, setStockParts] = useState([]);
@@ -87,6 +87,7 @@ export default function App() {
   const relatedHistory = useRef([]);
   const [saleId, setSaleId] = useState(null);
   const [catalogCategory, setCatalogCategory] = useState(null);
+  const [stockCategory, setStockCategory] = useState(null);
   const [stockScope, setStockScope] = useState(null);
 
   const [restock, setRestock] = useState(null);
@@ -101,6 +102,12 @@ export default function App() {
   const [expenses, setExpenses] = useState([]);
   const [selectedPart, setSelectedPart] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
+  useEffect(() => {
+    if (currentScreen !== 'home') {
+      setSearchQuery('');
+      Keyboard.dismiss();
+    }
+  }, [currentScreen]);
 
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -317,7 +324,7 @@ export default function App() {
     syncInventory(snapshot);
     const remaining = snapshot.stock.find(part => part.id === request.partId);
     setSelectedPart(remaining);
-    if (!activeStock(remaining)) leavePartDetails();
+    if (!activeStock(remaining)) leavePartDetails(snapshot.stock);
   };
 
   const handleMainQrScanned = code => {
@@ -358,9 +365,9 @@ export default function App() {
       setSelectedPart(part);
     }
   };
-  const leavePartDetails = () => {
+  const leavePartDetails = (currentStock = stockParts) => {
     const parentId = relatedHistory.current.pop();
-    const parent = stockParts.find(item => item.id === parentId);
+    const parent = currentStock.find(item => item.id === parentId);
     if (parent) setSelectedPart(parent);
     else pop();
   };
@@ -405,7 +412,7 @@ export default function App() {
     setCurrentScreen(screen);
   };
   const nav = (content, screen) => <><View style={{ flex: 1 }}>{content}</View>
-    <RubyTabBar current={screen === 'stock-filtered' ? 'stock' : screen} navigateTo={navigate} /></>;
+    <RubyTabBar current={['stock-filtered', 'stock-category'].includes(screen) ? 'stock' : screen} navigateTo={navigate} /></>;
   const openSale = sale => {
     setSaleId(sale.id);
     setCurrentScreen('sale-details');
@@ -423,18 +430,19 @@ export default function App() {
     setStockScope({ category: catalogCategory, subcategory });
     setCurrentScreen('stock-filtered');
   };
-  if (screen === 'categories') {
+  const categoryGrid = onOpen => {
     const categories = [...new Map([...stockParts.filter(item => item.category).map(item =>
       [item.category, { id: item.category, label: item.categoryName || item.category }]),
       ...categoryRegistry.map(item => [item.id, item])]).values()];
-    return <PageScroll contentContainerStyle={{ padding: 10, gap: 7 }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
+    return <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
       {categories.map(item => <CategoryTile key={item.id} label={item.label} art={item.id}
         count={stockSummary(active.filter(part => part.category === item.id)).quantity}
-        onPress={() => { setCatalogCategory(item); setCurrentScreen('bodywork'); }} />)}
-      </View>
-    </PageScroll>;
-  }
+        onPress={() => onOpen(item)} />)}
+    </View>;
+  };
+  if (screen === 'categories') return <PageScroll contentContainerStyle={{ padding: 10, gap: 7 }}>
+    {categoryGrid(item => { setCatalogCategory(item); setCurrentScreen('bodywork'); })}
+  </PageScroll>;
   if (screen === 'bodywork' && catalogCategory) return <CaroserieExterior key={catalogCategory.id}
     category={catalogCategory.id} categoryName={catalogCategory.label}
     browseParts={catalogStock.filter(part => part.category === catalogCategory.id)}
@@ -532,18 +540,18 @@ export default function App() {
 
   // STOC
 
-  if (screen === 'stock' || screen === 'stock-filtered') {
-    return nav(
-      <StockScreen
-        assemblyStock={stockParts}
-        showAccessoryRows={screen !== 'stock'}
-        stockParts={screen === 'stock' ? catalogStock : catalogStock.filter(part => part.category === stockScope?.category.id &&
-          (!stockScope.subcategory || part.subcategory === stockScope.subcategory.id))}
-        scopeLabel={screen === 'stock-filtered' ? (stockScope?.subcategory?.name || stockScope?.category.label) : null}
-        goBack={pop}
-        onOpenPart={openSearchResult}
-      />, screen
-    );
+  if (['stock', 'stock-category', 'stock-filtered'].includes(screen)) {
+    const category = screen === 'stock-category' ? stockCategory : screen === 'stock-filtered' ? stockScope?.category : null;
+    const subcategory = screen === 'stock-filtered' ? stockScope?.subcategory : null;
+    const scopedParts = catalogStock.filter(part => (!category || part.category === category.id) &&
+      (!subcategory || part.subcategory === subcategory.id));
+    const grid = screen === 'stock' ? categoryGrid(item => { setStockCategory(item); setCurrentScreen('stock-category'); })
+      : category && !subcategory ? <CaroserieExterior key={category.id} category={category.id} embedded browseParts={scopedParts}
+        onSelectSubcategory={item => { setStockScope({ category, subcategory: item }); setCurrentScreen('stock-filtered'); }} /> : null;
+    return nav(<StockScreen key={`${screen}/${category?.id || ''}/${subcategory?.id || ''}`}
+      assemblyStock={stockParts} showAccessoryRows={screen !== 'stock'} stockParts={scopedParts} catalog={grid}
+      scopeLabel={subcategory?.name || category?.label} scopeCategory={category?.id} scopeSubcategory={subcategory?.id}
+      lots={lots} cars={donorCars} onOpenPart={openSearchResult} />, screen);
   }
 
   // VÂNZĂRI
@@ -585,7 +593,7 @@ export default function App() {
 
   const { values: valuations, quantity } = stockSummary(rootStock);
   const todayRevenue = filteredSales(sales, { period: 'today' }, stockParts).reduce((sum, sale) => sum + revenueRon(sale), 0);
-  return <HomeScreen navigateTo={navigate} valuations={valuations} todayRevenue={todayRevenue}
+  return <HomeScreen active={currentScreen === 'home'} navigateTo={navigate} valuations={valuations} todayRevenue={todayRevenue}
     count={quantity} draftCount={drafts.length}
     query={searchQuery} onQueryChange={setSearchQuery}
     results={normalizedSearch ? (
@@ -642,7 +650,7 @@ export default function App() {
         ) : null} />;
   };
   const names = { stock: 'Stoc piese', sales: 'Vânzări', archive: 'Arhivă și coș', defects: 'Piese defecte returnate',
-    settings: 'Setări', drafts: 'De postat', categories: 'Categorii', bodywork: catalogCategory?.label, scan: 'Scanează QR', reports: 'Rapoarte', 'stock-filtered': 'Stoc piese',
+    settings: 'Setări', drafts: 'De postat', categories: 'Categorii', bodywork: catalogCategory?.label, scan: 'Scanează QR', reports: 'Rapoarte', 'stock-filtered': 'Stoc piese', 'stock-category': stockCategory?.label,
     add: 'Adaugă piesă', edit: 'Editează piesa', 'draft-edit': 'Editează ciorna', restock: 'Adaugă din nou în stoc',
     details: 'Detalii piesă', 'sale-details': 'Detalii vânzare', cars: 'Mașini', lots: 'Loturi' };
   const vehicleRecords = [...stockParts, ...donorCars, ...drafts, ledger.lastPart,
@@ -757,7 +765,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     marginTop: 6,
     padding: 10,
-    maxHeight: 300,
+    flexShrink: 0,
   },
   searchResultsTitle: {
     color: theme.link,

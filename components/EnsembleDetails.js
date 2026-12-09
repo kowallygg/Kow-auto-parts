@@ -1,3 +1,5 @@
+import { totalsText } from '../domain/priceTotals';
+import { formatPartLocation } from '../domain/partLocation';
 import React from 'react';
 import { Alert } from 'react-native';
 import FrontAssemblyView from './FrontAssemblyView';
@@ -15,7 +17,7 @@ export default function EnsembleDetails({ part, stock, sales, onOpen, onDismantl
   return <View style={{ gap: 7 }}>
     {part.subcategory === 'fata_completa' && <FrontAssemblyView items={slots} onSlot={(slot, item) =>
       item ? onOpen(item) : Alert.alert(slot.name, 'Piesa nu este înregistrată în ansamblu.')} />}
-    {slots.map(item => <Button key={item.id} title={`${item.partName} · ${Number(item.quantity ?? 1) > 0 ? 'Disponibilă' : 'Vândută'}`}
+    {slots.map(item => <Button key={item.id} title={`${item.partName} · ${Number(item.quantity ?? 1) > 0 ? 'Disponibilă' : 'Vândută'} · ${item.location || formatPartLocation(item) || 'Locație nespecificată'}`}
       onPress={() => onOpen(item)} />)}
     <View style={{ backgroundColor: theme.surface, borderRadius: 12, padding: 10, gap: 4 }}>
       <Text style={{ fontWeight: '800' }}>{structure.incomplete ? 'Ansamblu incomplet' : 'Ansamblu complet'} · {structure.available} componente disponibile</Text>
@@ -24,8 +26,8 @@ export default function EnsembleDetails({ part, stock, sales, onOpen, onDismantl
       <Text>Încasări: {money(values.receipts)}</Text>
       <Text>Procent recuperat: {values.recovery === null ? 'Necunoscut' : values.recovery.toFixed(1) + '%'}</Text>
       <Text>Rămas de recuperat: {money(values.toRecover)}</Text>
-      <Text>Valoare estimată rămasă / suma prețurilor cunoscute: {money(values.remaining, currency)}</Text>
-      <Text>Prețuri necunoscute sau în altă monedă: {values.missingPrices}</Text>
+      <Text>Valoare estimată rămasă / suma prețurilor cunoscute: {totalsText(values.totals)}</Text>
+      <Text>Prețuri necompletate: {values.missingPrices}</Text>
       <Text>Diferență față de prețul ansamblului: {money(values.difference, currency)}</Text>
       <Text>Marjă estimată: {money(values.margin)}</Text>
       <Text style={{ fontWeight: '800' }}>Istoric ansamblu</Text>

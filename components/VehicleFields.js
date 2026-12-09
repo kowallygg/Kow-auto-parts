@@ -25,7 +25,7 @@ export function VehicleCatalogProvider({ records, children }) {
 }
 
 // Pass an explicit pair for identification, optional filters, or a compatibility row.
-export default function VehicleFields({ make, model, onChange, remember = true }) {
+export default function VehicleFields({ make, model, onChange, remember = true, records: scopedRecords }) {
   const shared = useContext(VehicleCatalog);
   const [stored, setStored] = useState([]);
   useEffect(() => {
@@ -33,8 +33,9 @@ export default function VehicleFields({ make, model, onChange, remember = true }
     readCatalog(key).then(items => { if (live) setStored(items); }).catch(() => {});
     return () => { live = false; };
   }, [make]);
-  const records = [...shared, ...stored];
-  const makes = [...new Set(records.map(item => item.label))];
+  const records = scopedRecords ? vehiclesFrom(scopedRecords) : [...shared, ...stored];
+  const makes = [...new Set([...records.map(item => item.label),
+    ...(scopedRecords || []).map(item => item?.baraFata?.carMake || item?.carMake || item?.brand)].filter(Boolean))];
   const commitModel = value => {
     if (remember && fold(make) && fold(value)) rememberVehicles([{ make, model: value }]).then(items => {
       if (items) setStored(items);

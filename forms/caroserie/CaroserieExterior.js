@@ -19,6 +19,7 @@ export default function CaroserieExterior({
   categoryName = 'Caroserie și exterior',
   browseParts,
   onBrowseAll,
+  embedded,
 }) {
   const defaults = category === 'caroserie' ? bodyworkSubcategories : [];
   const key = category === 'caroserie' ? STORAGE_KEY : `${STORAGE_KEY}_${category}`;
@@ -102,12 +103,8 @@ export default function CaroserieExterior({
     }
   };
 
-  return (
-    <View style={styles.container}>
-
-
-      <PageScroll scrollId="subcategories" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {browseParts && <Button title={`Toate piesele din categorie · ${browseParts.reduce((total, part) => total + Number(part.quantity ?? 1), 0)} buc.`}
+  const content = <>
+        {browseParts && onBrowseAll && <Button title={`Toate piesele din categorie · ${browseParts.reduce((total, part) => total + Number(part.quantity ?? 1), 0)} buc.`}
           onPress={onBrowseAll} />}
         <View style={styles.grid}>
           {[...new Map([...subcategories, ...(browseParts || []).filter(part => part.subcategory && !subcategories.some(item => item.id === part.subcategory))
@@ -140,9 +137,13 @@ export default function CaroserieExterior({
             </Text>
           </TouchableOpacity>
         </View>}
-      </PageScroll>
-    </View>
-  );
+  </>;
+  if (embedded) return content;
+  return <View style={styles.container}>
+    <PageScroll scrollId="subcategories" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      {content}
+    </PageScroll>
+  </View>;
 }
 
 const styles = StyleSheet.create({

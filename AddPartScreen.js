@@ -1,3 +1,6 @@
+import { readPrice } from './domain/priceTotals';
+import LocationFields from './components/LocationFields';
+import { formatPartLocation } from './domain/partLocation';
 import DoorPositionFields from './components/DoorPositionFields';
 import { compatibilityPositions, doorPosition } from './domain/positionCompatibility';
 import AssemblyEditor, { useAssemblyEditor } from './components/AssemblyEditor';
@@ -119,6 +122,7 @@ export default function AddPartScreen({
   seed,
   mode = 'add',
   onSaveDraft,
+  assemblyPhotos = [],
 }) {
   const isAssemblyChild = mode === 'assembly-child';
   const isEdit = mode === 'edit';
@@ -427,17 +431,6 @@ export default function AddPartScreen({
     closeSubpage();
   };
 
-  const chooseLocation = type => {
-    setForm(current => ({
-      ...current,
-      locationType: type,
-      shelf: '',
-      column: '',
-      level: '',
-      locationDetails: '',
-    }));
-  };
-
   const savePart = async (keepDraft = false) => {
     if (savingRef.current) return;
 
@@ -479,11 +472,7 @@ export default function AddPartScreen({
       return;
     }
 
-    const location =
-      form.locationType === 'Depozit' ||
-      form.locationType === 'Afară'
-        ? `${form.locationType} - Raft: ${form.shelf || '-'}, Coloană: ${form.column || '-'}, Nivel: ${form.level || '-'}`
-        : form.locationType ? `${form.locationType} - ${form.locationDetails || '-'}` : existingPart?.location || '';
+    const location = formatPartLocation(form);
 
     const quantity = Number(form.quantity);
 
@@ -536,9 +525,7 @@ export default function AddPartScreen({
         return;
       }
     }
-    const priceNumber = Number(
-      String(form.price || '0').replace(',', '.')
-    );
+    const priceNumber = String(form.price ?? '').trim() ? readPrice(form.price)?.amount : 0;
 
     if (!Number.isFinite(priceNumber) || priceNumber < 0) {
       Alert.alert(
@@ -639,7 +626,7 @@ export default function AddPartScreen({
         ? `${linkedCar.brand || ''} ${linkedCar.model || ''}`.trim()
         : provenanceMode === 'car' ? existingPart?.donorCarName || '' : '',
       location,
-      price: (keepDraft || optionalQr) && !String(form.price).trim() ? '' : `${priceNumber} ${form.currency || 'RON'}`,
+      price: (keepDraft || optionalQr || specialId === 'fata_completa') && !String(form.price).trim() ? '' : `${priceNumber} ${form.currency || 'RON'}`,
       currency: form.currency || 'RON',
       photos,
       dateAdded: (!isRestock && existingPart?.dateAdded) || new Date().toLocaleDateString('ro-RO'),
@@ -711,10 +698,12 @@ export default function AddPartScreen({
       onBack={isAssemblyChild ? () => { if (!savingRef.current) confirmDiscard(initialDraft.current !== draftState, goBack); } : closeSubpage}
       onContinue={isAssemblyChild ? () => savePart() : continueFromSpecialForm}
       saving={isSaving}
-      assembly={assemblyEditor}
+      assembly={{ ...assemblyEditor, changePackagePrice: value => update('price', value), changePackageCurrency: value => update('currency', value) }}
+      donorCars={donorCars}
+      beforeSave={isAssemblyChild ? <PhotoManager photos={photos} parentPhotos={assemblyPhotos} onChange={setPhotos} /> : null}
     />
     {specialId === 'fata_completa' && <AssemblyEditor editor={assemblyEditor} renderPart={(part, seed, close, save) =>
-      <AddPartScreen mode="assembly-child" existingPart={part} seed={seed} goBack={close} onSavePartToStock={save}
+      <AddPartScreen assemblyPhotos={photos} mode="assembly-child" existingPart={part} seed={seed} goBack={close} onSavePartToStock={save}
         lots={lots} donorCars={donorCars} stockParts={stockParts} usedQrParts={usedQrParts} legacyQr={legacyQr} />} />}
     </>;
   }
@@ -747,7 +736,7 @@ export default function AddPartScreen({
       >
         <Section title="1. Fotografii și cod QR">
           {mode === 'add' && lastPart ? <ActionButton label="Folosește datele ultimei piese" onPress={reuseLastPart} /> : null}
-          <PhotoManager photos={photos} onChange={setPhotos} />
+          <PhotoManager photos={photos} parentPhotos={assemblyPhotos} onChange={setPhotos} />
 
 
 
@@ -962,54 +951,8 @@ export default function AddPartScreen({
         ) : null}
 
         <Section title="5. Locația piesei">
-          <View style={styles.choiceRow}>
-            {['Depozit', 'Afară', 'Pe mașină', 'Curte'].map(item => (
-              <Choice
-                key={item}
-                label={item}
-                selected={form.locationType === item}
-                onPress={() => chooseLocation(item)}
-              />
-            ))}
-          </View>
-
-          {['Depozit', 'Afară'].includes(form.locationType) ? (
-            <View style={styles.threeFields}>
-              <View style={styles.smallField}>
-                <Field
-                  label="Raft"
-                  catalog="shelf" entries={stockParts.map(part => part.shelf).filter(Boolean)}
-                  value={form.shelf}
-                  onChangeText={value => update('shelf', value)}
-                />
-              </View>
-              <View style={styles.smallField}>
-                <Field
-                  label="Coloană"
-                  catalog="column" entries={stockParts.map(part => part.column).filter(Boolean)}
-                  value={form.column}
-                  onChangeText={value => update('column', value)}
-                />
-              </View>
-              <View style={styles.smallField}>
-                <Field
-                  label="Nivel" focusLast
-                  catalog="level" entries={stockParts.map(part => part.level).filter(Boolean)}
-                  value={form.level}
-                  onChangeText={value => update('level', value)}
-                />
-              </View>
-            </View>
-          ) : null}
-
-          {['Pe mașină', 'Curte'].includes(form.locationType) ? (
-            <Field
-              label="Detalii locație"
-              value={form.locationDetails}
-              onChangeText={value => update('locationDetails', value)}
-              placeholder="Descrie locația..."
-            />
-          ) : null}
+          <LocationFields value={form} onChange={patch => setForm(current => ({ ...current, ...patch }))}
+            stock={stockParts} cars={donorCars} />
         </Section>
         <Section title="6. Stare și verificare">
           <Text style={styles.label}>Starea piesei</Text>

@@ -1,3 +1,4 @@
+import { comparableDifference, priceTotals, readPrice } from './priceTotals.js';
 import { identity, matchesLegacyQr, qrOf, unitsOf, validQr } from './inventory.js';
 
 export const ensembleChildren = (stock, id, onlyAvailable = true) => stock.filter(item =>
@@ -35,7 +36,7 @@ const available = item => !!item && Number(item.quantity ?? 1) > 0;
 const event = (type, child, date = new Date().toISOString()) => ({ id: identity(), type, partId: child?.id, partName: child?.partName, slot: child?.assemblySlot, date });
 const record = (part, entry) => ({ ...part, assemblyHistory: [...(part.assemblyHistory || []), entry] });
 const sourceKeys = ['lotId', 'lotName', 'donorCarId', 'donorCarName', 'vin'];
-const locationKeys = ['location', 'locationType', 'shelf', 'column', 'level', 'locationDetails'];
+const locationKeys = ['location', 'locationType', 'shelf', 'column', 'level', 'locationDetails', 'locationCarId'];
 export function inheritAssemblyValues(child, parent) {
   const keys = [
     ...(sourceKeys.some(key => child[key]) ? [] : sourceKeys),
@@ -71,6 +72,19 @@ export function applyAssemblyPlan(state, parentId, plan) {
   const initialized = { ...state, stock: state.stock.map(item => item.id === parentId && item.ensemble && !item.assemblyHistory?.length
     ? record(item, event('Creare', item)) : item) };
   return plan.reduce((next, entry) => {
+    if (entry.commercial) {
+      const original = entry.part || entry.edit || next.stock.find(item => item.id === entry.id);
+      const commercial = { ...entry.commercial };
+      if (commercial.price !== undefined || commercial.currency !== undefined) {
+        const raw = commercial.price ?? original?.price;
+        const priced = readPrice(raw, commercial.currency || original?.currency);
+        if (!priced && String(raw ?? '').trim()) throw new Error('Preț individual invalid.');
+        commercial.price = priced ? `${priced.amount} ${priced.currency}` : '';
+        if (priced) commercial.currency = priced.currency;
+      }
+      entry = entry.part ? { ...entry, part: { ...entry.part, ...commercial } }
+        : { ...entry, edit: { ...entry.edit, ...commercial } };
+    }
     if (entry.detach) return detachAssemblyPart(next, entry.detach, entry.destination);
     if (entry.unitId) {
       const source = next.stock.find(item => item.id === entry.id && !item.assemblyParentId);
@@ -87,13 +101,14 @@ export function applyAssemblyPlan(state, parentId, plan) {
       let updated = next;
       if (entry.edit) {
         const qr = entry.edit.qrCode;
-        if (qr && qr !== previous.qrCode && (next.usedQr.includes(qr) || matchesLegacyQr(next.legacyQr || [], qr))) throw new Error('QR-ul componentei este deja folosit.');
+        if (qr && (!validQr(qr) || qr !== previous.qrCode && (next.usedQr.includes(qr) || matchesLegacyQr(next.legacyQr || [], qr) || next.stock.some(item => item.id !== previous.id && item.qrCode === qr)))) throw new Error('QR-ul componentei este deja folosit.');
         updated = { ...next, stock: next.stock.map(item => item.id === entry.id ? { ...item, ...entry.edit, id: item.id } : item),
           usedQr: qr && qr !== previous.qrCode ? [...next.usedQr, qr] : next.usedQr };
       }
       return linkAssemblyPart(applyAssemblyPlan(updated, entry.id, entry.children || []), parentId, entry.id, entry.slot);
     }
     const child = entry.part;
+    if (child.qrCode && !validQr(child.qrCode)) throw new Error('QR-ul componentei este invalid.');
     if (next.stock.some(item => item.id === child.id) || next.drafts.some(item => item.id === child.id)) throw new Error('Identitatea piesei este deja folosită.');
     if (validQr(child.qrCode) && (next.usedQr.includes(child.qrCode) || matchesLegacyQr(next.legacyQr || [], child.qrCode) ||
       next.stock.some(item => qrOf(item) === child.qrCode))) throw new Error('QR-ul componentei este deja folosit.');
@@ -234,24 +249,16 @@ export function returnEnsemble(state, id, input, returnSale) {
 }
 
 export function ensembleFinances(stock, sales, part) {
-  const known = item => {
-    if (!String(item.price ?? '').trim()) return null;
-    const currency = item.currency || String(item.price).match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON';
-    if (currency !== (part.currency || 'RON')) return null;
-    const value = Number(String(item.price).replace(/\s*(RON|EUR|GBP)$/i, '').replace(',', '.'));
-    return Number.isFinite(value) ? value : null;
-  };
   const children = ensembleChildren(stock, part.id);
-  const values = children.map(known);
-  const remaining = values.reduce((sum, value) => sum + (value ?? 0), 0);
+  const summary = priceTotals(children);
+  const remaining = summary.totals[part.currency || 'RON'] || 0;
   const related = new Set([part.id, ...ensembleDescendants(stock, part.id, false).map(item => item.id)]);
   const receipts = sales.filter(sale => !sale.returnedAt && (sale.assemblyRootId === part.id || sale.assemblyAncestorIds?.includes(part.id) || related.has(sale.partId)))
     .reduce((sum, sale) => sum + (sale.totalRon ?? (sale.currency === 'RON' || !sale.currency ? sale.total : 0) ?? 0), 0);
   const cost = String(part.assemblyCost ?? '').trim() ? Number(String(part.assemblyCost).replace(',', '.')) : null;
-  const price = known(part);
-  return { remaining, missingPrices: values.filter(value => value === null).length, receipts, cost,
-    difference: price === null ? null : price - remaining,
+  return { remaining, totals: summary.totals, missingPrices: summary.missing, receipts, cost,
+    difference: comparableDifference(part, summary),
     recovery: cost > 0 ? 100 * receipts / cost : null,
     toRecover: cost === null ? null : Math.max(cost - receipts, 0),
-    margin: cost === null || (part.currency || 'RON') !== 'RON' ? null : receipts + remaining - cost };
+    margin: cost === null || summary.missing || Object.keys(summary.totals).some(currency => currency !== 'RON') || (part.currency || 'RON') !== 'RON' ? null : receipts + remaining - cost };
 }

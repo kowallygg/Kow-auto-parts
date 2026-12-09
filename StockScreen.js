@@ -1,52 +1,88 @@
-import { DoorPositionGrid } from './components/DoorPositionFields';
-import { matchesPosition } from './domain/positionCompatibility';
-import { ensembleState } from './domain/ensemble';
+import InventoryFilterPanel, { ActiveFilters, sharedFilters, sharedOptions, amountFilters } from './components/InventoryFilterPanel';
+import { filterOptions, matchesStockFilters } from './domain/inventoryFilters';
+import { assemblyStatusLabels } from './domain/assembly';
+import { ensembleChildren, ensembleState } from './domain/ensemble';
+import { assemblyLocation, shelfLocation } from './domain/partLocation';
+import { compatibleYearsOf } from './domain/years';
 import { Highlight } from './components/PartSearchHighlight';
-import VehicleFields from './components/VehicleFields';
 import PageScroll from './components/PageScroll';
 import React, { useState } from 'react';
 import { Button, Text, TextInput, View } from './components/Chrome';
 import InventoryCard, { Info, Price, Status } from './components/InventoryCard';
 import { theme } from './config/theme';
-import { availableComponents, fold, qrOf, stockSummary } from './domain/inventory';
+import { availableComponents, qrOf, stockSummary } from './domain/inventory';
 import { matchesPart } from './partSearch';
 
-export default function StockScreen({ stockParts = [], onOpenPart, scopeLabel, assemblyStock = stockParts, showAccessoryRows = true }) {
+const stockFields = [
+  ['year', 'An'], ['engine', 'Motorizare'], ['engineCode', 'Cod motor'], ['colorCode', 'Cod culoare'],
+  ...sharedFilters, ['position', 'Poziție'], ['facelift', 'Facelift / Non-Facelift'], ['status', 'Stare ansamblu'],
+  ['locationType', 'Locație'], ...[['shelf', 'Raft'], ['column', 'Coloană'], ['level', 'Nivel']].map(([key, label]) =>
+    [key, label, values => !values.locationType || shelfLocation(values.locationType)]),
+  ...amountFilters,
+];
+
+export default function StockScreen({ stockParts = [], onOpenPart, scopeLabel, assemblyStock = stockParts,
+  showAccessoryRows = true, catalog, scopeCategory, scopeSubcategory, lots = [], cars = [] }) {
   const [query, setQuery] = useState('');
-  const [position, setPosition] = useState('');
+  const [filters, setFilters] = useState({});
   const [showFilters, setShowFilters] = useState(false);
-  const [[make, model], setVehicle] = useState(['', '']);
-  const visible = stockParts.filter(part => (showAccessoryRows || !part.componentSource || !!query.trim()) && matchesPart(part, query) &&
-    (matchesPosition(part, position) || availableComponents(part).some(item => matchesPosition(item, position))) &&
-    (!fold(make) || fold(part.baraFata?.carMake || part.carMake) === fold(make)) &&
-    (!fold(model) || fold(part.baraFata?.carModel || part.carModel) === fold(model)));
+  const [catalogOpen, setCatalogOpen] = useState(!!scopeCategory && !scopeSubcategory);
+  const fields = stockFields.filter(([key]) => !(scopeCategory && key === 'category' || scopeSubcategory && key === 'subcategory'));
+  const locationFor = part => part.ensemble ? assemblyLocation(part, ensembleChildren(assemblyStock, part.id)) : part.location;
+  const filterParts = stockParts.map(part => {
+    if (!part.ensemble) return part;
+    const children = ensembleChildren(assemblyStock, part.id);
+    const location = locationFor(part);
+    const common = location && location !== 'Locații multiple' ? children[0] : null;
+    const stored = common || (children.length ? {} : part);
+    return { ...part, locationType: stored.locationType || location,
+      shelf: stored.shelf, column: stored.column, level: stored.level,
+      stockStatus: ensembleState(assemblyStock, part).incomplete ? 'Incompletă' : 'Completă' };
+  });
+  const optionsFor = values => {
+    const keyOptions = Object.fromEntries(['engine','engineCode','shelf','column','level'].map(key => [key, filterOptions(filterParts,key)]));
+    const pick = (items, key) => filterOptions(items.filter(Boolean).flat().map(value => ({ [key]: value })), key);
+    return {
+      ...sharedOptions(filterParts, cars, lots, values), ...keyOptions,
+      year: pick(filterParts.flatMap(part => [part.year, part.baraFata?.year, part.compatibleYears, part.bodywork?.years, compatibleYearsOf(part.baraFata || {})]), 'year'),
+      colorCode: pick(filterParts.map(part => part.baraFata?.colorCode || part.colorCode), 'colorCode'),
+      position: pick(filterParts.flatMap(part => [part, ...availableComponents(part)]).flatMap(item => [item.position, item.positionCompatibility]), 'position'),
+      facelift: pick(filterParts.flatMap(part => Object.entries(part.bodywork?.flags || {}).filter(([key, value]) => value && /^(non-)?facelift$/i.test(key)).map(([key]) => key)), 'facelift'),
+      status: pick(filterParts.flatMap(part => part.stockStatus ? [part.stockStatus] : assemblyStatusLabels(part)), 'status'),
+      locationType: pick(filterParts.map(part => part.locationType || part.location), 'locationType'),
+    };
+  };
+  const filterActive = Object.values(filters).some(Boolean);
+  const visible = stockParts.filter((part, index) => (showAccessoryRows || !part.componentSource || !!query.trim() || filterActive) &&
+    matchesPart({ ...part, location: locationFor(part) }, query) && matchesStockFilters(filterParts[index], filters));
   const { values, quantity } = stockSummary(visible);
   return <PageScroll contentContainerStyle={{ backgroundColor: theme.background, paddingHorizontal: 8, gap: 8, paddingBottom: 9 }}>
     {!!scopeLabel && <Text style={{ fontWeight: '800' }}>{scopeLabel}</Text>}
     <View style={{ flexDirection: 'row', gap: 6 }}>
-      <View style={{ flex: 1 }}><TextInput placeholder="Caută piesă, OEM, senzor, grilă..." accessibilityLabel="Caută în stoc" value={query} onChangeText={setQuery}
+      <View style={{ flex: 1 }}><TextInput placeholder={scopeLabel ? `Caută în ${scopeLabel}…` : "Caută piesă, OEM, senzor, grilă..."} accessibilityLabel="Caută în stoc" value={query} onChangeText={setQuery}
       autoCorrect={false} autoCapitalize="none" returnKeyType="search" search /></View>
       <Button title="Filtre" icon="filter" onPress={() => setShowFilters(!showFilters)} />
     </View>
-    {showFilters && <><VehicleFields make={make} model={model} remember={false} onChange={(brand, next) => setVehicle([brand, next])} />
-      <Text>Poziție fizică sau compatibilă</Text>
-      <DoorPositionGrid selected={[position]} onToggle={value => setPosition(current => current === value ? '' : value)} />
-    </>}
+    {showFilters && <InventoryFilterPanel value={filters} fields={fields} optionsFor={optionsFor} vehicleRecords={stockParts}
+      onClose={() => setShowFilters(false)} onApply={value => { setFilters(value); setShowFilters(false); }} />}
+    <ActiveFilters value={filters} fields={fields} options={optionsFor(filters)} onChange={setFilters} />
+    {catalog && <Button title={catalogOpen ? 'Ascunde categoriile' : 'Categorii în stoc'} onPress={() => setCatalogOpen(!catalogOpen)} />}
+    {!query.trim() && catalogOpen && catalog}
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 5, paddingHorizontal: 4 }}>
-      <Text>Total piese: {quantity}</Text>
+      <Text>Total piese: {quantity}</Text><Text>Rezultate: {visible.length}</Text>
       <Text>Valoare stoc: <Text style={{ color: '#FF626A', fontWeight: '800' }}>
         {Object.entries(values).map(([currency, value]) => `${value.toLocaleString('ro-RO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`).join(' · ') || '0,00 RON'}
       </Text></Text>
     </View>
       {!visible.length && <Text style={{ padding: 12 }}>{stockParts.length ? 'Nu am găsit nicio piesă.' : 'Nu există piese active în stoc.'}</Text>}
       {visible.map(part => <InventoryCard key={part.id} part={part} query={query} searchVisible={[
-          { label: 'Cod QR', value: part.assemblyParentId ? part.qrCode : qrOf(part) }, { label: 'Locație', value: part.location },
+          { label: 'Cod QR', value: part.assemblyParentId ? part.qrCode : qrOf(part) }, { label: 'Locație', value: locationFor(part) },
           { label: 'Cod producător', value: part.producerCode }, { label: 'Cod vopsea', value: part.baraFata?.colorCode || part.colorCode },
         ]} quantity={part.quantity ?? 1} onOpen={() => onOpenPart?.(part)}
         side={<Price label="Preț vânzare">{part.price}</Price>}
         footer={<View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 5 }}>
           <Info icon="scan">QR: <Highlight value={part.assemblyParentId ? part.qrCode || '—' : qrOf(part)} query={part.assemblyParentId && !part.qrCode ? '' : query} compact /></Info>
-          <Info icon="pin" color={theme.ruby}><Highlight value={part.location || 'Locație nespecificată'} query={part.location ? query : ''} /></Info>
+          <Info icon="pin" color={theme.ruby}><Highlight value={locationFor(part) || 'Locație nespecificată'} query={locationFor(part) ? query : ''} /></Info>
           <Status>În stoc</Status>
         </View>}>
         {part.assemblyParentId && <Info icon="box">{(() => {

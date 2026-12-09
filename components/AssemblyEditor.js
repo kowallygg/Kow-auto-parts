@@ -15,7 +15,7 @@ import { matchesPart } from '../partSearch';
 export function useAssemblyEditor(parent, stock, plan, onPlan) {
   const [dialog, setDialog] = React.useState(null);
   const items = [...ensembleChildren(stock, parent.id, false).filter(item => !plan.some(row => row.detach === item.id || !row.unitId && row.id === item.id)),
-    ...plan.filter(row => !row.detach).map(row => ({ ...(row.part || row.edit || row.preview || stock.find(item => item.id === row.id)), assemblySlot: row.slot }))];
+    ...plan.filter(row => !row.detach).map(row => ({ ...(row.part || row.edit || row.preview || stock.find(item => item.id === row.id)), ...row.commercial, assemblySlot: row.slot }))];
   const edit = (slot, part) => setDialog({ mode: 'edit', slot, part });
   const chooseStock = slot => setDialog({ mode: 'stock', slot });
   const scan = slot => setDialog({ mode: 'scan', slot });
@@ -42,7 +42,12 @@ export function useAssemblyEditor(parent, stock, plan, onPlan) {
       setDialog({ mode: 'choose', slot });
     }
   };
-  return { dialog, setDialog, items, openSlot, edit, chooseStock, scan, parent, stock, plan, onPlan };
+  const patchCommercial = (part, patch) => onPlan(current => {
+    const entry = current.find(row => !row.detach && (row.part?.id || row.preview?.id || row.id) === part.id);
+    if (entry) return current.map(row => row === entry ? { ...row, commercial: { ...row.commercial, ...patch } } : row);
+    return [...current, { id: part.id, slot: part.assemblySlot, commercial: patch }];
+  });
+  return { dialog, setDialog, items, patchCommercial, openSlot, edit, chooseStock, scan, parent, stock, plan, onPlan };
 }
 
 export default function AssemblyEditor({ editor, renderPart }) {
@@ -85,6 +90,9 @@ export default function AssemblyEditor({ editor, renderPart }) {
       </View>
     </View>
   </Modal>;
+  if (dialog.mode === 'commercial-qr') return <Modal onRequestClose={close}>
+    <QrScannerScreen onClose={close} onCodeScanned={qrCode => { editor.patchCommercial(dialog.part, { qrCode }); close(); }} />
+  </Modal>;
   if (dialog.mode === 'scan') return <Modal onRequestClose={close}>
     <QrScannerScreen onClose={close} onCodeScanned={code => {
       const match = eligible.find(item => item.qrCode && item.qrCode === code);
@@ -110,7 +118,7 @@ export default function AssemblyEditor({ editor, renderPart }) {
           {renderPart(part, seed, close, async (saved, options) => {
             const previous = plan.find(row => row.id === saved.id || row.part?.id === saved.id || row.preview?.id === saved.id);
             const exists = stock.some(row => row.id === saved.id);
-            onPlan([...plan.filter(row => row !== previous), previous?.unitId ? { ...previous, edit: saved, children: options?.assemblyPlan }
+            onPlan([...plan.filter(row => row !== previous), previous?.unitId ? { ...previous, commercial: undefined, edit: saved, children: options?.assemblyPlan }
               : exists ? { id: saved.id, edit: saved, slot: slot.id, children: options?.assemblyPlan }
               : { part: saved, slot: slot.id, children: options?.assemblyPlan }]);
           })}

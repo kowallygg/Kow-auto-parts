@@ -1,3 +1,4 @@
+import { matchesSaleFilters } from './inventoryFilters.js';
 import { findComponent, restoreComponent } from './componentTree.js';
 import { isAssembly, manualAssemblyStatus } from './assembly.js';
 import { identity, matchesLegacyQr, positionedPartSide, qrOf, unitsOf, validQr } from './inventory.js';
@@ -32,20 +33,46 @@ export function salePart(sale, stock = []) {
 }
 
 export function filteredSales(sales, filters, stock, now = new Date()) {
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const week = new Date(today);
-  week.setDate(today.getDate() - 6);
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const day = now.getDate();
+  const dateAt = (offset = 0) => new Date(year, month, day + offset);
   const localDate = date => Number.isNaN(date.getTime()) ? '' : [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
-  const start = { today: localDate(today), week: localDate(week), month: localDate(new Date(now.getFullYear(), now.getMonth(), 1)), range: filters.from }[filters.period];
-  const end = filters.period === 'range' ? filters.to : filters.period && filters.period !== 'all' ? localDate(now) : '';
+  const periods = {
+    today: [dateAt(), dateAt()], yesterday: [dateAt(-1), dateAt(-1)], week: [dateAt(-6), dateAt()],
+    month: [new Date(year, month, 1), dateAt()], lastMonth: [new Date(year, month - 1, 1), new Date(year, month, 0)],
+    year: [new Date(year, 0, 1), dateAt()], lastYear: [new Date(year - 1, 0, 1), new Date(year - 1, 11, 31)],
+  };
+  const [start, end] = filters.period === 'range' ? [filters.from, filters.to] : (periods[filters.period] || []).map(localDate);
+  const newest = filters.sort ? filters.sort !== 'old' : filters.reverse;
+  const temporal = (a, b) => ((Date.parse(a.date) || 0) - (Date.parse(b.date) || 0)) * (newest ? -1 : 1);
   return sales.filter(sale => {
     const date = localDate(new Date(sale.date));
-    const part = salePart(sale, stock);
+    const parts = [salePart(sale, stock), ...(sale.assemblyItems || [])];
     return (!(start || end) || (!!date && (!start || date >= start) && (!end || date <= end))) &&
-      (!filters.category || part.category === filters.category) &&
-      (!filters.subcategory || part.subcategory === filters.subcategory) &&
-      (!filters.query || matchesPart(part, filters.query));
-  }).sort((a, b) => ((Date.parse(a.date) || 0) - (Date.parse(b.date) || 0)) * (filters.reverse ? -1 : 1));
+      matchesSaleFilters(sale, parts.filter(part => !filters.query || matchesPart(part, filters.query)), filters);
+  }).sort((a, b) => {
+    if (['price-up','price-down'].includes(filters.sort)) {
+      const first = saleAmount(a), second = saleAmount(b);
+      return first.currency.localeCompare(second.currency) || (first.amount - second.amount) * (filters.sort === 'price-up' ? 1 : -1) || temporal(a, b);
+    }
+    return temporal(a, b);
+  });
+}
+
+function saleAmount(sale) {
+  const currency = sale.currency || 'RON';
+  return currency === 'RON' || sale.totalRon != null || Number(sale.exchangeRate) > 0
+    ? { currency: 'RON', amount: revenueRon(sale) } : { currency, amount: Number(sale.total) || 0 };
+}
+
+export function filteredSalesTotals(sales) {
+  return [...new Map(sales.map(sale => [sale.id, sale])).values()].reduce((result, sale) => {
+    if (sale.returnedAt) return result;
+    const { currency, amount } = saleAmount(sale);
+    return { quantity: result.quantity + Number(sale.quantity ?? 1),
+      totals: { ...result.totals, [currency]: (result.totals[currency] || 0) + amount } };
+  }, { quantity: 0, totals: {} });
 }
 
 function changeSale(state, id, transform) {

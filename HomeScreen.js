@@ -1,8 +1,8 @@
 import PageScroll from './components/PageScroll';
 import Icon from './components/Icon';
-import { Text, View } from './components/Chrome';
+import { IconButton, Text, View } from './components/Chrome';
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { Keyboard, StyleSheet } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { Brand, MetalSurface, RubyButton } from './components/RubyControls';
 import SmartInput from './components/SmartInput';
@@ -18,9 +18,13 @@ export function RubyTabBar({ navigateTo, current }) {
   </View>;
 }
 
-export default function HomeScreen({ navigateTo, valuations, todayRevenue, count, draftCount, query, onQueryChange, results }) {
+export default function HomeScreen({ navigateTo, valuations, todayRevenue, count, draftCount, query, onQueryChange, results, active = true }) {
+  const scroll = React.useRef(null);
+  React.useEffect(() => {
+    if (active) scroll.current?.scrollTo?.({ y: 0, animated: false });
+  }, [active]);
   return <View style={styles.container}>
-    <PageScroll contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <PageScroll scrollRef={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <View style={styles.header}>
         <Brand />
       </View>
@@ -51,7 +55,11 @@ export default function HomeScreen({ navigateTo, valuations, todayRevenue, count
           <Text style={styles.metricLabel}>PIESE</Text>
         </View>
       </View>
-      <SmartInput placeholder="Caută în stoc…" search value={query} onChangeText={onQueryChange} returnKeyType="search" autoCorrect={false} />
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <View style={{ flex: 1 }}><SmartInput placeholder="Caută în stoc…" search value={query}
+          onChangeText={onQueryChange} returnKeyType="search" autoCorrect={false} /></View>
+        {!!query && <IconButton label="Golește căutarea" icon="close" onPress={() => { onQueryChange(''); Keyboard.dismiss(); }} />}
+      </View>
       {results}
       <RubyButton label="Adaugă piesă" icon="add" tone="ruby" haptic onPress={() => navigateTo('add')} />
       <View style={styles.row}>

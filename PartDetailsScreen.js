@@ -1,5 +1,5 @@
 import EnsembleDetails from './components/EnsembleDetails';
-import { ensembleDescendants } from './domain/ensemble';
+import { ensembleDescendants, ensembleState } from './domain/ensemble';
 import { assemblyStatusLabels } from './domain/assembly';
 import { bodyworkDetails, enabledLabels } from './domain/bodywork';
 import { yearLabel } from './domain/years';
@@ -178,10 +178,10 @@ export default function PartDetailsScreen({
 
   const ensembleParts = part.ensemble ? ensembleDescendants(assemblyStock, part.id) : [];
   const sharePart = part.ensemble ? { ...part, units: undefined,
-    photos: [...new Set([...(part.photos || []), ...ensembleParts.flatMap(allPartPhotos)])],
+    photos: part.photos || [],
     bodywork: { ...part.bodywork, components: ensembleParts.map(item => ({
       id: item.id, name: item.partName, codes: item.oemCodes || [], photos: allPartPhotos(item),
-      offerPrice: item.price || '', offerCurrency: item.currency || 'RON', details: item.price || '',
+      offerPrice: item.price || '', offerCurrency: item.currency || 'RON', details: [item.carMake, item.carModel, item.position].flat().filter(Boolean).join(' · '),
     })) } } : part;
 
   const stockQuantity = Math.max(
@@ -259,6 +259,8 @@ export default function PartDetailsScreen({
           <Text>{record.date.slice(0, 10)} · {record.reason}</Text>
         </View>)}
         {!!gallery[0] && <TouchableOpacity onPress={() => setSelectedPhoto(gallery[0])}><Image source={{uri:gallery[0]}} style={{width:"100%",height:220,borderRadius:12,marginBottom:12}} resizeMode="cover" /></TouchableOpacity>}
+        {parentAssembly && <Button title={`Ansamblu: ${parentAssembly.partName} · QR ${parentAssembly.qrCode || '—'}`}
+          onPress={() => onOpenRelated(parentAssembly)} />}
         <Text style={styles.headerTitle}>{part.partName}</Text>
         <Text style={styles.sectionTitle}>{part.price} · {stockQuantity} buc.</Text>
         <Text style={styles.subTitle}>QR: {part.qrCode || (part.assemblyParentId ? '—' : part.id)}</Text>
@@ -412,12 +414,10 @@ export default function PartDetailsScreen({
           )}
         </View>
 
-        {parentAssembly && <Button title={`Ansamblu: ${parentAssembly.partName} · QR ${parentAssembly.qrCode || '—'}`}
-          onPress={() => onOpenRelated(parentAssembly)} />}
         {part.ensemble && <EnsembleDetails part={part} stock={assemblyStock} sales={customerSales}
           onOpen={onOpenRelated} onDismantle={onDismantle} />}
         <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
-          <Button title="Trimite pe WhatsApp" color={theme.success} onPress={() => sendOnWhatsApp(sharePart, linkedCar)} />
+          <Button title="Trimite pe WhatsApp" color={theme.success} onPress={() => part.ensemble ? setShareVisible(true) : sendOnWhatsApp(sharePart, linkedCar)} />
           {(part.ensemble ? ensembleParts.length : availableComponents(part).length) > 0 && <Button title={part.ensemble ? 'Trimite selecție de piese' : 'Trimite doar accesoriu'} color={theme.success} onPress={() => setShareVisible(true)} />}
           <Button title="Editează" color={theme.anthracite} onPress={onEdit} />
         </View>
@@ -462,7 +462,7 @@ export default function PartDetailsScreen({
       </Modal>
 
       {saleModalVisible && <SaleModal part={part} assemblyParts={ensembleParts} customerSales={customerSales} onSell={onSellPart} onClose={() => setSaleModalVisible(false)} />}
-      {shareVisible && <ShareManager ensemble={part.ensemble} part={sharePart} donor={linkedCar} onClose={() => setShareVisible(false)} />}
+      {shareVisible && <ShareManager ensemble={part.ensemble} incomplete={part.ensemble && ensembleState(assemblyStock, part).incomplete} part={sharePart} donor={linkedCar} onClose={() => setShareVisible(false)} />}
     </View>
   );
 }

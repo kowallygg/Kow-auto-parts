@@ -44,11 +44,11 @@ export function FocusScope({ children }) {
   return <FormFocus.Provider value={handlers}>{children}</FormFocus.Provider>;
 }
 
-export default function PageScroll({ children, header = true, scrollId = 'main', onScroll, ...props }) {
+export default function PageScroll({ children, header = true, scrollId = 'main', onScroll, scrollRef, ...props }) {
   const heading = useContext(PageHeading);
   const positions = useContext(ScrollPositions);
   const initial = useRef(positions?.[scrollId]);
-  return <FocusScope><ScrollView keyboardShouldPersistTaps="handled" scrollEventThrottle={32} contentOffset={initial.current}
+  return <FocusScope><ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} contentOffset={initial.current}
     onScroll={event => {
       if (positions && event.nativeEvent.contentOffset) positions[scrollId] = event.nativeEvent.contentOffset;
       onScroll?.(event);

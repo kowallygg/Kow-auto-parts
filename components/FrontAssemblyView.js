@@ -1,6 +1,6 @@
 import React from 'react';
 import { Image, StyleSheet } from 'react-native';
-import { Pressable, View } from './Chrome';
+import { Pressable, Text, View } from './Chrome';
 import { frontSlots } from '../config/frontAssembly';
 
 const art = {
@@ -19,7 +19,12 @@ const art = {
 const colors = { missing: '#9CA3AF', sold: '#F04452', available: '#2AC064' };
 
 export default function FrontAssemblyView({ items = [], onSlot }) {
-  return <View style={{ width: '100%', aspectRatio: 0.9, position: 'relative' }}>
+  return <View>
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 8 }}>
+      <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>DREAPTA</Text>
+      <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>STÂNGA</Text>
+    </View>
+    <View style={{ width: '100%', aspectRatio: 0.9, position: 'relative' }}>
     {frontSlots.map(slot => {
       const inventory = items.filter(item => item.assemblySlot === slot.id);
       const part = inventory.find(item => Number(item.quantity ?? 1) > 0) || inventory[0];
@@ -31,6 +36,7 @@ export default function FrontAssemblyView({ items = [], onSlot }) {
         <Image source={art[slot.id][0]} resizeMode="contain" style={styles.image} />
       </Pressable>;
     })}
+    </View>
   </View>;
 }
 
