@@ -21,3 +21,6 @@ Codurile noi au format KOW-1 până la KOW-99999999. Prefix fix KOW- vizibil în
 
 ## Verificări ulterioare
 Testează cardurile pe ecrane mobile înguste, adăugare/editare, locații individuale neschimbate, coduri componente intacte, QR manual/cameră/galerie, limite 1 și 99999999, cod gol, zero, duplicate, coduri vechi, retururi și căutare. Păstrează datele și funcțiile existente. Acest commit conține exclusiv documentația R15.
+
+## 7. Pictograme locație — varianta 1 aprobată
+Actualizează punctul 5: păstrează layoutul compact existent, dar înlocuiește pictogramele în toate selectoarele de locație, inclusiv componente individuale și ansambluri, cu echivalentele vizuale minimaliste: Depozit = warehouse, Afară = sun, Pe mașină = car-front, Altă zonă = map-pin, Curte = fence. Folosește biblioteca existentă sau echivalente grafice fidele dacă numele nu sunt disponibile. Cinci butoane egale pe un singur rând, fără text vizibil, etichete de accesibilitate, verde pentru selecție. Nu schimba datele sau comportamentul locațiilor. Această alegere înlocuiește cerința de păstrare a pictogramelor vechi din punctul 5, nu layoutul aprobat.
