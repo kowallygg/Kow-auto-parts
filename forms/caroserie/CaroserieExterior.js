@@ -7,7 +7,7 @@ import { StyleSheet, Alert } from 'react-native';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CategoryTile from '../../components/CategoryTile';
-import { bodyworkSubcategories } from '../../config/categories';
+import { bodyworkSubcategories, trimSubcategory } from '../../config/categories';
 import { fold } from '../../domain/inventory';
 
 const STORAGE_KEY = '@kow_caroserie_subcategorii';
@@ -40,7 +40,8 @@ export default function CaroserieExterior({
 
         setSubcategories([
           ...defaults,
-          ...custom.filter(item => !['spoiler', 'element caroserie'].includes(fold(item.name))),
+          ...custom.filter(item => !['spoiler', 'element caroserie', 'trim'].includes(fold(item.name))),
+
         ]);
       }
     } catch (error) {
@@ -60,7 +61,7 @@ export default function CaroserieExterior({
       item => fold(item.name) === fold(name)
     );
 
-    if (exists || (category === 'caroserie' && ['spoiler', 'element caroserie'].includes(fold(name)))) {
+    if (exists || (category === 'caroserie' && ['spoiler', 'element caroserie', 'trim'].includes(fold(name)))) {
       Alert.alert('Atenție', 'Această subcategorie există deja.');
       return;
     }
@@ -107,10 +108,10 @@ export default function CaroserieExterior({
         {browseParts && onBrowseAll && <Button title={`Toate piesele din categorie · ${browseParts.reduce((total, part) => total + Number(part.quantity ?? 1), 0)} buc.`}
           onPress={onBrowseAll} />}
         <View style={styles.grid}>
-          {[...new Map([...subcategories, ...(browseParts || []).filter(part => part.subcategory && !subcategories.some(item => item.id === part.subcategory))
+          {[...new Map([...subcategories, ...(browseParts || []).filter(part => part.subcategory && !(category === 'caroserie' && trimSubcategory({ id: part.subcategory, name: part.subcategoryName })) && !subcategories.some(item => item.id === part.subcategory))
             .map(part => ({ id: part.subcategory, name: part.subcategoryName || part.subcategory }))].map(item => [item.id, item])).values()].map(item => (
             <CategoryTile key={item.id} label={item.name} art={item.id} twoColumns
-              count={browseParts?.filter(part => part.subcategory === item.id).reduce((total, part) => total + Number(part.quantity ?? 1), 0)}
+              count={browseParts?.filter(part => part.subcategory === item.id || item.id === 'trim' && trimSubcategory({ id: part.subcategory, name: part.subcategoryName })).reduce((total, part) => total + Number(part.quantity ?? 1), 0)}
               onPress={() => selectSubcategory(item)} />
           ))}
         </View>

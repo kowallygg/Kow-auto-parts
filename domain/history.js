@@ -1,7 +1,8 @@
+import { sameQr } from './qr.js';
 import { matchesSaleFilters } from './inventoryFilters.js';
 import { findComponent, restoreComponent } from './componentTree.js';
 import { isAssembly, manualAssemblyStatus } from './assembly.js';
-import { identity, matchesLegacyQr, positionedPartSide, qrOf, unitsOf, validQr } from './inventory.js';
+import { identity, inventoryQrTaken, positionedPartSide, qrOf, unitsOf, validQr } from './inventory.js';
 import { matchesPart } from '../partSearch.js';
 
 export const thirtyDays = 30 * 24 * 60 * 60 * 1000;
@@ -103,13 +104,13 @@ export function editSale(state, id, changes, now = new Date().toISOString()) {
 
 function restore(state, part, preferredQr, newQr, allowMerge = false) {
   const qr = newQr || preferredQr;
-  const existing = state.stock.find(item => qrOf(item) === qr);
+  const existing = state.stock.find(item => qrOf(item) === qr) || state.stock.find(item => sameQr(qrOf(item), qr));
   const merge = existing && allowMerge && !newQr && String(existing.id) === String(part.id) &&
     String(existing.lotId || '') === String(part.lotId || '') && String(existing.donorCarId || '') === String(part.donorCarId || '');
   const units = part.units || unitsOf(part);
   if (!validQr(qr) || (existing && activeStock(existing) && !merge) ||
     (!newQr && existing && !merge) ||
-    (newQr && (state.usedQr.includes(qr) || matchesLegacyQr(state.legacyQr || [], qr)))) {
+    (newQr && inventoryQrTaken(state, qr))) {
     throw new Error('QR-ul original nu este disponibil pentru această piesă. Introdu un QR nou.');
   }
   if (merge && activeStock(existing)) {
@@ -154,8 +155,7 @@ export function returnSale(state, id, input, now = new Date().toISOString()) {
   const part = { ...original, units, returns: [...(original.returns || []), record] };
   const preferredQr = qrOf(part);
   const newQr = input.newQr && input.newQr !== preferredQr ? input.newQr : '';
-  if (newQr && (!validQr(newQr) || state.usedQr.includes(newQr) || matchesLegacyQr(state.legacyQr || [], newQr)
-    || state.stock.some(item => item.id === newQr || qrOf(item) === newQr))) throw new Error('Noul QR este deja folosit sau invalid.');
+  if (newQr && (!validQr(newQr) || inventoryQrTaken(state, newQr) || state.stock.some(item => item.id === newQr))) throw new Error('Noul QR este deja folosit sau invalid.');
   const entry = { ...sale, returnedAt: now, returnDestination: input.destination, returnReason: reason,
     returnQr: newQr || preferredQr, originalPart: sale.originalPart || original,
     audit: audit(sale, 'Retur', now, { reason, buyer: sale.customerName, reversedRon: revenueRon(sale) }) };

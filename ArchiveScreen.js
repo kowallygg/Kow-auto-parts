@@ -1,3 +1,5 @@
+import QrInput from './components/QrInput';
+import { canonicalQr } from './domain/qr';
 import { Highlight, PartSearchMatches } from './components/PartSearchHighlight';
 import PageScroll from './components/PageScroll';
 import { Button, Text, View } from './components/Chrome';
@@ -16,7 +18,11 @@ export default function ArchiveScreen({ state, goBack, onOpenSale, onRestock, on
   const [query, setQuery] = useState('');
   const [codes, setCodes] = useState({});
   const run = async (item, action) => {
-    try { await onTrash(item.id, action, codes[item.id]); }
+    try {
+      const qr = codes[item.id] && canonicalQr(codes[item.id]);
+      if (action === 'recover' && codes[item.id] && !qr) throw new Error('Introdu un cod între KOW-1 și KOW-99999999.');
+      await onTrash(item.id, action, qr);
+    }
     catch (error) { Alert.alert('Acțiunea nu a fost salvată', error.message); }
   };
   const items = tab === 'trash' ? state.trash : state.archivedParts;
@@ -39,7 +45,7 @@ export default function ArchiveScreen({ state, goBack, onOpenSale, onRestock, on
           ]} />}
           <PhotoGallery photos={allPartPhotos(item.part)} />
           {tab === 'trash' ? <>
-            <SmartInput label="QR nou, dacă e necesar" value={codes[item.id] || ''} onChangeText={value => setCodes(current => ({ ...current, [item.id]: value }))} autoCapitalize="none" />
+            <QrInput label="QR nou, dacă e necesar" value={codes[item.id] || ''} onChangeText={value => setCodes(current => ({ ...current, [item.id]: value }))} />
             <Button title="Recuperează" color={theme.success} onPress={() => run(item, 'recover')} />
             <Button title="Arhivează" color={theme.anthracite} onPress={() => run(item, 'archive')} />
             <Button title="Șterge definitiv" color={theme.danger} onPress={() => Alert.alert('Ștergere definitivă', item.part.partName, [

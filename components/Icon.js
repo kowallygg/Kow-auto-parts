@@ -2,6 +2,12 @@ import React from 'react';
 import Svg, { Path } from 'react-native-svg';
 
 const paths = {
+  warehouse: 'M3 21V8l9-5 9 5v13M7 21V10h10v11M7 14h10m-10 4h10',
+  'car-front': 'M5 17v3m14-3v3M4 17v-6l3-6h10l3 6v6H4zm0-6h16M7 14h2m6 0h2',
+  'map-pin': 'M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13zm0-10a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
+  fence: 'M5 21V5l2-2 2 2v16m6 0V5l2-2 2 2v16M2 9h20M2 16h20',
+  'upper-panel': 'M3 13V5h18v8H3zm6-4 3-3 3 3',
+  'lower-panel': 'M3 11v8h18v-8H3zm6 4 3 3 3-3',
   sun: 'M12 3v2m0 14v2M3 12h2m14 0h2M6 6l1 1m10 10 1 1M6 18l1-1M17 7l1-1m-2 5a4 4 0 1 0-8 0 4 4 0 0 0 8 0Z',
   edit: 'M4 20l5-1L20 8l-4-4L5 15zM13 7l4 4',
   close: 'M6 6l12 12M18 6 6 18',

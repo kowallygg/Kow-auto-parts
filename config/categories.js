@@ -102,7 +102,7 @@ export const bodyworkSubcategories = [
   { id: 'aripa_fata', name: 'Aripă față' },
   { id: 'aripa_spate', name: 'Aripă spate' },
   { id: 'capota', name: 'Capotă' },
-  { id: 'portbagaj', name: 'Portbagaj / Haion' },
+  { id: 'portbagaj', name: 'Portbagaj / Hayon' },
   { id: 'usa', name: 'Ușă' },
   { id: 'prag', name: 'Prag' },
   { id: 'grila', name: 'Grilă' },
@@ -117,5 +117,10 @@ export const bodyworkSubcategories = [
   { id: 'maner', name: 'Mâner exterior' },
   { id: 'eleron', name: 'Eleron' },
   { id: 'ornament', name: 'Ornament exterior' },
+  { id: 'trim', name: 'Alte elemente caroserie' },
   { id: 'bandou', name: 'Bandou' },
 ];
+
+export const trimSubcategory = item => item?.id === 'trim' || ['trim', 'alte elemente caroserie'].includes(String(item?.name || '').trim().toLowerCase());
+
+export const trimHasPosition = type => !['Plafon cabrio complet', 'Hardtop cabrio'].includes(type);

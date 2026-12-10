@@ -5,6 +5,14 @@ const provenance = {
 
 const local = source => ({ source, ...provenance });
 export const partAssets = {
+  trim: { source: require('../assets/ruby/ornament.webp') },
+  hayon_sedan: { source: require('../assets/hayon/portbagaj_sedan.png') },
+  hayon_fixa: { source: require('../assets/hayon/hayon_luneta_fixa.png') },
+  hayon_independenta: { source: require('../assets/hayon/hayon_luneta_independenta.png') },
+  hayon_divizat: { source: require('../assets/hayon/hayon_divizat.png') },
+  hayon_fara: { source: require('../assets/hayon/hayon_fara_luneta.png') },
+  hayon_laterale: { source: require('../assets/hayon/usi_spate_laterale.png') },
+
   'motor': local(require('../assets/ruby/motor.webp')),
   'transmisie': local(require('../assets/ruby/transmisie.webp')),
   'suspensie': local(require('../assets/ruby/suspensie.webp')),

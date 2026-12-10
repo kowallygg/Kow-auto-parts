@@ -37,7 +37,7 @@ export function AssemblyStatus({ value = COMPLETE, onChange, masculine }) {
   </>;
 }
 
-export function IdentificationFields({ title, data, onChange, stockParts = [], entries, status, showPaint = true, hideOem = false, children }) {
+export function IdentificationFields({ title, data, onChange, stockParts = [], entries, status, showPaint = true, hideOem = false, hideProducer = false, children }) {
   return <FormCard title={title}>
     {status}
     <VehicleFields make={data.carMake || ''} model={data.carModel || ''} onChange={(carMake, carModel) => onChange({ carMake, carModel })} />
@@ -48,7 +48,7 @@ export function IdentificationFields({ title, data, onChange, stockParts = [], e
       onChangeText={value => onChange({ [key]: value })} />)}
     <CompatibilityFields values={data.compatibilities} onChange={compatibilities => onChange({ compatibilities })} />
     {children}
-    {[['oemCodes', 'Cod OEM'], ['producerCodes', 'Cod producător']].filter(([key]) => !hideOem || key !== 'oemCodes').map(([key, label]) => <CodeList key={key}
+    {[['oemCodes', 'Cod OEM'], ['producerCodes', 'Cod producător']].filter(([key]) => !(hideOem && key === 'oemCodes' || hideProducer && key === 'producerCodes')).map(([key, label]) => <CodeList key={key}
       label={label} values={Array.isArray(data[key]) ? data[key] : codesOf(data[key] || data[key.slice(0, -1)])}
       onChange={value => onChange({ [key]: value })} entries={entries} entryLabel={data.partName || title.replace('Identificare ', '')} />)}
   </FormCard>;

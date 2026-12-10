@@ -35,9 +35,10 @@ export default function StockScreen({ stockParts = [], onOpenPart, scopeLabel, a
     const location = locationFor(part);
     const common = location && location !== 'Locații multiple' ? children[0] : null;
     const stored = common || (children.length ? {} : part);
+    const state = ensembleState(assemblyStock, part);
     return { ...part, locationType: stored.locationType || location,
       shelf: stored.shelf, column: stored.column, level: stored.level,
-      stockStatus: ensembleState(assemblyStock, part).incomplete ? 'Incompletă' : 'Completă' };
+      stockStatus: state.empty && part.hayonType ? 'Goală' : state.incomplete ? 'Incompletă' : 'Completă' };
   });
   const optionsFor = values => {
     const keyOptions = Object.fromEntries(['engine','engineCode','shelf','column','level'].map(key => [key, filterOptions(filterParts,key)]));
@@ -89,7 +90,7 @@ export default function StockScreen({ stockParts = [], onOpenPart, scopeLabel, a
           const parent = assemblyStock.find(item => item.id === part.assemblyParentId);
           return parent ? `Ansamblu: ${parent.partName} · QR ${parent.qrCode || '—'}` : 'Componentă de ansamblu';
         })()}</Info>}
-        {part.ensemble && <Info icon="box">{ensembleState(assemblyStock, part).incomplete ? 'Ansamblu incomplet' : 'Ansamblu complet'}</Info>}
+        {part.ensemble && <Info icon="box">{filterParts[stockParts.indexOf(part)].stockStatus === 'Goală' ? 'Ansamblu gol' : ensembleState(assemblyStock, part).incomplete ? 'Ansamblu incomplet' : 'Ansamblu complet'}</Info>}
         {!!part.producerCode && <Info icon="barcode">Producător: <Highlight value={part.producerCode} query={query} compact /></Info>}
         {!!(part.baraFata?.colorCode || part.colorCode) && <Info icon="barcode">Cod vopsea: <Highlight value={part.baraFata?.colorCode || part.colorCode} query={query} compact /></Info>}
       </InventoryCard>)}

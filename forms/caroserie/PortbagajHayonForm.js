@@ -1,6 +1,16 @@
 import React from 'react';
 import BodyworkFields, { materials } from './BodyworkFields';
 
+import PortbagajSedanForm from './PortbagajSedanForm';
+import HayonLunetaFixaForm from './HayonLunetaFixaForm';
+import HayonLunetaIndependentaForm from './HayonLunetaIndependentaForm';
+import HayonDivizatForm from './HayonDivizatForm';
+import HayonFaraLunetaForm from './HayonFaraLunetaForm';
+import UsiSpateLateraleForm from './UsiSpateLateraleForm';
+
+const forms = { sedan: PortbagajSedanForm, fixa: HayonLunetaFixaForm, independenta: HayonLunetaIndependentaForm,
+  divizat: HayonDivizatForm, fara: HayonFaraLunetaForm, laterale: UsiSpateLateraleForm };
+
 const separate = 'Lunetă cu deschidere separată';
 const combinedModule = 'Modul iluminare număr / deschidere hayon';
 export const schema = {
@@ -21,5 +31,6 @@ export const schema = {
 };
 
 export default function PortbagajHayonForm(props) {
-  return <BodyworkFields {...props} schema={schema} />;
+  const Form = forms[props.hayonType];
+  return Form ? <Form {...props} /> : <BodyworkFields {...props} schema={schema} />;
 }

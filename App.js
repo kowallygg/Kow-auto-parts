@@ -1,3 +1,5 @@
+import { trimSubcategory } from './config/categories';
+import { sameQr } from './domain/qr';
 import { applyAssemblyPlan, dismantleAssembly, isAssemblyStockAvailable, returnEnsemble, sellEnsemble } from './domain/ensemble';
 import { Highlight, PartSearchMatches } from './components/PartSearchHighlight';
 import PageScroll, { PageHeading, ScrollPositions } from './components/PageScroll';
@@ -329,7 +331,7 @@ export default function App() {
 
   const handleMainQrScanned = code => {
     const scanned = normalizeQr(code);
-    const foundPart = validQr(scanned) && (active.find(part => (!part.assemblyParentId || part.qrCode) && qrOf(part) === scanned) ||
+    const foundPart = validQr(scanned) && (active.find(part => (!part.assemblyParentId || part.qrCode) && qrOf(part) === scanned) || active.find(part => (!part.assemblyParentId || part.qrCode) && sameQr(qrOf(part), scanned)) ||
       (matchesLegacyQr(legacyQr, scanned) && active.find(part => (!part.assemblyParentId || part.qrCode) && qrOf(part) === scanned.trim().toUpperCase())));
     if (!foundPart) {
       Alert.alert('Piesa nu a fost găsită', 'Nu există nicio piesă în stoc cu acest cod QR.');
@@ -544,7 +546,7 @@ export default function App() {
     const category = screen === 'stock-category' ? stockCategory : screen === 'stock-filtered' ? stockScope?.category : null;
     const subcategory = screen === 'stock-filtered' ? stockScope?.subcategory : null;
     const scopedParts = catalogStock.filter(part => (!category || part.category === category.id) &&
-      (!subcategory || part.subcategory === subcategory.id));
+      (!subcategory || part.subcategory === subcategory.id || subcategory.id === 'trim' && trimSubcategory({ id: part.subcategory, name: part.subcategoryName })));
     const grid = screen === 'stock' ? categoryGrid(item => { setStockCategory(item); setCurrentScreen('stock-category'); })
       : category && !subcategory ? <CaroserieExterior key={category.id} category={category.id} embedded browseParts={scopedParts}
         onSelectSubcategory={item => { setStockScope({ category, subcategory: item }); setCurrentScreen('stock-filtered'); }} /> : null;

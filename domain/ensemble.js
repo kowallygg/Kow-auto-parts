@@ -1,7 +1,9 @@
+import { hayonTypes } from '../config/hayon.js';
+import { canonicalQr, sameQr } from './qr.js';
 import { frontSlots } from '../config/frontAssembly.js';
 import { saleAmount } from './history.js';
 import { comparableDifference, priceTotals, readPrice } from './priceTotals.js';
-import { identity, matchesLegacyQr, qrOf, unitsOf, validQr } from './inventory.js';
+import { identity, inventoryQrTaken, unitsOf, validQr } from './inventory.js';
 
 export const ensembleChildren = (stock, id, onlyAvailable = true) => stock.filter(item =>
   !!id && item.assemblyParentId === id && (!onlyAvailable || Number(item.quantity ?? 1) > 0));
@@ -77,6 +79,10 @@ export function applyAssemblyPlan(state, parentId, plan) {
     if (entry.commercial) {
       const original = entry.part || entry.edit || entry.preview || next.stock.find(item => item.id === entry.id);
       const commercial = { ...entry.commercial };
+      if (commercial.qrCode && commercial.qrCode !== original?.qrCode) {
+        commercial.qrCode = sameQr(commercial.qrCode, original?.qrCode) ? original.qrCode : canonicalQr(commercial.qrCode);
+        if (!commercial.qrCode) throw new Error('QR-ul componentei trebuie să respecte formatul KOW-1 – KOW-99999999.');
+      }
       if (commercial.price !== undefined || commercial.currency !== undefined) {
         const raw = commercial.price ?? original?.price;
         const priced = readPrice(raw, commercial.currency || original?.currency || readPrice(original?.price)?.currency);
@@ -103,7 +109,7 @@ export function applyAssemblyPlan(state, parentId, plan) {
       let updated = next;
       if (entry.edit) {
         const qr = entry.edit.qrCode;
-        if (qr && (!validQr(qr) || qr !== previous.qrCode && (next.usedQr.includes(qr) || matchesLegacyQr(next.legacyQr || [], qr) || next.stock.some(item => item.id !== previous.id && item.qrCode === qr)))) throw new Error('QR-ul componentei este deja folosit.');
+        if (qr && (!validQr(qr) || qr !== previous.qrCode && inventoryQrTaken(next, qr))) throw new Error('QR-ul componentei este deja folosit.');
         updated = { ...next, stock: next.stock.map(item => item.id === entry.id ? { ...item, ...entry.edit, id: item.id } : item),
           usedQr: qr && qr !== previous.qrCode ? [...next.usedQr, qr] : next.usedQr };
       }
@@ -112,8 +118,7 @@ export function applyAssemblyPlan(state, parentId, plan) {
     const child = entry.part;
     if (child.qrCode && !validQr(child.qrCode)) throw new Error('QR-ul componentei este invalid.');
     if (next.stock.some(item => item.id === child.id) || next.drafts.some(item => item.id === child.id)) throw new Error('Identitatea piesei este deja folosită.');
-    if (validQr(child.qrCode) && (next.usedQr.includes(child.qrCode) || matchesLegacyQr(next.legacyQr || [], child.qrCode) ||
-      next.stock.some(item => qrOf(item) === child.qrCode))) throw new Error('QR-ul componentei este deja folosit.');
+    if (validQr(child.qrCode) && inventoryQrTaken(next, child.qrCode)) throw new Error('QR-ul componentei este deja folosit.');
     const added = { ...next, stock: [...next.stock, { ...child, quantity: 1 }],
       usedQr: validQr(child.qrCode) ? [...next.usedQr, child.qrCode] : next.usedQr };
     return linkAssemblyPart(applyAssemblyPlan(added, child.id, entry.children || []), parentId, child.id, entry.slot);
@@ -145,18 +150,19 @@ export function dismantleAssembly(state, id) {
 }
 
 const slotDefinitions = { fata_completa: frontSlots };
-export const assemblySlotsFor = subcategory => slotDefinitions[subcategory] || [];
+export const assemblySlotsFor = (subcategory, hayonType) => subcategory === 'portbagaj'
+  ? hayonTypes[hayonType]?.slots || [] : slotDefinitions[subcategory] || [];
 
 export function ensembleState(stock, part) {
   const direct = ensembleChildren(stock, part.id, false);
   const unavailable = members => members.some(item => !available(item) &&
     !members.some(row => row.assemblySlot === item.assemblySlot && available(row)));
   const isMissing = slot => !direct.some(item => item.assemblySlot === slot && available(item));
-  const requiredSlots = assemblySlotsFor(part.subcategory).filter(slot => !slot.optional);
+  const requiredSlots = assemblySlotsFor(part.subcategory, part.hayonType).filter(slot => !slot.optional);
   const children = ensembleDescendants(stock, part.id);
   const missing = children.some(item => (item.units || []).some(unit => unit.soldAccessoryIds?.length) ||
     unavailable(ensembleChildren(stock, item.id, false)));
-  return { children, available: direct.filter(available).length,
+  return { children, available: direct.filter(available).length, empty: requiredSlots.length > 0 && !direct.some(available),
     incomplete: requiredSlots.some(slot => isMissing(slot.id)) || missing || unavailable(direct) || !!part.assemblyHistory?.some(entry =>
       ['Detașare', 'Înlocuire'].includes(entry.type) && isMissing(entry.slot)) };
 }
@@ -232,8 +238,7 @@ export function returnEnsemble(state, id, input, returnSale) {
     const { assemblyParentId, assemblySlot, ...part } = item;
     return canJoin ? item : part;
   });
-  if (newQr && (restored.length !== 1 || state.usedQr.includes(newQr) || state.stock.some(item => item.qrCode === newQr) || !validQr(newQr) ||
-    matchesLegacyQr(state.legacyQr || [], newQr))) throw new Error('Noul QR poate fi folosit doar la o singură piesă și trebuie să fie liber.');
+  if (newQr && (restored.length !== 1 || !validQr(newQr) || inventoryQrTaken(state, newQr))) throw new Error('Noul QR poate fi folosit doar la o singură piesă și trebuie să fie liber.');
   const now = new Date().toISOString();
   const parts = restored.map(item => {
     const row = newQr ? { ...item, qrCode: newQr } : item;

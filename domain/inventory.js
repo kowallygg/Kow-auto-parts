@@ -1,3 +1,4 @@
+import { hasQr, sameQr } from './qr.js';
 import { compatibilityPositions, doorPosition } from './positionCompatibility.js';
 import { availableSlots, findComponent, flattenComponents, removeComponent } from './componentTree.js';
 import { EMPTY, isAssembly, legacyAssemblyType, manualAssemblyStatus, markAccessoriesRemoved, unitAssemblyStatus } from './assembly.js';
@@ -62,14 +63,23 @@ export function migrate(state) {
   return { ...state, version: 1, stock, usedQr, legacyQr, drafts: state.drafts || [], archivedSales: state.archivedSales || [], archivedParts: state.archivedParts || [], trash: state.trash || [] };
 }
 
-export const matchesLegacyQr = (legacy, qr) => legacy.includes(qr.trim().toUpperCase());
+export const matchesLegacyQr = (legacy, qr) => hasQr(legacy, qr.trim().toUpperCase());
+
+export function inventoryQrTaken(state, code) {
+  const hasRecord = part => sameQr(part?.qrCode, code) || sameQr(part?.reservedQr, code);
+  return hasQr(state.usedQr || [], code) || matchesLegacyQr(state.legacyQr || [], code) ||
+    state.stock.some(item => hasRecord(item) || !item.assemblyParentId && sameQr(qrOf(item), code)) || (state.drafts || []).some(hasRecord) ||
+    ['trash', 'archivedParts', 'returnedDefects'].some(key => (state[key] || []).some(entry => hasRecord(entry.part))) ||
+    ['sales', 'archivedSales', 'returnAudit'].some(key => (state[key] || []).some(entry =>
+      hasRecord(entry) || hasRecord(entry.originalPart) || sameQr(entry.returnQr, code) || entry.assemblyItems?.some(hasRecord)));
+}
 
 export function putPart(state, part, { editId, draftId } = {}) {
   const qr = normalizeQr(part.qrCode);
   const old = state.stock.find(item => item.id === editId);
   if (editId && !old) throw new Error('Piesa nu mai există.');
   if (draftId && !state.drafts.some(item => item.id === draftId)) throw new Error('Ciorna a fost deja publicată.');
-  if ((!validQr(qr) && !old?.assemblyParentId) || (validQr(qr) && qrOf(old || {}) !== qr && state.drafts.find(item => item.id === draftId)?.reservedQr !== qr && (state.usedQr.includes(qr) || matchesLegacyQr(state.legacyQr || [], qr)))) throw new Error('Cod QR invalid sau deja utilizat.');
+  if ((!validQr(qr) && !old?.assemblyParentId) || (validQr(qr) && qrOf(old || {}) !== qr && state.drafts.find(item => item.id === draftId)?.reservedQr !== qr && inventoryQrTaken(state, qr))) throw new Error('Cod QR invalid sau deja utilizat.');
   const draft = state.drafts.find(item => item.id === draftId);
   const { assemblyDraft, reservedQr, ...data } = part;
   const saved = { ...data, id: editId || (draft?.assemblyDraft ? draft.id : part.id), qrCode: qr };

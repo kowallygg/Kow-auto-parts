@@ -5,7 +5,7 @@ import SmartInput from './SmartInput';
 import LocationFields from './LocationFields';
 import Icon from './Icon';
 import { comparableDifference, priceTotals, totalsText, readPrice } from '../domain/priceTotals';
-import { normalizeQr } from '../domain/inventory';
+import QrInput from './QrInput';
 import { theme } from '../config/theme';
 import { compactPartLocation, formatPartLocation } from '../domain/partLocation';
 
@@ -61,12 +61,12 @@ export default function AssemblyCommercialFields({ editor, cars }) {
             onCurrency={currency => transfer({ currency })} />
           <View style={inline}>
             <View style={{ flex: 1 }}>
-              <SmartInput label="QR individual" value={item.qrCode || ''}
-                onChangeText={value => transfer({ qrCode: normalizeQr(value) })} autoCapitalize="none" />
+              <QrInput label="QR individual" value={item.qrCode || ''}
+                onChangeText={value => transfer({ qrCode: value })} />
             </View>
             <IconButton label="Scanează QR individual" icon="scan" onPress={() => editor.setDialog({ mode: 'commercial-qr', part: item })} />
           </View>
-          <LocationFields compact value={item} onChange={changeLocation} stock={editor.stock} cars={cars} />
+          <LocationFields value={item} onChange={changeLocation} stock={editor.stock} cars={cars} />
         </View>}
       </View>;
     })}

@@ -8,7 +8,7 @@ import { frontSlots } from '../../config/frontAssembly';
 import { theme } from '../../config/theme';
 import { identity } from '../../domain/inventory';
 
-export const schema = { id: 'fata_completa', noStatus: true, noOem: true };
+export const schema = { id: 'fata_completa', noStatus: true, noOem: true, noProducer: true };
 
 export default function FrontAssemblyForm({ identification, stockParts, value, onChange, assembly, donorCars, observations, onObservationsChange, assemblyRequiredFields, onSaveAssembly, saving }) {
   const data = value || {};
@@ -16,7 +16,7 @@ export default function FrontAssemblyForm({ identification, stockParts, value, o
   const [custom, setCustom] = React.useState(false);
   const [name, setName] = React.useState('');
   return <>
-    <IdentificationFields {...identification} stockParts={stockParts} hideOem>
+    <IdentificationFields {...identification} stockParts={stockParts} hideOem hideProducer>
       {['Facelift', 'Non-Facelift'].map(label => <FormCheckbox key={label} label={label} checked={!!flags[label]}
         onPress={() => onChange({ ...data, id: schema.id, flags: { ...flags, [label]: !flags[label] } })} />)}
     </IdentificationFields>

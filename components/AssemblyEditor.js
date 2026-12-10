@@ -1,3 +1,4 @@
+import { canonicalQr, sameQr } from '../domain/qr';
 import { hasPaintFields } from '../config/partFormRules';
 import React from 'react';
 import { Alert, Modal } from 'react-native';
@@ -15,13 +16,14 @@ import { FormCheckbox } from './SpecialFormFields';
 import { matchesPart } from '../partSearch';
 
 const fitsSlot = (part, slot) => !slot?.position || !part.position ||
+  part.subcategory === 'portbagaj' && !part.hayonType && part.position === 'Spate' ||
   [].concat(part.position).includes(slot.position);
 
 export function useAssemblyEditor(parent, stock, plan, onPlan) {
   const [dialog, setDialog] = React.useState(null);
   const items = [...ensembleChildren(stock, parent.id, false).filter(item => !plan.some(row => row.detach === item.id || !row.unitId && row.id === item.id)),
     ...plan.filter(row => !row.detach).map(row => ({ ...(row.part || row.edit || row.preview || stock.find(item => item.id === row.id)), ...row.commercial, assemblySlot: row.slot }))];
-  const edit = (slot, part) => setDialog({ mode: 'edit', slot, part, newId: part ? undefined : identity() });
+  const edit = (slot, part, addOpposite = false) => setDialog({ mode: 'edit', slot, part, addOpposite, newId: part ? undefined : identity() });
   const chooseStock = slot => setDialog({ mode: 'stock', slot });
   const scan = slot => setDialog({ mode: 'scan', slot });
   const openSlot = (slot, part) => {
@@ -57,7 +59,7 @@ export function useAssemblyEditor(parent, stock, plan, onPlan) {
 
 export default function AssemblyEditor({ editor, renderPart }) {
   const { dialog, setDialog, parent, stock, items, plan, onPlan } = editor;
-  const slots = assemblySlotsFor(parent.subcategory);
+  const slots = assemblySlotsFor(parent.subcategory, parent.hayonType);
   const [query, setQuery] = React.useState('');
   const back = React.useRef(null);
   const register = React.useCallback(handler => {
@@ -67,7 +69,8 @@ export default function AssemblyEditor({ editor, renderPart }) {
   if (!dialog) return null;
   const close = () => { setDialog(null); setQuery(''); };
   const eligible = stock.filter(item => item.id !== parent.id && !item.assemblyParentId && Number(item.quantity ?? 1) > 0 &&
-    !items.some(row => row.id === item.id) && (!dialog.slot?.subcategory || dialog.slot.subcategory === item.subcategory) && fitsSlot(item, dialog.slot));
+    !items.some(row => row.id === item.id) && (!dialog.slot?.subcategory || dialog.slot.subcategory === item.subcategory) && fitsSlot(item, dialog.slot) &&
+    (parent.subcategory !== 'portbagaj' || !item.ensemble && (!item.hayonType || item.hayonType === parent.hayonType && item.hayonSlot === dialog.slot?.id)));
   const select = (part, selectedUnit) => {
     if (Number(part.quantity ?? 1) > 1 && !selectedUnit) {
       setDialog({ mode: 'unit', part, slot: dialog.slot });
@@ -76,7 +79,12 @@ export default function AssemblyEditor({ editor, renderPart }) {
     const candidate = selectedUnit ? { id: part.id, unitId: selectedUnit.id, preview: individualStockUnit(part, selectedUnit.id) } : { id: part.id };
     const candidates = slots.filter(slot => slot.subcategory === part.subcategory && fitsSlot(part, slot) &&
       !items.some(item => item.assemblySlot === slot.id && Number(item.quantity ?? 1) > 0));
-    const attach = slot => { onPlan([...plan, { ...candidate, slot: slot.id }]); close(); };
+    const attach = slot => {
+      const configure = parent.subcategory === 'portbagaj' && !part.hayonType
+        ? { commercial: { hayonType: parent.hayonType, hayonSlot: slot.id, ...(slot.position ? { position: slot.position } : {}) } } : {};
+      onPlan([...plan, { ...candidate, ...configure, slot: slot.id }]);
+      close();
+    };
     if (dialog.slot) attach(dialog.slot);
     else if (candidates.length === 1) attach(candidates[0]);
     else if (!candidates.length) attach({ id: identity() });
@@ -97,11 +105,13 @@ export default function AssemblyEditor({ editor, renderPart }) {
     </View>
   </Modal>;
   if (dialog.mode === 'commercial-qr') return <Modal onRequestClose={close}>
-    <QrScannerScreen onClose={close} onCodeScanned={qrCode => { editor.patchCommercial(dialog.part, { qrCode }); close(); }} />
+    <QrScannerScreen onClose={close} onCodeScanned={qrCode => { const value = canonicalQr(qrCode);
+      if (!value) { Alert.alert('Cod QR invalid', 'Folosește formatul KOW-1 – KOW-99999999.'); return; }
+      editor.patchCommercial(dialog.part, { qrCode: value }); close(); }} />
   </Modal>;
   if (dialog.mode === 'scan') return <Modal onRequestClose={close}>
     <QrScannerScreen onClose={close} onCodeScanned={code => {
-      const match = eligible.find(item => qrOf(item) === code);
+      const match = eligible.find(item => qrOf(item) === code) || eligible.find(item => sameQr(qrOf(item), code));
       if (match) select(match);
       else Alert.alert('Piesă indisponibilă', 'QR-ul nu indică o piesă fizică disponibilă pentru această poziție.');
     }} />
@@ -113,13 +123,19 @@ export default function AssemblyEditor({ editor, renderPart }) {
     const pairControl = opposite ? <FormCheckbox checked={!!dialog.copyOpposite}
       label={`Copiază detaliile la ${opposite.name}`}
       onPress={() => setDialog(current => ({ ...current, copyOpposite: !current.copyOpposite }))} /> : null;
+    const hayon = parent.subcategory === 'portbagaj';
     const seed = slot.subcategory ? { category: 'caroserie', subcategory: { id: slot.subcategory, name: slot.name } } : { category: 'caroserie' };
     const part = inheritAssemblyValues(original || {
       id: dialog.newId, category: seed.category, subcategory: seed.subcategory?.id, subcategoryName: seed.subcategory?.name,
       partName: slot.name, carMake: parent.carMake, carModel: parent.carModel, year: parent.year, position: slot.position,
-      compatibleYears: [...(parent.compatibleYears || [])],
+      compatibleYears: [...(parent.compatibleYears || [])], compatibilities: (parent.compatibilities || []).map(item => ({ ...item })),
       ...(hasPaintFields(slot.subcategory) ? { colorCode: parent.colorCode, color: parent.color } : {}),
     }, parent);
+    if (hayon && !original) {
+      part.hayonType = parent.hayonType;
+      part.hayonSlot = slot.id;
+      part.bodywork = { id: 'portbagaj', flags: { ...parent.bodywork?.flags }, fields: { ...parent.bodywork?.fields }, flagConditions: { ...parent.bodywork?.flagConditions } };
+    }
     const childBack = () => back.current ? back.current() : close();
     return <Modal onRequestClose={childBack}>
       <View style={{ flex: 1, backgroundColor: theme.background }}>
@@ -136,10 +152,11 @@ export default function AssemblyEditor({ editor, renderPart }) {
             const entry = previous?.unitId ? { ...previous, commercial: undefined, edit: saved, children: options?.assemblyPlan }
               : exists ? { id: saved.id, edit: saved, slot: slot.id, children: options?.assemblyPlan }
               : { part: saved, slot: slot.id, children: options?.assemblyPlan };
-            const counterpart = copyOpposite
-              ? pairedComponent(saved, opposite, bodyworkSchemas[slot.subcategory]?.defects) : null;
+            const counterpart = opposite && (copyOpposite || dialog.addOpposite)
+              ? pairedComponent(copyOpposite ? saved : part, opposite, bodyworkSchemas[slot.subcategory]?.defects) : null;
             onPlan(current => {
               const next = [...current.filter(row => row !== previous && row.part?.id !== saved.id), entry];
+              if (counterpart && hayon) Object.assign(counterpart, { hayonType: parent.hayonType, hayonSlot: opposite.id });
               if (counterpart && !current.some(row => !row.detach && row.slot === opposite.id)) {
                 next.push({ part: counterpart, slot: opposite.id });
               }

@@ -16,7 +16,7 @@ const lamp = { id: 'LAMP', qrCode: '', quantity: 1, photos: ['file:///far', 'fil
 test('R13 actualizează o singură entitate și validează toate QR-urile într-o tranzacție reversibilă', () => {
   const state = migrate({ stock: [root, hood], sales: [], usedQr: [] });
   const next = applyAssemblyPlan(state, root.id, [{ id: hood.id, slot: 'hood' },
-    { part: lamp, slot: 'headlight_left', commercial: { price: '200', currency: 'RON', qrCode: 'QR-FAR', location: 'Raft 2' } }]);
+    { part: lamp, slot: 'headlight_left', commercial: { price: '200', currency: 'RON', qrCode: 'KOW-313', location: 'Raft 2' } }]);
   assert.equal(next.stock.length, 3);
   assert.equal(next.stock.find(item => item.id === hood.id).location, 'Raft vechi');
   assert.equal(next.stock.find(item => item.id === hood.id).qrCode, 'HOOD');

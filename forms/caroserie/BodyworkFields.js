@@ -64,14 +64,14 @@ const newComponent = (name, when, formId) => ({ id: identity(), group: name, nam
 export default function BodyworkFields({ schema, value, onChange, photos = [], stockParts = [], make = '', model = '', identification, renderExtra }) {
   const data = value || {};
   const components = data.components || [];
-  const extrasKey = `equipment/${schema.id}`;
+  const extrasKey = `equipment/${schema.catalogScope || schema.id}`;
   const [extras, setExtras] = useState([]);
   const [extraName, setExtraName] = useState('');
   const addingExtra = useRef(false);
   const [sectionOpen, setSectionOpen] = useState(false);
   const reserved = [...(schema.groups || []).flatMap(group => group.items.map(item => descriptor(item).name)), ...(schema.attributes || []).map(item => descriptor(item).name),
     ...(schema.sections?.names || []), ...(schema.retired || [])];
-  const custom = [...new Map([...extras.map(item => item.value), ...components.filter(item => !item.when && !item.slot).map(groupName)]
+  const custom = [...new Map([...extras.map(item => item.value), ...(schema.catalogScope ? [] : components.filter(item => !item.when && !item.slot).map(groupName))]
     .filter(name => !reserved.some(label => fold(label) === fold(name))).map(name => [fold(name), name])).values()];
   const codes = codeEntries(stockParts);
   const pdc = components.filter(isPdc);
@@ -179,7 +179,7 @@ export default function BodyworkFields({ schema, value, onChange, photos = [], s
     </FormCard>}
     {data.state !== EMPTY && (schema.groups || []).filter(group => isEquipmentActive(group, data)).map(group =>
       <FormCard key={group.title} title={group.title}>
-        {group.items.map(descriptor).map(item => item.attribute ? attribute(item.name) : accessory(item, group.when))}
+        {group.items.map(descriptor).filter(item => isEquipmentActive(item, data)).map(item => item.attribute ? attribute(item.name) : accessory(item, item.when || group.when))}
         {!!group.hint && <Text>{group.hint}</Text>}
       </FormCard>)}
     {showSections && data.state !== EMPTY && <FormCard title="Secțiuni">

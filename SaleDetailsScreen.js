@@ -1,3 +1,5 @@
+import QrInput from './components/QrInput';
+import { canonicalQr } from './domain/qr';
 import { bodyworkDetails, enabledLabels } from './domain/bodywork';
 import PageScroll from './components/PageScroll';
 import AppHeader, { useRouteBack, confirmDiscard } from './components/AppHeader';
@@ -24,6 +26,11 @@ export default function SaleDetailsScreen({ sale, part, archived, onEdit, onRetu
   const [scanner, setScanner] = useState(false);
   const [separateAssembly, setSeparateAssembly] = useState(false);
   const [newQr, setNewQr] = useState('');
+  const returnPart = (destination, extra) => {
+    const qr = newQr && canonicalQr(newQr);
+    if (newQr && !qr) throw new Error('Introdu un cod între KOW-1 și KOW-99999999.');
+    return onReturn({ destination, reason, newQr: qr, ...extra });
+  };
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   useRouteBack(() => {
@@ -80,14 +87,16 @@ export default function SaleDetailsScreen({ sale, part, archived, onEdit, onRetu
       {!!sale.assemblyItems?.length && <FormCheckbox label="Returnează separat de ansamblu" checked={separateAssembly}
         onPress={() => setSeparateAssembly(!separateAssembly)} />}
       <Text>QR actual: {qrOf(part)}</Text>
-      <SmartInput label="QR nou, doar dacă originalul e indisponibil" value={newQr} onChangeText={setNewQr} autoCapitalize="none" />
+      <QrInput label="QR nou, doar dacă originalul e indisponibil" value={newQr} onChangeText={setNewQr} />
       <Button title="Scanează QR nou" onPress={() => setScanner(true)} />
       {scanner && <Modal onRequestClose={() => setScanner(false)}>
         <AppHeader title="Scanează QR nou" onBack={() => setScanner(false)} />
-        <QrScannerScreen onClose={() => setScanner(false)} onCodeScanned={code => { setNewQr(code); setScanner(false); }} />
+        <QrScannerScreen onClose={() => setScanner(false)} onCodeScanned={code => { const value = canonicalQr(code);
+          if (!value) { Alert.alert('Cod QR invalid', 'Introdu un cod între KOW-1 și KOW-99999999.'); return; }
+          setNewQr(value); setScanner(false); }} />
       </Modal>}
-      <Button title="Reintrodu în stoc" color={theme.success} disabled={busy} onPress={() => run(() => onReturn({ destination: 'stock', separateAssembly, reason, newQr }))} />
-      <Button title="Marchează ca defectă" color={theme.danger} disabled={busy} onPress={() => run(() => onReturn({ destination: 'defect', reason, newQr }))} />
+      <Button title="Reintrodu în stoc" color={theme.success} disabled={busy} onPress={() => run(() => returnPart('stock', { separateAssembly }))} />
+      <Button title="Marchează ca defectă" color={theme.danger} disabled={busy} onPress={() => run(() => returnPart('defect'))} />
     </>}
     {!!sale.audit?.length && <View style={{ gap: 6 }}>
       <Text style={{ fontWeight: '800' }}>Istoric corecții și retururi</Text>

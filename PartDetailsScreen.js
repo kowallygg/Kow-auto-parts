@@ -1,6 +1,9 @@
+import { hayonTypes } from './config/hayon';
 import EnsembleDetails from './components/EnsembleDetails';
-import { shelfFields } from './domain/partLocation';
-import { ensembleDescendants, ensembleState } from './domain/ensemble';
+import Icon from './components/Icon';
+import { locations } from './components/LocationFields';
+import { assemblyLocation, shelfLocation, shelfFields } from './domain/partLocation';
+import { ensembleChildren, ensembleDescendants, ensembleState } from './domain/ensemble';
 import { assemblyStatusLabels } from './domain/assembly';
 import { bodyworkDetails, enabledLabels } from './domain/bodywork';
 import { yearLabel } from './domain/years';
@@ -18,6 +21,7 @@ import { Alert, Image, Modal, ScrollView, StyleSheet } from 'react-native';
 
 const FIELD_LABELS = {
   partName: 'Denumire piesă',
+  bodyworkType: 'Tip constructiv',
   carMake: 'Marcă auto',
   carModel: 'Model',
   engine: 'Motorizare',
@@ -125,25 +129,12 @@ function BumperDetailRows({ data, showCompatibilityPairs }) {
   </>;
 }
 
-function getLocationText(part) {
-  if (part.location) return part.location;
-
-  const type = part.locationType || '';
-  if (!type) return '';
-
-  if (type === 'Depozit' || type === 'Afară') {
-    const details = [
-      part.shelf ? `raft ${part.shelf}` : '',
-      part.column ? `coloana ${part.column}` : '',
-      part.level ? `nivel ${part.level}` : '',
-    ].filter(Boolean);
-
-    return [type, ...details].join(' – ');
-  }
-
-  return [type, part.locationDetails]
-    .filter(Boolean)
-    .join(' – ');
+const cardHeading = { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 };
+function DetailCardHeading({ title, badge, icon }) {
+  return <View style={cardHeading}>
+    <Text style={{ flex: 1, fontWeight: '800' }}>{title}</Text>
+    {badge && <><Icon name={icon} size={19} /><Text style={{ fontWeight: '800', flexShrink: 1 }}>{badge}</Text></>}
+  </View>;
 }
 
 export default function PartDetailsScreen({
@@ -200,19 +191,16 @@ export default function PartDetailsScreen({
     lot => String(lot.id) === String(linkedLotId)
   );
 
-  const hasProvenance = !!(
-    linkedLot ||
-    linkedCar ||
-    part.lot ||
-    part.car ||
-    part.lotId ||
-    part.donorCarId
-  );
+  const carName = linkedCar ? [linkedCar.brand, linkedCar.model].filter(Boolean).join(' ') : part.donorCarName || part.car;
+  const lotName = linkedLot?.name || part.lotName || part.lot;
+  const fromCar = !!(linkedCar || carName || part.donorCarId);
+  const hasProvenance = !!(fromCar || lotName || linkedLotId);
 
   const gallery = allPartPhotos(part);
 
   const mainFields = [
     'partName',
+    'bodyworkType',
     'carMake',
     'carModel',
     'engine',
@@ -242,7 +230,15 @@ export default function PartDetailsScreen({
     'observations',
   ];
 
-  const locationText = getLocationText(part);
+  const childLocations = part.ensemble ? ensembleChildren(assemblyStock, part.id) : [];
+  const commonLocation = childLocations.length ? assemblyLocation(part, childLocations) : part.location;
+  const locationPart = childLocations.length ? childLocations[0] : part;
+  const multipleLocations = commonLocation === 'Locații multiple';
+  const locationType = multipleLocations ? commonLocation : locationPart.locationType || locations.find(([type]) => commonLocation === type || commonLocation?.startsWith(type + ' - '))?.[0];
+  const locationDetails = multipleLocations ? '' : locationPart.locationDetails ||
+    (commonLocation && locationType && commonLocation.startsWith(locationType + ' - ')
+      ? commonLocation.slice(locationType.length + 3) : commonLocation === locationType ? '' : commonLocation);
+  const locationIcon = locations.find(([type]) => type === locationType)?.[1] || 'map-pin';
 
   const otherFields = [
     'qrCode',
@@ -276,8 +272,9 @@ export default function PartDetailsScreen({
             />
           ))}
 
+          <DetailRow label="Tip Portbagaj / Hayon" value={hayonTypes[part.hayonType]?.name} />
           {!!part.compatibility && <DetailRow label="Compatibilitate" value={Array.isArray(part.compatibility.years) ? yearLabel(part.compatibility.years) : [part.compatibility.from, part.compatibility.to].filter(Boolean).join(' – ')} />}
-          <DetailRow label="Stare ansamblu" value={assemblyStatusLabels(part)} />
+          {!part.ensemble && <DetailRow label="Stare ansamblu" value={assemblyStatusLabels(part)} />}
           {bodyworkDetails(part.compatibilities?.length ? { ...part.bodywork, compatibilities: [] } : part.bodywork)
             .map(([label, value], index) => <DetailRow key={index} label={label} value={value} />)}
           <DetailRow label="Marcă / model difuzor" value={part.speakerModel} />
@@ -326,53 +323,24 @@ export default function PartDetailsScreen({
           ))}
         </View>
 
-        {locationText ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Locația piesei</Text>
-            <DetailRow label="Locație" value={locationText} />
-            <View style={{ flexDirection: 'row', gap: 6 }}>
-              {shelfFields.map(([key, label]) =>
-                <View key={key} style={{ borderColor: '#cbd5e1', borderWidth: 1, borderRadius: 8, padding: 6, flex: 1 }}>
-                  <Text accessibilityLabel={part[key] ? `${label}: ${part[key]}` : label}
-                    style={{ color: part[key] ? theme.ink : theme.mutedInk }}>{part[key] || label}</Text>
-                </View>)}
-            </View>
-          </View>
-        ) : null}
+        {(locationType || locationDetails) && <View style={styles.section}>
+          <DetailCardHeading title="Locația piesei" badge={locationType} icon={locationIcon} />
+          {shelfLocation(locationType) ? <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
+            {shelfFields.map(([key, label]) => <View key={key} style={{ borderColor: theme.border,
+              borderWidth: 1, borderRadius: 8, padding: 6, flex: 1 }}>
+              <Text style={{ color: theme.mutedInk, fontSize: 12 }}>{label}</Text>
+              <Text style={{ color: theme.ink, fontSize: 18, fontWeight: '700' }}>{locationPart[key] || locationDetails?.match(new RegExp(`(?:^|, )${label}: ([^,]+)`, 'i'))?.[1] || '—'}</Text>
+            </View>)}
+          </View> : !!locationDetails && <Text style={{ marginTop: 5 }}>{locationDetails}</Text>}
+        </View>}
 
-        {hasProvenance ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Proveniență</Text>
-
-            <DetailRow
-              label="Lot"
-              value={linkedLot?.name || part.lotName || part.lot || 'Lot nespecificat'}
-            />
-
-            <DetailRow
-              label="Mașină donatoare"
-              value={
-                linkedCar
-                  ? `${linkedCar.brand || ''} ${linkedCar.model || ''}`.trim()
-                  : part.donorCarName || part.car || ''
-              }
-            />
-
-            {linkedCar?.year ? (
-              <DetailRow
-                label="An mașină donatoare"
-                value={linkedCar.year}
-              />
-            ) : null}
-
-            {linkedCar?.engineCode ? (
-              <DetailRow
-                label="Cod motor donatoare"
-                value={linkedCar.engineCode}
-              />
-            ) : null}
-          </View>
-        ) : null}
+        {hasProvenance && <View style={styles.section}>
+          <DetailCardHeading title="Proveniență" badge={fromCar ? 'Mașină' : 'Lot'} icon={fromCar ? 'car-front' : 'layers'} />
+          <Text style={{ marginTop: 5 }}>{(fromCar ? carName : lotName) || (fromCar ? 'Mașină nespecificată' : 'Lot nespecificat')}</Text>
+          {fromCar && !!lotName && <DetailRow label="Lot" value={lotName} />}
+          <DetailRow label="An mașină donatoare" value={linkedCar?.year} />
+          <DetailRow label="Cod motor donatoare" value={linkedCar?.engineCode} />
+        </View>}
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Alte informații</Text>

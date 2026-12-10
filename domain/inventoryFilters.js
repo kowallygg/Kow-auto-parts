@@ -1,3 +1,4 @@
+import { canonicalQr, sameQr } from './qr.js';
 import { vehiclesFrom } from './vehicles.js';
 import { assemblyStatusLabels } from './assembly.js';
 import { availableComponents, codesOf, fold } from './inventory.js';
@@ -49,7 +50,8 @@ export function matchesSaleFilters(sale, parts, filters) {
     (!filters.phone || numbers(filters.phone) && numbers(sale.customerPhone).includes(numbers(filters.phone))) &&
     inPriceRange(sale.total, sale.currency, filters) &&
     parts.some(part => matchesPartFilters(part, filters) &&
-      matchCode([part.qrCode], filters.qr) &&
+      (!filters.qr || sameQr(part.qrCode, filters.qr) || matchCode([part.qrCode], filters.qr) ||
+        matchCode([canonicalQr(part.qrCode), part.qrCode], /^KOW-\d+$/i.test(filters.qr) ? filters.qr.slice(4) : filters.qr)) &&
       matchCode([part.oemCode, ...codesOf(part.oemCodes), ...codesOf(part.baraFata?.oemCodes),
         ...availableComponents(part).flatMap(item => item.codes || [])], filters.oem));
 }

@@ -5,20 +5,20 @@ import SmartInput from './SmartInput';
 import { shelfFields, shelfLocation } from '../domain/partLocation';
 import { theme } from '../config/theme';
 
-const locations = [['Depozit', 'box'], ['Afară', 'sun'], ['Pe mașină', 'car'], ['Altă zonă', 'pin'], ['Curte', 'home']];
+export const locations = [['Depozit', 'warehouse'], ['Afară', 'sun'], ['Pe mașină', 'car-front'], ['Altă zonă', 'map-pin'], ['Curte', 'fence']];
 
-export default function LocationFields({ value, onChange, stock = [], cars = [], compact = false }) {
+export default function LocationFields({ value, onChange, stock = [], cars = [] }) {
   return <>
-    <View style={{ flexDirection: 'row', flexWrap: compact ? 'nowrap' : 'wrap', gap: 5 }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'nowrap', gap: 5 }}>
       {locations.map(([type, icon]) => {
         const selected = value.locationType === type;
         const select = () => onChange({ locationType: type, shelf: '', column: '', level: '', locationDetails: '', locationCarId: null });
-        return compact ? <Pressable key={type} accessibilityRole="button" accessibilityLabel={type}
-          accessibilityState={{ selected }} onPress={select}
+        return <Pressable key={type} accessibilityRole="button" accessibilityLabel={type}
+          accessibilityState={{ selected }} onPress={() => { if (!selected) select(); }}
           style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center',
             borderRadius: 10, borderWidth: 1, borderColor: selected ? theme.success : theme.border }}>
           <Icon name={icon} color={selected ? theme.success : theme.ink} size={19} />
-        </Pressable> : <Button key={type} title={type} color={selected ? theme.success : undefined} onPress={select} />;
+        </Pressable>;
       })}
     </View>
     {shelfLocation(value.locationType) && <View style={{ flexDirection: 'row', gap: 6 }}>

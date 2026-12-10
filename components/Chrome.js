@@ -85,7 +85,7 @@ export function TouchableOpacity({ style, children, activeOpacity, ...props }) {
   return <Pressable accessibilityRole="button" {...props} style={({ pressed }) => [style, pressed && { opacity: activeOpacity ?? 0.8 }]}>{children}</Pressable>;
 }
 
-export function TextInput({ style, search, focusLast, persistentLabel, onSubmitEditing, ...props }) {
+export function TextInput({ style, search, focusLast, persistentLabel, leadingLabel, onSubmitEditing, ...props }) {
   const scope = useContext(FormFocus);
   const ref = useRef(null);
   const track = props.editable !== false;
@@ -101,7 +101,8 @@ export function TextInput({ style, search, focusLast, persistentLabel, onSubmitE
       {persistentLabel}
     </NativeText>}
     {search && <NativeView pointerEvents="none" style={{ position: 'absolute', left: 12, top: 12, zIndex: 2 }}><Icon name="search" size={20} color={theme.ink} /></NativeView>}
-    <NativeInput ref={ref} {...(advance ? { blurOnSubmit: false, returnKeyType: focusLast ? 'done' : 'next' } : {})} placeholderTextColor={theme.mutedInk} {...props} onSubmitEditing={submit} style={[style, foreground, { color: theme.ink, backgroundColor: 'transparent', borderColor: 'transparent', minHeight: persistentLabel ? 32 : 44, paddingTop: persistentLabel ? 4 : undefined, paddingHorizontal: 12, paddingLeft: search ? 40 : 12 }]} />
+    {leadingLabel && <NativeText pointerEvents="none" style={{ position: 'absolute', left: 12, zIndex: 2, color: theme.ink }}>{leadingLabel}</NativeText>}
+    <NativeInput ref={ref} {...(advance ? { blurOnSubmit: false, returnKeyType: focusLast ? 'done' : 'next' } : {})} placeholderTextColor={theme.mutedInk} {...props} onSubmitEditing={submit} style={[style, foreground, { color: theme.ink, backgroundColor: 'transparent', borderColor: 'transparent', minHeight: persistentLabel ? 32 : 44, paddingTop: persistentLabel ? 4 : undefined, paddingHorizontal: 12, paddingLeft: leadingLabel ? 53 : search ? 40 : 12 }]} />
   </NativeView>;
 }
 

@@ -1,3 +1,4 @@
+import QrInput from './QrInput';
 import { shelfFields, shelfLocation } from '../domain/partLocation';
 import React from 'react';
 import { Alert, Modal } from 'react-native';
@@ -68,7 +69,8 @@ export default function InventoryFilterPanel({ value, fields, optionsFor, onAppl
         <VehicleFields make={draft.make || ''} model={draft.model || ''} remember={false} records={vehicleRecords}
           onChange={(make, model) => setDraft(current => ({ ...current, make, model }))} />
         {fields.filter(([, , visible]) => !visible || visible(draft)).map(([key, label, , keyboardType]) =>
-          shelfFields.some(([field]) => key === field) ? <SmartInput key={key} label={label} suggest
+          key === 'qr' ? <QrInput key={key} label={label} search value={draft[key] || ''} onChangeText={value => set(key, value)} />
+            : shelfFields.some(([field]) => key === field) ? <SmartInput key={key} label={label} suggest
             entries={(options[key] || []).map(([option]) => option)} value={draft[key] || ''} onChangeText={value => set(key, value)} />
             : options[key] ? <FilterPicker key={key} label={label} value={draft[key]} options={options[key]} onChange={value => set(key, value)} />
             : <SmartInput key={key} label={label} keyboardType={keyboardType || (['min', 'max'].includes(key) ? 'decimal-pad' : undefined)} value={draft[key] || ''} onChangeText={value => set(key, value)} />)}

@@ -4,7 +4,7 @@ import FrontAssemblyView from './FrontAssemblyView';
 import Icon from './Icon';
 import { Button, Pressable, Text, View } from './Chrome';
 import { FormCard } from './SpecialFormFields';
-import { ensembleChildren, ensembleFinances, ensembleState } from '../domain/ensemble';
+import { assemblySlotsFor, ensembleChildren, ensembleFinances, ensembleState } from '../domain/ensemble';
 import { compactPartLocation } from '../domain/partLocation';
 import { readPrice, totalsText } from '../domain/priceTotals';
 import { theme } from '../config/theme';
@@ -34,8 +34,14 @@ export default function EnsembleDetails({ part, stock, sales, onOpen, onDismantl
       item ? onOpen(item) : Alert.alert(slot.name, 'Piesa nu este înregistrată în ansamblu.')} />}
     <FormCard title={`Componente · ${structure.available} disponibile`}>
       <Text style={{ fontWeight: '800', color: structure.incomplete ? theme.danger : theme.success }}>
-        {structure.incomplete ? 'Ansamblu incomplet' : 'Ansamblu complet'}
+        {structure.empty && part.hayonType ? 'Ansamblu gol' : structure.incomplete ? 'Ansamblu incomplet' : 'Ansamblu complet'}
       </Text>
+      {part.hayonType && assemblySlotsFor(part.subcategory, part.hayonType)
+        .filter(slot => !slots.some(item => item.assemblySlot === slot.id))
+        .map(slot => <View key={slot.id} style={{ ...row, padding: 7 }}>
+          <Text style={{ ...cell, color: theme.mutedInk }}>{slot.name}</Text>
+          <Text style={{ color: theme.mutedInk }}>Lipsește</Text>
+        </View>)}
       {slots.map(item => {
         const available = Number(item.quantity ?? 1) > 0;
         const price = readPrice(item.price, item.currency);

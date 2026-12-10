@@ -1,3 +1,6 @@
+import { hayonTypes } from './config/hayon.js';
+import { trimSubcategory } from './config/categories.js';
+import { canonicalQr } from './domain/qr.js';
 import { compatibilityPositions } from './domain/positionCompatibility.js';
 import { assemblyStatusLabels, assemblyStatuses } from './domain/assembly.js';
 import { bodyworkDetails, enabledLabels } from './domain/bodywork.js';
@@ -66,7 +69,7 @@ export function matchRanges(value, query, compact = false) {
 
 const searchableFields = {
   partName: 'Denumire piesă', carMake: 'Marcă', carModel: 'Model', engine: 'Motorizare',
-  year: 'An fabricație', category: 'Categorie', categoryName: 'Categorie', subcategoryName: 'Subcategorie', position: 'Poziție',
+  bodyworkType: 'Tip constructiv', year: 'An fabricație', category: 'Categorie', categoryName: 'Categorie', subcategoryName: 'Subcategorie', position: 'Poziție',
   transmissionType: 'Tip transmisie', wheelType: 'Tip roată', tireSize: 'Dimensiune anvelopă', location: 'Locație',
   car: 'Mașină', diameter: 'Diametru', rimWidth: 'Lățime jantă', offset: 'ET', pcd: 'PCD', axlePosition: 'Punte',
   color: 'Culoare', speakerModel: 'Marcă / model difuzor',
@@ -101,6 +104,9 @@ export function getPartSearchMatches(part, query) {
     enabledLabels({ ...item.flags, ...item.attributes }).forEach(value => add('Caracteristică', value, { component }));
   }
   enabledLabels(part.accessoryAttributes).forEach(value => add('Caracteristică', value));
+  if (canonicalQr(part.qrCode) && canonicalQr(part.qrCode) === canonicalQr(query)) add('Cod QR', query, { code: true });
+  if (trimSubcategory({ id: part.subcategory, name: part.subcategoryName })) add('Subcategorie', 'Alte elemente caroserie');
+  add('Tip Portbagaj / Hayon', hayonTypes[part.hayonType]?.name);
   bodyworkDetails(part.bodywork).forEach(([label, value]) => add(label, value, { includeLabel: true }));
   for (const pair of [...(part.compatibilities || []), ...(part.baraFata?.compatibilities || [])]) {
     add('Compatibilitate', [pair.make, pair.model].filter(Boolean).join(' '));
