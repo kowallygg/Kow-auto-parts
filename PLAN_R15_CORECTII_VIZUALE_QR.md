@@ -31,7 +31,16 @@ Redenumește subcategoria fără pierdere de date sau schimbare inutilă a ident
 ## 9. Portbagaj / Hayon — șase module independente
 La intrarea în subcategorie afișează șase carduri egale în grid cu pictograme, apoi deschide formularul specific. La editare intră direct în tipul salvat. Module separate propuse: PortbagajSedanForm.js, HayonLunetaFixaForm.js, HayonLunetaIndependentaForm.js, HayonDivizatForm.js, HayonFaraLunetaForm.js, UsiSpateLateraleForm.js. Reutilizează componentele comune și registrul existent, fără duplicarea logicii. Tip constructiv persistat, navigare înapoi și draft păstrate. Datele vechi fără tip nu se clasifică arbitrar; păstrează accesul și cere alegerea tipului când este necesar, fără pierdere de date.
 ### Design aprobat
-Folosește exclusiv cele șase pictograme finale aprobate din KOW_pictograme_hayon.zip: portbagaj_sedan.png, hayon_luneta_fixa.png, hayon_luneta_independenta.png, hayon_divizat.png, hayon_fara_luneta.png, usi_spate_laterale.png. PNG 512x512, fundal alb, fără texte/chenare, stil line art / sketch, vedere din spate, gri/alb/negru cu stopuri roșii, proporții corectate vertical. Nu regenera, nu deforma, nu înlocui cu fotografii sau 3D. Asset-uri locale offline, fit contain. Arhiva este aprobată în conversație, dar nu este încă încărcată în repository; trebuie furnizată înainte de integrare. Carduri conforme designului actual al aplicației, nu copia headerul sau barele roșii din machetă.
+Folosește exclusiv cele șase pictograme finale aprobate din `KOW_pictograme_hayon.zip`. PNG 512x512, fundal alb, fără texte/chenare, stil line art / sketch, vedere din spate, gri/alb/negru cu stopuri roșii, proporții corectate vertical. Nu regenera, nu deforma, nu înlocui cu fotografii sau 3D. Asset-uri locale offline, fit contain. Cele șase pictograme originale sunt disponibile în repository, în folderul `assets/hayon/`.
+
+- `assets/hayon/portbagaj_sedan.png`
+- `assets/hayon/hayon_luneta_fixa.png`
+- `assets/hayon/hayon_luneta_independenta.png`
+- `assets/hayon/hayon_divizat.png`
+- `assets/hayon/hayon_fara_luneta.png`
+- `assets/hayon/usi_spate_laterale.png`
+
+Carduri conforme designului actual al aplicației, nu copia headerul sau barele roșii din machetă.
 ### Reguli comune
 Identificare standard marcă, model, an, culoare, cod culoare, cod OEM și producător, compatibilități, fotografii, preț, QR, locație, proveniență. Caracteristici simple bife, Facelift și Non-Facelift independente. Accesorii cu coduri/fotografii/exemplare, suplimentare memorate conform sistemului existent, vânzare separată. Stare Complet/Incomplet/Gol conform regulilor existente. Nu dubla caracteristicile cu inventar fizic. Păstrează datele istorice ale accesoriilor eliminate. Tipurile 3, 4, 6 reutilizează sistemul universal de ansambluri: componente independente, adăugare nouă/din stoc/QR, preț/QR/locație/stare proprii, vânzare integrală/parțială, retur, fără dublare stoc sau venit. Tipurile 1, 2, 5 au o singură componentă principală.
 ### Tip 1 — Portbagaj Sedan
