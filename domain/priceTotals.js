@@ -5,7 +5,7 @@ export function readPrice(price, currency) {
   let amount = match[1].replace(/\s/g, '');
   if (amount.includes(',')) amount = amount.replace(/\./g, '').replace(',', '.');
   const number = Number(amount);
-  return Number.isFinite(number) ? { amount: number, currency: currency || match[2]?.toUpperCase() || 'RON' } : null;
+  return Number.isFinite(number) ? { amount: number, currency: (currency || match[2] || 'RON').toUpperCase() } : null;
 }
 
 export function priceTotals(items) {

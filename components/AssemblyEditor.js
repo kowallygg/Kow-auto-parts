@@ -6,17 +6,22 @@ import PageScroll, { PageHeading } from './PageScroll';
 import { Button, IconButton, Text, View } from './Chrome';
 import SmartInput from './SmartInput';
 import QrScannerScreen from '../QrScannerScreen';
-import { frontSlots } from '../config/frontAssembly';
 import { theme } from '../config/theme';
-import { ensembleChildren, individualStockUnit, inheritAssemblyValues } from '../domain/ensemble';
-import { identity, unitsOf } from '../domain/inventory';
+import { assemblySlotsFor, ensembleChildren, individualStockUnit, inheritAssemblyValues } from '../domain/ensemble';
+import { identity, qrOf, unitsOf } from '../domain/inventory';
+import { freeOppositeSlot, pairedComponent } from '../domain/assemblyPairs';
+import { bodyworkSchemas } from '../forms/caroserie/registry';
+import { FormCheckbox } from './SpecialFormFields';
 import { matchesPart } from '../partSearch';
+
+const fitsSlot = (part, slot) => !slot?.position || !part.position ||
+  [].concat(part.position).includes(slot.position);
 
 export function useAssemblyEditor(parent, stock, plan, onPlan) {
   const [dialog, setDialog] = React.useState(null);
   const items = [...ensembleChildren(stock, parent.id, false).filter(item => !plan.some(row => row.detach === item.id || !row.unitId && row.id === item.id)),
     ...plan.filter(row => !row.detach).map(row => ({ ...(row.part || row.edit || row.preview || stock.find(item => item.id === row.id)), ...row.commercial, assemblySlot: row.slot }))];
-  const edit = (slot, part) => setDialog({ mode: 'edit', slot, part });
+  const edit = (slot, part) => setDialog({ mode: 'edit', slot, part, newId: part ? undefined : identity() });
   const chooseStock = slot => setDialog({ mode: 'stock', slot });
   const scan = slot => setDialog({ mode: 'scan', slot });
   const openSlot = (slot, part) => {
@@ -52,6 +57,7 @@ export function useAssemblyEditor(parent, stock, plan, onPlan) {
 
 export default function AssemblyEditor({ editor, renderPart }) {
   const { dialog, setDialog, parent, stock, items, plan, onPlan } = editor;
+  const slots = assemblySlotsFor(parent.subcategory);
   const [query, setQuery] = React.useState('');
   const back = React.useRef(null);
   const register = React.useCallback(handler => {
@@ -61,14 +67,14 @@ export default function AssemblyEditor({ editor, renderPart }) {
   if (!dialog) return null;
   const close = () => { setDialog(null); setQuery(''); };
   const eligible = stock.filter(item => item.id !== parent.id && !item.assemblyParentId && Number(item.quantity ?? 1) > 0 &&
-    !items.some(row => row.id === item.id) && (!dialog.slot?.subcategory || dialog.slot.subcategory === item.subcategory));
+    !items.some(row => row.id === item.id) && (!dialog.slot?.subcategory || dialog.slot.subcategory === item.subcategory) && fitsSlot(item, dialog.slot));
   const select = (part, selectedUnit) => {
     if (Number(part.quantity ?? 1) > 1 && !selectedUnit) {
       setDialog({ mode: 'unit', part, slot: dialog.slot });
       return;
     }
     const candidate = selectedUnit ? { id: part.id, unitId: selectedUnit.id, preview: individualStockUnit(part, selectedUnit.id) } : { id: part.id };
-    const candidates = frontSlots.filter(slot => slot.subcategory === part.subcategory &&
+    const candidates = slots.filter(slot => slot.subcategory === part.subcategory && fitsSlot(part, slot) &&
       !items.some(item => item.assemblySlot === slot.id && Number(item.quantity ?? 1) > 0));
     const attach = slot => { onPlan([...plan, { ...candidate, slot: slot.id }]); close(); };
     if (dialog.slot) attach(dialog.slot);
@@ -85,7 +91,7 @@ export default function AssemblyEditor({ editor, renderPart }) {
         </View>
         <Button title="Scanează QR" onPress={() => setDialog({ ...dialog, mode: 'scan' })} />
         <Button title="Din stoc" onPress={() => setDialog({ ...dialog, mode: 'stock' })} />
-        <Button title="Adaugă piesă nouă" onPress={() => setDialog({ ...dialog, mode: 'edit' })} />
+        <Button title="Adaugă piesă nouă" onPress={() => setDialog({ ...dialog, mode: 'edit', newId: identity() })} />
         <Button title="Anulează" onPress={close} />
       </View>
     </View>
@@ -95,7 +101,7 @@ export default function AssemblyEditor({ editor, renderPart }) {
   </Modal>;
   if (dialog.mode === 'scan') return <Modal onRequestClose={close}>
     <QrScannerScreen onClose={close} onCodeScanned={code => {
-      const match = eligible.find(item => item.qrCode && item.qrCode === code);
+      const match = eligible.find(item => qrOf(item) === code);
       if (match) select(match);
       else Alert.alert('Piesă indisponibilă', 'QR-ul nu indică o piesă fizică disponibilă pentru această poziție.');
     }} />
@@ -103,9 +109,13 @@ export default function AssemblyEditor({ editor, renderPart }) {
   if (dialog.mode === 'edit') {
     const slot = dialog.slot;
     const original = dialog.part;
+    const opposite = !original && freeOppositeSlot(slot, slots, items);
+    const pairControl = opposite ? <FormCheckbox checked={!!dialog.copyOpposite}
+      label={`Copiază detaliile la ${opposite.name}`}
+      onPress={() => setDialog(current => ({ ...current, copyOpposite: !current.copyOpposite }))} /> : null;
     const seed = slot.subcategory ? { category: 'caroserie', subcategory: { id: slot.subcategory, name: slot.name } } : { category: 'caroserie' };
     const part = inheritAssemblyValues(original || {
-      id: identity(), category: seed.category, subcategory: seed.subcategory?.id, subcategoryName: seed.subcategory?.name,
+      id: dialog.newId, category: seed.category, subcategory: seed.subcategory?.id, subcategoryName: seed.subcategory?.name,
       partName: slot.name, carMake: parent.carMake, carModel: parent.carModel, year: parent.year, position: slot.position,
       compatibleYears: [...(parent.compatibleYears || [])],
       ...(hasPaintFields(slot.subcategory) ? { colorCode: parent.colorCode, color: parent.color } : {}),
@@ -116,12 +126,26 @@ export default function AssemblyEditor({ editor, renderPart }) {
         <RouteBack.Provider value={register}>
           <PageHeading.Provider value={<AppHeader title={slot.name} onBack={childBack} />}>
           {renderPart(part, seed, close, async (saved, options) => {
-            const previous = plan.find(row => row.id === saved.id || row.part?.id === saved.id || row.preview?.id === saved.id);
+            const copyOpposite = opposite && dialog.copyOpposite;
+            if (copyOpposite && saved.bodywork?.flags?.['Set complet']) {
+              const { ['Set complet']: _setComplete, ...flags } = saved.bodywork.flags;
+              saved = { ...saved, position: slot.position, bodywork: { ...saved.bodywork, flags } };
+            }
+            const previous = plan.find(row => row.id === saved.id || row.part?.id === saved.id || (row.preview?.id || row.unitId) === saved.id);
             const exists = stock.some(row => row.id === saved.id);
-            onPlan([...plan.filter(row => row !== previous), previous?.unitId ? { ...previous, commercial: undefined, edit: saved, children: options?.assemblyPlan }
+            const entry = previous?.unitId ? { ...previous, commercial: undefined, edit: saved, children: options?.assemblyPlan }
               : exists ? { id: saved.id, edit: saved, slot: slot.id, children: options?.assemblyPlan }
-              : { part: saved, slot: slot.id, children: options?.assemblyPlan }]);
-          })}
+              : { part: saved, slot: slot.id, children: options?.assemblyPlan };
+            const counterpart = copyOpposite
+              ? pairedComponent(saved, opposite, bodyworkSchemas[slot.subcategory]?.defects) : null;
+            onPlan(current => {
+              const next = [...current.filter(row => row !== previous && row.part?.id !== saved.id), entry];
+              if (counterpart && !current.some(row => !row.detach && row.slot === opposite.id)) {
+                next.push({ part: counterpart, slot: opposite.id });
+              }
+              return next;
+            });
+          }, pairControl)}
           </PageHeading.Provider>
         </RouteBack.Provider>
       </View>

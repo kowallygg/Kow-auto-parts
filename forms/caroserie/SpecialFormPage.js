@@ -12,9 +12,9 @@ export default function SpecialFormPage({ id, title, onBack, onContinue, saving,
   return <View style={styles.page}>
     <AppHeader title={title} onBack={onBack} />
     <PageScroll header={false} scrollId={`bodywork:${id}`} contentContainerStyle={styles.content}>
-      <Form key={id} {...formProps} />
+      <Form key={id} {...formProps} saving={saving} />
       {beforeSave}
-      <Button title="✓ Salvează datele și continuă" color={theme.success} onPress={onContinue} disabled={saving} />
+      {onContinue && <Button title="✓ Salvează datele și continuă" color={theme.success} onPress={onContinue} disabled={saving} />}
     </PageScroll>
   </View>;
 }

@@ -345,13 +345,12 @@ export default function App() {
 
   const normalizedSearch = normalizeText(searchQuery);
 
-  const allSearchResults = normalizedSearch
+  const searchResults = normalizedSearch
     ? catalogStock.filter(part =>
         matchesPart(part, searchQuery)
       )
     : [];
 
-  const searchResults = allSearchResults.slice(0, 8);
 
   const openSearchResult = part => {
     relatedHistory.current = [];
@@ -494,6 +493,7 @@ export default function App() {
         mode={screen}
         existingPart={screen === 'edit' ? selectedPart : screen === 'draft-edit' ? editingDraft : screen === 'restock' ? restock : null}
         goBack={pop}
+        onAssemblySaved={screen === 'edit' ? pop : () => setRoutes(['home'])}
         onSaveDraft={handleSaveDraft}
         onSavePartToStock={handleSavePartToStock}
         lots={lots}
@@ -600,7 +600,7 @@ export default function App() {
           <View style={styles.searchResults}>
             <Text style={styles.searchResultsTitle}>
               {searchResults.length > 0
-                ? `Rezultate (${allSearchResults.length}${allSearchResults.length > 8 ? '+' : ''})`
+                ? `Rezultate (${searchResults.length})`
                 : 'Nu am găsit nicio piesă'}
             </Text>
 
@@ -641,11 +641,6 @@ export default function App() {
               );
             })}
 
-            {allSearchResults.length > 8 ? (
-              <Text style={styles.moreResultsText}>
-                Sunt mai multe rezultate. Deschide Stoc piese pentru lista completă.
-              </Text>
-            ) : null}
           </View>
         ) : null} />;
   };
@@ -805,10 +800,5 @@ const styles = StyleSheet.create({
     fontSize: 25,
     fontWeight: 'bold',
   },
-  moreResultsText: {
-    color: theme.muted,
-    fontSize: 11,
-    marginTop: 8,
-    textAlign: 'center',
-  },
+
 });

@@ -60,7 +60,7 @@ export function filteredSales(sales, filters, stock, now = new Date()) {
   });
 }
 
-function saleAmount(sale) {
+export function saleAmount(sale) {
   const currency = sale.currency || 'RON';
   return currency === 'RON' || sale.totalRon != null || Number(sale.exchangeRate) > 0
     ? { currency: 'RON', amount: revenueRon(sale) } : { currency, amount: Number(sale.total) || 0 };

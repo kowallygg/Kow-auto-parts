@@ -1,4 +1,5 @@
 import EnsembleDetails from './components/EnsembleDetails';
+import { shelfFields } from './domain/partLocation';
 import { ensembleDescendants, ensembleState } from './domain/ensemble';
 import { assemblyStatusLabels } from './domain/assembly';
 import { bodyworkDetails, enabledLabels } from './domain/bodywork';
@@ -181,7 +182,7 @@ export default function PartDetailsScreen({
     photos: part.photos || [],
     bodywork: { ...part.bodywork, components: ensembleParts.map(item => ({
       id: item.id, name: item.partName, codes: item.oemCodes || [], photos: allPartPhotos(item),
-      offerPrice: item.price || '', offerCurrency: item.currency || 'RON', details: [item.carMake, item.carModel, item.position].flat().filter(Boolean).join(' · '),
+      offerPrice: item.price || '', offerCurrency: item.currency, details: [item.carMake, item.carModel, item.position].flat().filter(Boolean).join(' · '),
     })) } } : part;
 
   const stockQuantity = Math.max(
@@ -330,10 +331,10 @@ export default function PartDetailsScreen({
             <Text style={styles.sectionTitle}>Locația piesei</Text>
             <DetailRow label="Locație" value={locationText} />
             <View style={{ flexDirection: 'row', gap: 6 }}>
-              {[['Raft', 'shelf'], ['Coloană', 'column'], ['Nivel', 'level']].map(([label, key]) =>
+              {shelfFields.map(([key, label]) =>
                 <View key={key} style={{ borderColor: '#cbd5e1', borderWidth: 1, borderRadius: 8, padding: 6, flex: 1 }}>
-                  <Text style={{ color: theme.text }}>{label}</Text>
-                  <Text>{part[key] || '—'}</Text>
+                  <Text accessibilityLabel={part[key] ? `${label}: ${part[key]}` : label}
+                    style={{ color: part[key] ? theme.ink : theme.mutedInk }}>{part[key] || label}</Text>
                 </View>)}
             </View>
           </View>
@@ -415,10 +416,12 @@ export default function PartDetailsScreen({
         </View>
 
         {part.ensemble && <EnsembleDetails part={part} stock={assemblyStock} sales={customerSales}
-          onOpen={onOpenRelated} onDismantle={onDismantle} />}
+          onOpen={onOpenRelated} onDismantle={onDismantle} onEdit={onEdit}
+          onShare={() => setShareVisible(true)} onSell={() => setSaleModalVisible(true)} />}
+        {!part.ensemble && <>
         <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
-          <Button title="Trimite pe WhatsApp" color={theme.success} onPress={() => part.ensemble ? setShareVisible(true) : sendOnWhatsApp(sharePart, linkedCar)} />
-          {(part.ensemble ? ensembleParts.length : availableComponents(part).length) > 0 && <Button title={part.ensemble ? 'Trimite selecție de piese' : 'Trimite doar accesoriu'} color={theme.success} onPress={() => setShareVisible(true)} />}
+          <Button title="Trimite pe WhatsApp" color={theme.success} onPress={() => sendOnWhatsApp(sharePart, linkedCar)} />
+          {availableComponents(part).length > 0 && <Button title="Trimite doar accesoriu" color={theme.success} onPress={() => setShareVisible(true)} />}
           <Button title="Editează" color={theme.anthracite} onPress={onEdit} />
         </View>
         <TouchableOpacity
@@ -430,6 +433,7 @@ export default function PartDetailsScreen({
             {stockQuantity > 0 ? 'Vinde piesa' : 'Stoc epuizat'}
           </Text>
         </TouchableOpacity>
+        </>}
         {!part.ensemble && !part.assemblyParentId && !part.componentSource && <TouchableOpacity accessibilityRole="button" onPress={() => Alert.alert('Mută piesa în coș?', part.partName, [
           { text: 'Anulează', style: 'cancel' }, { text: 'Mută în coș', style: 'destructive', onPress: onDelete },
         ])}>

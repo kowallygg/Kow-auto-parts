@@ -14,3 +14,11 @@ export function assemblyLocation(parent, components) {
   if (!locations.every(value => value === locations[0])) return 'Locații multiple';
   return locations.length === 1 || !locations[0]?.includes(': -') && !locations[0]?.endsWith(' - -') ? locations[0] : '';
 }
+
+export function compactPartLocation(part) {
+  if (shelfLocation(part.locationType)) {
+    return `${part.locationType} · ${shelfFields.map(([key]) => part[key] || '—').join(' / ')}`;
+  }
+  if (part.locationType) return [part.locationType, part.locationDetails].filter(Boolean).join(' · ');
+  return part.location || 'Locație nespecificată';
+}

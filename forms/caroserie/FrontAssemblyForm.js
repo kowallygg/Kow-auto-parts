@@ -1,15 +1,16 @@
 import AssemblyCommercialFields from '../../components/AssemblyCommercialFields';
 import React from 'react';
 import { Button, View } from '../../components/Chrome';
-import { FormCheckbox, IdentificationFields } from '../../components/SpecialFormFields';
+import { FormCard, FormCheckbox, IdentificationFields } from '../../components/SpecialFormFields';
 import FrontAssemblyView from '../../components/FrontAssemblyView';
 import SmartInput from '../../components/SmartInput';
 import { frontSlots } from '../../config/frontAssembly';
+import { theme } from '../../config/theme';
 import { identity } from '../../domain/inventory';
 
 export const schema = { id: 'fata_completa', noStatus: true, noOem: true };
 
-export default function FrontAssemblyForm({ identification, stockParts, value, onChange, assembly, donorCars }) {
+export default function FrontAssemblyForm({ identification, stockParts, value, onChange, assembly, donorCars, observations, onObservationsChange, assemblyRequiredFields, onSaveAssembly, saving }) {
   const data = value || {};
   const flags = data.flags || {};
   const [custom, setCustom] = React.useState(false);
@@ -35,6 +36,11 @@ export default function FrontAssemblyForm({ identification, stockParts, value, o
         setName(''); setCustom(false);
       }} />
     </View>}
+    {assemblyRequiredFields}
     <AssemblyCommercialFields editor={assembly} cars={donorCars} />
+    <FormCard title="Observații">
+      <SmartInput label="Observații" multiline value={observations} onChangeText={onObservationsChange} />
+    </FormCard>
+    <Button title="Salvează ansamblul" color={theme.success} onPress={onSaveAssembly} disabled={saving} />
   </>;
 }

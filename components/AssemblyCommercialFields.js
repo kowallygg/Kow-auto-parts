@@ -1,17 +1,31 @@
 import React from 'react';
-import { Button, Text, View } from './Chrome';
+import { IconButton, Pressable, Text, View } from './Chrome';
 import { FormCard } from './SpecialFormFields';
 import SmartInput from './SmartInput';
 import LocationFields from './LocationFields';
+import Icon from './Icon';
 import { comparableDifference, priceTotals, totalsText, readPrice } from '../domain/priceTotals';
 import { normalizeQr } from '../domain/inventory';
 import { theme } from '../config/theme';
-import { formatPartLocation } from '../domain/partLocation';
+import { compactPartLocation, formatPartLocation } from '../domain/partLocation';
 
-function CurrencyChoices({ value, onChange }) {
-  return <View style={{ flexDirection: 'row', gap: 5 }}>
-    {['RON', 'EUR', 'GBP'].map(currency => <Button key={currency} title={currency}
-      color={currency === value ? theme.success : undefined} onPress={() => onChange(currency)} />)}
+const inline = { flexDirection: 'row', alignItems: 'center', gap: 5 };
+const currencyOptions = [['RON', 'lei'], ['EUR', '€']];
+
+function PriceField({ label, item, onPrice, onCurrency }) {
+  const currency = readPrice(item.price, item.currency)?.currency || item.currency || 'RON';
+  return <View style={inline}>
+    <View style={{ flex: 1 }}>
+      <SmartInput label={label} value={String(item.price ?? '').replace(/\s*(RON|EUR|GBP)$/i, '')}
+        onChangeText={value => onPrice(value, currency)} keyboardType="decimal-pad" />
+    </View>
+    {currency === 'GBP' && <Text style={{ color: theme.mutedInk }}>GBP</Text>}
+    {currencyOptions.map(([code, title]) => <Pressable key={code} accessibilityRole="button" accessibilityLabel={title}
+      accessibilityState={{ selected: code === currency }} onPress={() => onCurrency(code)}
+      style={{ minWidth: 37, minHeight: 42, borderRadius: 9, borderWidth: 1,
+        borderColor: code === currency ? theme.success : theme.border, justifyContent: 'center', alignItems: 'center' }}>
+      <Text style={{ color: code === currency ? theme.success : theme.ink }}>{title}</Text>
+    </Pressable>)}
   </View>;
 }
 
@@ -23,27 +37,38 @@ export default function AssemblyCommercialFields({ editor, cars }) {
   return <FormCard title="Prețuri, QR și locații">
     <Text>Total prețuri individuale: {totalsText(totals.totals)}</Text>
     {totals.missing > 0 && <Text>Prețuri necompletate: {totals.missing}</Text>}
-    <SmartInput label={`Preț ansamblu (${editor.parent.currency || 'RON'})`}
-      value={String(editor.parent.price || '')} onChangeText={editor.changePackagePrice} keyboardType="decimal-pad" />
-    <CurrencyChoices value={editor.parent.currency || 'RON'} onChange={editor.changePackageCurrency} />
-    {difference !== null && <Text>Diferență pachet − total: {difference.toFixed(2)} {editor.parent.currency || 'RON'}</Text>}
+    <PriceField label="Preț ansamblu" item={editor.parent}
+      onPrice={editor.changePackagePrice} onCurrency={editor.changePackageCurrency} />
+    {difference !== null && <Text>Diferență pachet − total: {difference.toFixed(2)} {readPrice(editor.parent.price, editor.parent.currency)?.currency}</Text>}
     {items.map(item => {
       const priced = readPrice(item.price, item.currency);
-      const currency = priced?.currency || item.currency || 'RON';
       const transfer = patch => editor.patchCommercial(item, patch);
       const changeLocation = patch => transfer({ ...patch, location: formatPartLocation({ ...item, ...patch }) });
-      return <FormCard key={item.id}>
-        <Button title={`${item.partName} · ${priced ? priced.amount + ' ' + currency : item.price || 'Preț necompletat'} · ${item.location || 'Locație nespecificată'}`}
-          onPress={() => setExpanded(current => current === item.id ? null : item.id)} />
-        {expanded === item.id && <>
-          <SmartInput label="Preț individual" value={String(item.price || '').replace(/\s*(RON|EUR|GBP)$/i, '')}
-            keyboardType="decimal-pad" onChangeText={price => transfer({ price, currency })} />
-          <CurrencyChoices value={currency} onChange={next => transfer({ currency: next })} />
-          <SmartInput label="QR individual" value={item.qrCode || ''} onChangeText={value => transfer({ qrCode: normalizeQr(value) })} autoCapitalize="none" />
-          <Button title="Scanează QR individual" onPress={() => editor.setDialog({ mode: 'commercial-qr', part: item })} />
-          <LocationFields value={item} onChange={changeLocation} stock={editor.stock} cars={cars} />
-        </>}
-      </FormCard>;
+      const open = expanded === item.id;
+      const price = priced ? priced.amount + ' ' + priced.currency : 'Preț necompletat';
+      return <View key={item.id} style={{ borderWidth: 1, borderColor: theme.border, borderRadius: 11, paddingHorizontal: 7, marginVertical: 2 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${item.partName} · ${price} · ${compactPartLocation(item)}`}
+          accessibilityState={{ expanded: open }} onPress={() => setExpanded(open ? null : item.id)}
+          style={{ ...inline, minHeight: 44, paddingVertical: 4 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontWeight: '700' }}>{item.partName} · {price}</Text>
+            <Text style={{ color: theme.mutedInk }}>{compactPartLocation(item)}</Text>
+          </View>
+          <Icon name={open ? 'check' : 'chevron'} size={16} />
+        </Pressable>
+        {open && <View style={{ paddingBottom: 5 }}>
+          <PriceField label="Preț individual" item={item} onPrice={(price, currency) => transfer({ price, currency })}
+            onCurrency={currency => transfer({ currency })} />
+          <View style={inline}>
+            <View style={{ flex: 1 }}>
+              <SmartInput label="QR individual" value={item.qrCode || ''}
+                onChangeText={value => transfer({ qrCode: normalizeQr(value) })} autoCapitalize="none" />
+            </View>
+            <IconButton label="Scanează QR individual" icon="scan" onPress={() => editor.setDialog({ mode: 'commercial-qr', part: item })} />
+          </View>
+          <LocationFields compact value={item} onChange={changeLocation} stock={editor.stock} cars={cars} />
+        </View>}
+      </View>;
     })}
   </FormCard>;
 }

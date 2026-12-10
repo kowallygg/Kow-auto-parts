@@ -2,7 +2,7 @@ import InventoryFilterPanel, { ActiveFilters, sharedFilters, sharedOptions, amou
 import { filterOptions, matchesStockFilters } from './domain/inventoryFilters';
 import { assemblyStatusLabels } from './domain/assembly';
 import { ensembleChildren, ensembleState } from './domain/ensemble';
-import { assemblyLocation, shelfLocation } from './domain/partLocation';
+import { assemblyLocation, shelfFields, shelfLocation } from './domain/partLocation';
 import { compatibleYearsOf } from './domain/years';
 import { Highlight } from './components/PartSearchHighlight';
 import PageScroll from './components/PageScroll';
@@ -16,7 +16,7 @@ import { matchesPart } from './partSearch';
 const stockFields = [
   ['year', 'An'], ['engine', 'Motorizare'], ['engineCode', 'Cod motor'], ['colorCode', 'Cod culoare'],
   ...sharedFilters, ['position', 'Poziție'], ['facelift', 'Facelift / Non-Facelift'], ['status', 'Stare ansamblu'],
-  ['locationType', 'Locație'], ...[['shelf', 'Raft'], ['column', 'Coloană'], ['level', 'Nivel']].map(([key, label]) =>
+  ['locationType', 'Locație'], ...shelfFields.map(([key, label]) =>
     [key, label, values => !values.locationType || shelfLocation(values.locationType)]),
   ...amountFilters,
 ];

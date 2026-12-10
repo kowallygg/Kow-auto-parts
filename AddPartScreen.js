@@ -111,6 +111,8 @@ const INITIAL_FORM = {
 
 export default function AddPartScreen({
   goBack,
+  onAssemblySaved = goBack,
+  assemblyPairControl,
   onSavePartToStock,
   lots = [],
   donorCars = [],
@@ -190,10 +192,10 @@ export default function AddPartScreen({
           return slot ? { ...item, slot, name: slot, position: slot } : item;
         }),
       } : bodyworkSchemas[existingPart?.subcategory] ? editableBodywork(existingPart) : existingPart?.bodywork,
-      currency: existingPart?.currency || String(existingPart?.price || '').match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON',
+      currency: existingPart?.currency || readPrice(existingPart?.price)?.currency || 'RON',
       qrCode: optionalQr ? existingPart?.qrCode || '' : isEdit ? existingPart.qrCode || existingPart.id : existingPart?.reservedQr || '',
       quantity: existingPart?.quantity ?? '1',
-      price: String(existingPart?.price ?? '').replace(/\s+(RON|EUR|GBP)$/i, ''),
+      price: String(existingPart?.price ?? '').replace(/\s*(RON|EUR|GBP)$/i, ''),
     };
   });
   const specialId = category === 'caroserie' ? selectedSubcategory?.id : null;
@@ -224,7 +226,7 @@ export default function AddPartScreen({
   const [selectedLotId, setSelectedLotId] = useState(existingPart?.lotId || null);
   const [selectedCarId, setSelectedCarId] = useState(existingPart?.donorCarId || null);
   const [assemblyPlan, setAssemblyPlan] = useState([]);
-  const assemblyEditor = useAssemblyEditor({ ...form, id: existingPart?.id, photos, lotId: selectedLotId, donorCarId: selectedCarId },
+  const assemblyEditor = useAssemblyEditor({ ...form, id: existingPart?.id, subcategory: specialId, photos, lotId: selectedLotId, donorCarId: selectedCarId },
     stockParts, assemblyPlan, setAssemblyPlan);
   const draftState = JSON.stringify([category, selectedSubcategory, form, photos, provenanceMode, selectedLotId, selectedCarId, assemblyPlan, handleQrs]);
   const initialDraft = useRef(draftState);
@@ -423,15 +425,14 @@ export default function AddPartScreen({
     setForm(current => ({ ...applyIdentification(current, identification), baraFata: details }));
   };
 
+  const specialName = selectedSubcategory?.name || bodyworkSubcategories.find(item => item.id === specialId)?.name;
   const continueFromSpecialForm = () => {
-    if (!manualPartName.current) {
-      const name = selectedSubcategory.name || bodyworkSubcategories.find(item => item.id === specialId)?.name;
-      setForm(current => ({ ...current, partName: name || current.partName }));
-    }
+    if (!manualPartName.current && specialName) setForm(current => ({ ...current, partName: specialName }));
     closeSubpage();
   };
 
-  const savePart = async (keepDraft = false) => {
+  const savePart = async (keepDraft = false, directAssembly = false) => {
+    const partName = form.partName.trim() || (directAssembly && !manualPartName.current ? specialName : '');
     if (savingRef.current) return;
 
     if (!category) {
@@ -439,7 +440,7 @@ export default function AddPartScreen({
       return;
     }
 
-    if (!form.partName.trim()) {
+    if (!partName) {
       Alert.alert('Atenție', 'Completează denumirea piesei.');
       return;
     }
@@ -613,7 +614,7 @@ export default function AddPartScreen({
       category,
       subcategory: selectedSubcategory?.id || '',
       subcategoryName: selectedSubcategory?.name || '',
-      partName: form.partName.trim(),
+      partName,
       position: automaticPosition || (specialValue?.flags?.['Set complet'] && specialId === 'faruri' ? ['Stânga', 'Dreapta'] :
         specialSchema?.managedPositions ? positionedPartSide(specialId, managedParts) : form.position),
       lotId: finalLotId,
@@ -662,7 +663,7 @@ export default function AddPartScreen({
         keepDraft ? 'Ciorna a fost actualizată.' : 'Piesa a fost salvată în stoc.'
       );
 
-      goBack();
+      (directAssembly ? onAssemblySaved : goBack)();
     } catch (error) {
       console.log('Eroare la salvarea piesei:', error);
 
@@ -675,13 +676,38 @@ export default function AddPartScreen({
       );
     }
   };
+  const qrFields = <>
+    <TextInput style={styles.input} value={form.qrCode} onChangeText={value => update('qrCode', value)}
+      placeholder="Introdu codul QR" placeholderTextColor="#7C8494" autoCapitalize="none" autoCorrect={false} />
+    <View style={styles.buttonRow}>
+      <ActionButton label="Scanează cu camera" onPress={() => setQrScannerVisible(true)} />
+      <ActionButton label="Citește din galerie" onPress={readQrFromGallery} />
+    </View>
+    <ActionButton label="✓ Confirmă codul QR" onPress={validateQr} />
+    {qrValidated && <Text style={styles.validQr}>✓ Cod confirmat: {form.qrCode}</Text>}
+  </>;
+  const closeQrScanner = () => {
+    setQrScannerVisible(false);
+    setScanHandleSlot(null);
+  };
+  const qrScanner = qrScannerVisible && <Modal animationType="slide" onRequestClose={closeQrScanner}>
+    <QrScannerScreen onClose={closeQrScanner} onCodeScanned={code => {
+      if (scanHandleSlot) {
+        setHandleQrs(current => ({ ...current, [scanHandleSlot]: normalizeQr(code) }));
+        closeQrScanner();
+      } else if (acceptQrCode(code)) closeQrScanner();
+    }} />
+  </Modal>;
+  const locationFields = <LocationFields value={form} onChange={patch => setForm(current => ({ ...current, ...patch }))}
+    stock={stockParts} cars={donorCars} />;
+  const isFrontAssembly = specialId === 'fata_completa';
   if (page === 'special' && hasSpecialPage) {
     return <><SpecialFormPage
       id={specialId}
-      title={selectedSubcategory.name || bodyworkSubcategories.find(item => item.id === specialId)?.name}
+      title={specialName}
       value={isFrontBumper ? { ...form.baraFata, ...identificationPatch(form) } : specialValue}
       identification={isFrontBumper ? undefined : {
-        title: `Identificare ${(selectedSubcategory.name || bodyworkSubcategories.find(item => item.id === specialId).name).toLocaleLowerCase('ro')}`,
+        title: `Identificare ${specialName.toLocaleLowerCase('ro')}`,
         data: form, onChange: changeIdentification, showPaint,
       }}
       photos={photos}
@@ -696,15 +722,23 @@ export default function AddPartScreen({
         } else update('bodywork', value);
       }}
       onBack={isAssemblyChild ? () => { if (!savingRef.current) confirmDiscard(initialDraft.current !== draftState, goBack); } : closeSubpage}
-      onContinue={isAssemblyChild ? () => savePart() : continueFromSpecialForm}
+      onContinue={isFrontAssembly ? undefined : isAssemblyChild ? () => savePart() : continueFromSpecialForm}
+      observations={form.observations}
+      onObservationsChange={value => update('observations', value)}
+      onSaveAssembly={() => savePart(false, true)}
+      assemblyRequiredFields={isFrontAssembly ? <>
+        <Section title="Cod QR ansamblu">{qrFields}</Section>
+        <Section title="Locația ansamblului">{locationFields}</Section>
+      </> : null}
       saving={isSaving}
-      assembly={{ ...assemblyEditor, changePackagePrice: value => update('price', value), changePackageCurrency: value => update('currency', value) }}
+      assembly={{ ...assemblyEditor, changePackagePrice: (price, currency) => setForm(current => ({ ...current, price, currency })), changePackageCurrency: value => update('currency', value) }}
       donorCars={donorCars}
-      beforeSave={isAssemblyChild ? <PhotoManager photos={photos} parentPhotos={assemblyPhotos} onChange={setPhotos} /> : null}
+      beforeSave={isAssemblyChild ? <><PhotoManager photos={photos} parentPhotos={assemblyPhotos} onChange={setPhotos} />{assemblyPairControl}</> : null}
     />
-    {specialId === 'fata_completa' && <AssemblyEditor editor={assemblyEditor} renderPart={(part, seed, close, save) =>
-      <AddPartScreen assemblyPhotos={photos} mode="assembly-child" existingPart={part} seed={seed} goBack={close} onSavePartToStock={save}
+    {specialId === 'fata_completa' && <AssemblyEditor editor={assemblyEditor} renderPart={(part, seed, close, save, pairControl) =>
+      <AddPartScreen assemblyPairControl={pairControl} assemblyPhotos={photos} mode="assembly-child" existingPart={part} seed={seed} goBack={close} onSavePartToStock={save}
         lots={lots} donorCars={donorCars} stockParts={stockParts} usedQrParts={usedQrParts} legacyQr={legacyQr} />} />}
+    {qrScanner}
     </>;
   }
 
@@ -740,38 +774,7 @@ export default function AddPartScreen({
 
 
 
-          <TextInput
-            style={styles.input}
-            value={form.qrCode}
-            onChangeText={value => update('qrCode', value)}
-            placeholder="Introdu codul QR"
-            placeholderTextColor="#7C8494"
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-
-          <View style={styles.buttonRow}>
-            <ActionButton
-              label="Scanează cu camera"
-              onPress={() => setQrScannerVisible(true)}
-            />
-
-            <ActionButton
-              label="Citește din galerie"
-              onPress={readQrFromGallery}
-            />
-          </View>
-
-          <ActionButton
-            label="✓ Confirmă codul QR"
-            onPress={validateQr}
-          />
-
-          {qrValidated ? (
-            <Text style={styles.validQr}>
-              ✓ Cod confirmat: {form.qrCode}
-            </Text>
-          ) : null}
+          {qrFields}
           {handleBatch && managedParts.length > 1 && <>
             <Text style={styles.label}>Primul QR · {managedParts[0].slot}</Text>
             {managedParts.slice(1).map(item => <View key={item.id}>
@@ -951,8 +954,7 @@ export default function AddPartScreen({
         ) : null}
 
         <Section title="5. Locația piesei">
-          <LocationFields value={form} onChange={patch => setForm(current => ({ ...current, ...patch }))}
-            stock={stockParts} cars={donorCars} />
+          {locationFields}
         </Section>
         <Section title="6. Stare și verificare">
           <Text style={styles.label}>Starea piesei</Text>
@@ -1025,6 +1027,7 @@ export default function AddPartScreen({
           />
         </Section>
 
+        {assemblyPairControl}
         {isDraft && <ActionButton label="Salvează ciorna" onPress={() => savePart(true)} />}
         <TouchableOpacity
           style={[
@@ -1061,26 +1064,7 @@ export default function AddPartScreen({
         </Modal>
       )}
 
-      <Modal
-        visible={qrScannerVisible}
-        animationType="slide"
-        onRequestClose={() => { setQrScannerVisible(false); setScanHandleSlot(null); }}
-      >
-        <QrScannerScreen
-          onClose={() => { setQrScannerVisible(false); setScanHandleSlot(null); }}
-          onCodeScanned={code => {
-            if (scanHandleSlot) {
-              setHandleQrs(current => ({ ...current, [scanHandleSlot]: normalizeQr(code) }));
-              setScanHandleSlot(null); setQrScannerVisible(false); return;
-            }
-            const accepted = acceptQrCode(code);
-
-            if (accepted) {
-              setQrScannerVisible(false);
-            }
-          }}
-        />
-      </Modal>
+      {qrScanner}
     </View>
   );
 }

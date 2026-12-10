@@ -1,3 +1,5 @@
+import { frontSlots } from '../config/frontAssembly.js';
+import { saleAmount } from './history.js';
 import { comparableDifference, priceTotals, readPrice } from './priceTotals.js';
 import { identity, matchesLegacyQr, qrOf, unitsOf, validQr } from './inventory.js';
 
@@ -73,11 +75,11 @@ export function applyAssemblyPlan(state, parentId, plan) {
     ? record(item, event('Creare', item)) : item) };
   return plan.reduce((next, entry) => {
     if (entry.commercial) {
-      const original = entry.part || entry.edit || next.stock.find(item => item.id === entry.id);
+      const original = entry.part || entry.edit || entry.preview || next.stock.find(item => item.id === entry.id);
       const commercial = { ...entry.commercial };
       if (commercial.price !== undefined || commercial.currency !== undefined) {
         const raw = commercial.price ?? original?.price;
-        const priced = readPrice(raw, commercial.currency || original?.currency);
+        const priced = readPrice(raw, commercial.currency || original?.currency || readPrice(original?.price)?.currency);
         if (!priced && String(raw ?? '').trim()) throw new Error('Preț individual invalid.');
         commercial.price = priced ? `${priced.amount} ${priced.currency}` : '';
         if (priced) commercial.currency = priced.currency;
@@ -142,16 +144,21 @@ export function dismantleAssembly(state, id) {
     archivedParts: [{ id: identity(), kind: 'assembly', date: new Date().toISOString(), part: { ...record(saved, event('Dezmembrare')), quantity: 0 } }, ...detached.archivedParts] };
 }
 
+const slotDefinitions = { fata_completa: frontSlots };
+export const assemblySlotsFor = subcategory => slotDefinitions[subcategory] || [];
+
 export function ensembleState(stock, part) {
   const direct = ensembleChildren(stock, part.id, false);
   const unavailable = members => members.some(item => !available(item) &&
     !members.some(row => row.assemblySlot === item.assemblySlot && available(row)));
+  const isMissing = slot => !direct.some(item => item.assemblySlot === slot && available(item));
+  const requiredSlots = assemblySlotsFor(part.subcategory).filter(slot => !slot.optional);
   const children = ensembleDescendants(stock, part.id);
   const missing = children.some(item => (item.units || []).some(unit => unit.soldAccessoryIds?.length) ||
     unavailable(ensembleChildren(stock, item.id, false)));
   return { children, available: direct.filter(available).length,
-    incomplete: missing || unavailable(direct) || !!part.assemblyHistory?.some(entry =>
-      ['Detașare', 'Înlocuire'].includes(entry.type) && !direct.some(item => item.assemblySlot === entry.slot && available(item))) };
+    incomplete: requiredSlots.some(slot => isMissing(slot.id)) || missing || unavailable(direct) || !!part.assemblyHistory?.some(entry =>
+      ['Detașare', 'Înlocuire'].includes(entry.type) && isMissing(entry.slot)) };
 }
 
 function ancestorIds(stock, part) {
@@ -251,14 +258,22 @@ export function returnEnsemble(state, id, input, returnSale) {
 export function ensembleFinances(stock, sales, part) {
   const children = ensembleChildren(stock, part.id);
   const summary = priceTotals(children);
-  const remaining = summary.totals[part.currency || 'RON'] || 0;
+  const remaining = summary.totals.RON || 0;
   const related = new Set([part.id, ...ensembleDescendants(stock, part.id, false).map(item => item.id)]);
-  const receipts = sales.filter(sale => !sale.returnedAt && (sale.assemblyRootId === part.id || sale.assemblyAncestorIds?.includes(part.id) || related.has(sale.partId)))
-    .reduce((sum, sale) => sum + (sale.totalRon ?? (sale.currency === 'RON' || !sale.currency ? sale.total : 0) ?? 0), 0);
-  const cost = String(part.assemblyCost ?? '').trim() ? Number(String(part.assemblyCost).replace(',', '.')) : null;
-  return { remaining, totals: summary.totals, missingPrices: summary.missing, receipts, cost,
+  const receiptTotals = { RON: 0 };
+  for (const sale of sales) {
+    if (sale.returnedAt || !(sale.assemblyRootId === part.id || sale.assemblyAncestorIds?.includes(part.id) || related.has(sale.partId))) continue;
+    const { amount, currency } = saleAmount(sale);
+    receiptTotals[currency] = (receiptTotals[currency] || 0) + amount;
+  }
+  const receipts = receiptTotals.RON;
+  const comparableReceipts = Object.keys(receiptTotals).length === 1;
+  if (!comparableReceipts && receipts === 0) delete receiptTotals.RON;
+  const parsedCost = String(part.assemblyCost ?? '').trim() ? Number(String(part.assemblyCost).replace(',', '.')) : null;
+  const cost = Number.isFinite(parsedCost) ? parsedCost : null;
+  return { remaining, totals: summary.totals, missingPrices: summary.missing, receipts, receiptTotals, cost,
     difference: comparableDifference(part, summary),
-    recovery: cost > 0 ? 100 * receipts / cost : null,
-    toRecover: cost === null ? null : Math.max(cost - receipts, 0),
-    margin: cost === null || summary.missing || Object.keys(summary.totals).some(currency => currency !== 'RON') || (part.currency || 'RON') !== 'RON' ? null : receipts + remaining - cost };
+    recovery: comparableReceipts && cost > 0 ? 100 * receipts / cost : null,
+    toRecover: !comparableReceipts || cost === null ? null : Math.max(cost - receipts, 0),
+    margin: !comparableReceipts || cost === null || summary.missing || Object.keys(summary.totals).some(currency => currency !== 'RON') ? null : receipts + remaining - cost };
 }

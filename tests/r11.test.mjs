@@ -52,7 +52,8 @@ test('R11 vinde doar selecția fizică, înregistrează o singură încasare și
   assert.equal(sellEnsemble(sold, request('S1', { assemblyIds: ['LAMP'] }), sellPart), sold);
   const returned = restore(sold, 'S1');
   const parent = returned.stock.find(item => item.id === 'FRONT');
-  assert.equal(ensembleState(returned.stock, parent).incomplete, false);
+  assert.equal(ensembleState(returned.stock, parent).incomplete, true);
+  assert.equal(ensembleState(returned.stock, parent).available, 2);
   assert.equal(ensembleFinances(returned.stock, returned.sales, parent).receipts, 0);
   assert.deepEqual(returned.stock.find(item => item.id === 'LAMP').photos, lamp.photos);
   assert.throws(() => restore(returned, 'S1'), /deja/);

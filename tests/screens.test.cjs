@@ -589,7 +589,7 @@ test('R9 verifică identificarea, redeschiderea, salvarea și editarea tuturor s
       assert.equal(labels.includes('Culoare'), painted);
       assert.equal(labels.includes('Cod vopsea'), painted);
       if (painted) await change(screen, 'Culoare', 'Rubin');
-      assert.ok(!screen.root.findAllByType('TextInput').some(node => node.props.placeholder === 'Introdu codul QR'));
+      assert.equal(screen.root.findAllByType('TextInput').some(node => node.props.placeholder === 'Introdu codul QR'), item.id === 'fata_completa');
       if (item.id === 'maner') await press(screen, 'Stânga față', 'Pressable');
       if (item.id === 'trapa_panoramic') await press(screen, 'Motor deschidere geam', 'Pressable');
       await press(screen, 'Înapoi', 'Pressable');
@@ -600,12 +600,12 @@ test('R9 verifică identificarea, redeschiderea, salvarea și editarea tuturor s
       if (item.id === 'trapa_panoramic') {
         assert.equal(screen.root.findByType(bodyworkForms[item.id]).props.value.components[0].name, 'Motor deschidere geam');
       }
-      await press(screen, '✓ Salvează datele și continuă', 'Pressable');
+      await press(screen, item.id === 'fata_completa' ? 'Înapoi' : '✓ Salvează datele și continuă', 'Pressable');
       assert.equal(screen.root.findAllByType(SpecialFormPage).length, 0);
     }
     const findInput = label => screen.root.findAllByType('TextInput').find(node => node.props.accessibilityLabel === label);
     if (!painted) assert.equal(findInput('Culoare / cod culoare'), undefined);
-    if (special) assert.equal(findInput('Denumire piesă').props.value, item.name);
+    if (special && item.id !== 'fata_completa') assert.equal(findInput('Denumire piesă').props.value, item.name);
     await change(screen, 'Denumire piesă', name);
     await press(screen, 'Depozit', 'Pressable');
     await press(screen, '✓ Salvează piesa în stoc', 'Pressable');
@@ -972,11 +972,10 @@ test('R11 Față completă asociază din stoc fără duplicare și butonul desch
   await press(screen, 'Far stânga asociat · LAMP-CAT', 'Pressable');
   const icon = () => screen.root.findAllByType('Pressable').find(node => node.props.accessibilityLabel === 'Far stânga');
   assert.equal(icon().props.accessibilityHint, 'Disponibilă');
-  await press(screen, '✓ Salvează datele și continuă', 'Pressable');
   await change(screen, 'Introdu codul QR', 'FATA-R11');
   await press(screen, '✓ Confirmă codul QR', 'Pressable');
   await press(screen, 'Depozit', 'Pressable');
-  await press(screen, '✓ Salvează piesa în stoc', 'Pressable');
+  await press(screen, 'Salvează ansamblul', 'Pressable');
   assert.equal(env.snapshot().stock.length, 2);
   assert.equal(env.snapshot().stock.find(item => item.id === 'LAMP-CAT').assemblyParentId, 'FATA-R11');
   await press(screen, 'Stoc piese', 'Pressable');
@@ -1018,7 +1017,7 @@ test('R12 Față completă păstrează draftul și salvează direct componentele
     assert.equal(year('An fabricație').props.value, '2005');
     assert.deepEqual(year('Ani compatibili').props.value, ['2004', '2005', '2007']);
     await change(screen, 'Cod OEM', `OEM ${label}`);
-    await press(screen, '✓ Salvează datele și continuă', 'Pressable', 1);
+    await press(screen, '✓ Salvează datele și continuă', 'Pressable');
     assert.equal(screen.root.findAllByType('Pressable').find(node => node.props.accessibilityLabel === label).props.accessibilityHint, 'Disponibilă');
     assert.equal(env.snapshot().stock.length, 0);
   }
@@ -1026,11 +1025,10 @@ test('R12 Față completă păstrează draftul și salvează direct componentele
   await press(screen, 'Adaugă piesă nouă', 'Pressable');
   assert.equal(screen.root.findAllByType('TextInput').filter(node => node.props.accessibilityLabel === 'Culoare').length, 1);
   await press(screen, 'Înapoi', 'Pressable', 1);
-  await press(screen, '✓ Salvează datele și continuă', 'Pressable');
   await change(screen, 'Introdu codul QR', 'R12-FRONT');
   await press(screen, '✓ Confirmă codul QR', 'Pressable');
   await press(screen, 'Depozit', 'Pressable');
-  await press(screen, '✓ Salvează piesa în stoc', 'Pressable');
+  await press(screen, 'Salvează ansamblul', 'Pressable');
   assert.equal(env.snapshot().stock.length, 3);
   assert.equal(env.snapshot().stock.filter(item => item.assemblyParentId === 'R12-FRONT').length, 2);
 });
@@ -1144,13 +1142,12 @@ test('R13 fotografiile ansamblului nesalvat pot fi asociate în formularul compo
     await press(screen, 'Asociază fotografii', 'Pressable');
     await press(screen, 'Selectează', 'Pressable');
     await press(screen, 'Confirmă selecția', 'Pressable');
-    await press(screen, '✓ Salvează datele și continuă', 'Pressable', 1);
+    await press(screen, '✓ Salvează datele și continuă', 'Pressable');
   }
-  await press(screen, '✓ Salvează datele și continuă', 'Pressable');
   await change(screen, 'Introdu codul QR', 'R13-PHOTO');
   await press(screen, '✓ Confirmă codul QR', 'Pressable');
   await press(screen, 'Depozit', 'Pressable');
-  await press(screen, '✓ Salvează piesa în stoc', 'Pressable');
+  await press(screen, 'Salvează ansamblul', 'Pressable');
   const rows = env.snapshot().stock;
   assert.equal(rows.length, 3);
   assert.ok(rows.every(row => row.photos.length === 1 && row.photos[0] === rows[0].photos[0]));
@@ -1174,17 +1171,129 @@ test('R13 cardul comercial editează prețul, QR-ul și locația aceleiași comp
   await press(screen, 'Capotă comercială · Preț necompletat · Raft vechi', 'Pressable');
   await change(screen, 'Preț individual', '175');
   await change(screen, 'QR individual', 'Q-HOOD13');
-  await press(screen, 'Depozit', 'Pressable');
+  await press(screen, 'Depozit', 'Pressable', 1);
   await change(screen, 'Raft', '2');
   await change(screen, 'Coloană', 'B');
   await change(screen, 'Nivel', '1');
   assert.ok(screen.root.findAllByType('Text').some(node => text(node) === 'Total prețuri individuale: 175.00 RON'));
-  await press(screen, '✓ Salvează datele și continuă', 'Pressable');
-  await press(screen, '✓ Salvează piesa în stoc', 'Pressable');
+  await press(screen, 'Salvează ansamblul', 'Pressable');
   const rows = env.snapshot().stock;
   assert.equal(rows.length, 2);
   assert.equal(rows.find(item => item.id === 'FRONT13').price, '250 RON');
   const component = rows.find(item => item.id === 'HOOD13');
   assert.equal(component.qrCode, 'Q-HOOD13');
   assert.equal(component.location, 'Depozit - Raft: 2, Coloană: B, Nivel: 1');
+});
+
+test('R14 salvează direct ansamblul și perechea, respinge QR-ul duplicat și păstrează observațiile', async () => {
+  const env = fixture();
+  const App = env.load('App.js').default;
+  const label = 'Copiază detaliile la Far stânga';
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  await press(screen, 'Adaugă piesă', 'Pressable');
+  await openBodywork(screen, 'Față completă');
+  const input = label => screen.root.findAllByType('TextInput').find(node => node.props.accessibilityLabel === label);
+  const control = label => screen.root.findAllByType('Pressable').find(node => node.props.accessibilityLabel === label);
+  assert.equal(input('Cod OEM'), undefined);
+  await change(screen, 'Observații', 'Verificat pe banc');
+  await press(screen, 'Salvează ansamblul', 'Pressable');
+  assert.equal(env.alerts.at(-1)[0], 'Cod QR');
+  assert.equal(input('Observații').props.value, 'Verificat pe banc');
+  await press(screen, 'Înapoi', 'Pressable');
+  assert.equal(input('Cod OEM'), undefined);
+  assert.equal(input('Observații suplimentare').props.value, 'Verificat pe banc');
+  await change(screen, 'Observații suplimentare', 'Verificat și fotografiat');
+  await openBodywork(screen, 'Față completă');
+  assert.equal(input('Observații').props.value, 'Verificat și fotografiat');
+  await press(screen, 'Far dreapta', 'Pressable');
+  await press(screen, 'Adaugă piesă nouă', 'Pressable');
+  assert.equal(control(label).props.accessibilityState.checked, false);
+  await press(screen, label, 'Pressable');
+  await change(screen, 'Cod OEM', 'ANULAT');
+  const child = screen.root.findAllByType('Modal').find(node => node.props.onRequestClose && !node.props.transparent);
+  await act(async () => child.props.onRequestClose());
+  await act(async () => env.alerts.at(-1)[2].find(button => button.style === 'destructive').onPress());
+  assert.equal(control('Far stânga').props.accessibilityHint, 'Lipsește');
+  await press(screen, 'Far dreapta', 'Pressable');
+  await press(screen, 'Adaugă piesă nouă', 'Pressable');
+  assert.equal(control(label).props.accessibilityState.checked, false);
+  assert.ok(input('Cod OEM'));
+  await change(screen, 'Marcă', 'BMW', 1);
+  await change(screen, 'Model', 'E34', 1);
+  await change(screen, 'Cod OEM', 'OEMPERECHE');
+  await press(screen, 'Sticlă spartă', 'Pressable');
+  await press(screen, label, 'Pressable');
+  await press(screen, '✓ Salvează datele și continuă', 'Pressable');
+  assert.equal(control('Far stânga').props.accessibilityHint, 'Disponibilă');
+  assert.equal(control('Far dreapta').props.accessibilityHint, 'Disponibilă');
+  assert.equal(env.snapshot().stock.length, 0);
+  await press(screen, 'Far dreapta', 'Pressable');
+  await act(async () => env.alerts.at(-1)[2].find(button => button.text === 'Editează').onPress());
+  assert.equal(control(label), undefined);
+  await press(screen, '✓ Salvează datele și continuă', 'Pressable');
+  await change(screen, 'Introdu codul QR', 'ROOT-R14');
+  await press(screen, '✓ Confirmă codul QR', 'Pressable');
+  await press(screen, 'Afară', 'Pressable');
+  await change(screen, 'Raft', 'W');
+  await change(screen, 'Coloană', 'D');
+  await change(screen, 'Nivel', 'D');
+  await press(screen, 'Far stânga · Preț necompletat · Locație nespecificată', 'Pressable');
+  await change(screen, 'QR individual', 'ROOT-R14');
+  await press(screen, 'Salvează ansamblul', 'Pressable');
+  assert.equal(env.alerts.at(-1)[0], 'Salvarea a eșuat');
+  assert.match(env.alerts.at(-1)[1], /QR/);
+  assert.equal(env.snapshot().stock.length, 0);
+  assert.equal(input('Observații').props.value, 'Verificat și fotografiat');
+  await change(screen, 'QR individual', 'FAR-R14-ST');
+  const submit = control('Salvează ansamblul').props.onPress;
+  await act(async () => Promise.all([submit(), submit()]));
+  const rows = env.snapshot().stock;
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].observations, 'Verificat și fotografiat');
+  assert.equal(rows[0].location, 'Afară - Raft: W, Coloană: D, Nivel: D');
+  assert.equal(rows.find(row => row.position === 'Dreapta').oemCode, 'OEMPERECHE');
+  const other = rows.find(row => row.position === 'Stânga');
+  assert.equal(other.carModel, 'E34');
+  assert.equal(other.oemCode, undefined);
+  assert.equal(other.qrCode, 'FAR-R14-ST');
+  assert.equal(other.bodywork.flags['Sticlă spartă'], undefined);
+  assert.ok(control('Stoc piese'));
+});
+
+test('R14 editarea păstrează moneda GBP, OEM-ul istoric și revine la detaliile actualizate', async () => {
+  const env = fixture();
+  env.values.set('@kow_stock_parts', JSON.stringify([
+    { id: 'GBP-ROOT', qrCode: 'GBP-ROOT', category: 'caroserie', subcategory: 'fata_completa', partName: 'Față GBP',
+      location: 'Afară', price: '300 GBP', ensemble: true, oemCode: 'OEM ISTORIC' },
+    { id: 'GBP-HOOD', assemblyParentId: 'GBP-ROOT', assemblySlot: 'hood', partName: 'Capotă GBP', price: '45 GBP', location: 'Afară' },
+  ]));
+  const App = env.load('App.js').default;
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  await press(screen, 'Stoc piese', 'Pressable');
+  await press(screen, 'Față GBP', 'Pressable');
+  assert.ok(screen.root.findAllByType('Text').some(node => text(node) === 'Ansamblu incomplet'));
+  const history = () => screen.root.findAllByType('Pressable').find(node => node.props.accessibilityLabel?.startsWith('Istoric ansamblu'));
+  assert.equal(history().props.accessibilityState.expanded, false);
+  await act(async () => history().props.onPress());
+  assert.equal(history().props.accessibilityState.expanded, true);
+  await press(screen, 'Editează', 'Pressable');
+  assert.ok(!screen.root.findAllByType('TextInput').some(node => node.props.accessibilityLabel === 'Cod OEM'));
+  await openBodywork(screen, 'Față completă');
+  assert.ok(!screen.root.findAllByType('TextInput').some(node => node.props.accessibilityLabel === 'Cod OEM'));
+  await press(screen, 'Capotă GBP · 45 GBP · Afară', 'Pressable');
+  const buttons = screen.root.findAllByType('Pressable').map(node => node.props.accessibilityLabel);
+  assert.equal(buttons.includes('GBP'), false);
+  assert.equal(buttons.filter(label => label === 'lei').length, 2);
+  assert.equal(buttons.filter(label => label === '€').length, 2);
+  await change(screen, 'Preț individual', '47');
+  await change(screen, 'Observații', 'Actualizat');
+  await press(screen, 'Salvează ansamblul', 'Pressable');
+  assert.ok(history());
+  const rows = env.snapshot().stock;
+  assert.equal(rows[0].price, '300 GBP');
+  assert.equal(rows[0].oemCode, 'OEM ISTORIC');
+  assert.equal(rows[0].observations, 'Actualizat');
+  assert.equal(rows[1].price, '47 GBP');
 });
