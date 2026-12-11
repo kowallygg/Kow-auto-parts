@@ -1164,7 +1164,7 @@ test('R13 cardul comercial editează prețul, QR-ul și locația aceleiași comp
   const env = fixture();
   const data = [
     { id: 'FRONT13', qrCode: 'FRONT13', partName: 'Față comercială', subcategory: 'fata_completa', ensemble: true, price: '250 RON', location: 'Raft vechi' },
-    { id: 'HOOD13', qrCode: '', partName: 'Capotă comercială', subcategory: 'capota', assemblyParentId: 'FRONT13', assemblySlot: 'hood', price: '', location: 'Raft vechi' },
+    { id: 'HOOD13', qrCode: 'https://old.test/Capota', partName: 'Capotă comercială', subcategory: 'capota', assemblyParentId: 'FRONT13', assemblySlot: 'hood', price: '', location: 'Raft vechi' },
   ].map(item => ({ ...item, category: 'caroserie', quantity: 1 }));
   env.values.set('@kow_stock_parts', JSON.stringify(data));
   const App = env.load('App.js').default;
@@ -1175,6 +1175,10 @@ test('R13 cardul comercial editează prețul, QR-ul și locația aceleiași comp
   await press(screen, 'Editează', 'Pressable');
   await openBodywork(screen, 'Față completă');
   await press(screen, 'Capotă comercială · Preț necompletat · Raft vechi', 'Pressable');
+  await press(screen, 'Scanează QR individual', 'Pressable');
+  await act(async () => screen.root.findByType('CameraView').props.onBarcodeScanned({ data: data[1].qrCode }));
+  assert.equal(screen.root.findAllByType('CameraView').length, 0);
+  assert.equal(screen.root.findAllByType('TextInput').find(node => node.props.accessibilityLabel === 'QR individual').props.value, data[1].qrCode);
   await change(screen, 'Preț individual', '175');
   await change(screen, 'QR individual', 'KOW-1014');
   await press(screen, 'Depozit', 'Pressable', 1);

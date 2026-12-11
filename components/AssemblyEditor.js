@@ -105,9 +105,20 @@ export default function AssemblyEditor({ editor, renderPart }) {
     </View>
   </Modal>;
   if (dialog.mode === 'commercial-qr') return <Modal onRequestClose={close}>
-    <QrScannerScreen onClose={close} onCodeScanned={qrCode => { const value = canonicalQr(qrCode);
-      if (!value) { Alert.alert('Cod QR invalid', 'Folosește formatul KOW-1 – KOW-99999999.'); return; }
-      editor.patchCommercial(dialog.part, { qrCode: value }); close(); }} />
+    <QrScannerScreen onClose={close} onCodeScanned={qrCode => {
+      const currentQr = dialog.part.qrCode;
+      if (currentQr && sameQr(currentQr, qrCode)) {
+        close();
+        return;
+      }
+      const value = canonicalQr(qrCode);
+      if (!value) {
+        Alert.alert('Cod QR invalid', 'Folosește formatul KOW-1 – KOW-99999999.');
+        return;
+      }
+      editor.patchCommercial(dialog.part, { qrCode: value });
+      close();
+    }} />
   </Modal>;
   if (dialog.mode === 'scan') return <Modal onRequestClose={close}>
     <QrScannerScreen onClose={close} onCodeScanned={code => {
