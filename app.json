@@ -1,4 +1,3 @@
-
 {
   "expo": {
     "name": "KOW Auto Parts",
@@ -9,10 +8,15 @@
     "userInterfaceStyle": "dark",
     "splash": {
       "resizeMode": "contain",
-      "backgroundColor": "#121212"
+      "backgroundColor": "#000000",
+      "image": "./assets/branding/splash-r3.png"
     },
     "android": {
-      "package": "com.kowautoparts.app"
+      "package": "com.kowautoparts.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/branding/adaptive-icon.png",
+        "backgroundColor": "#FFFFFF"
+      }
     },
     "plugins": [
       [
@@ -34,6 +38,15 @@
       "eas": {
         "projectId": "8372f915-9ee3-4037-b16c-51aabc5b9f76"
       }
+    },
+    "androidStatusBar": {
+      "barStyle": "light-content",
+      "backgroundColor": "#000000"
+    },
+    "icon": "./assets/branding/icon.png",
+    "androidNavigationBar": {
+      "barStyle": "light-content",
+      "backgroundColor": "#000000"
     }
   }
 }

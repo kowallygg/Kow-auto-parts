@@ -1,34 +1,22 @@
+import PageScroll, { PageHeading } from './components/PageScroll';
+import { Text, TouchableOpacity, View } from './components/Chrome';
+import HistoryList from './components/HistoryList';
+import { revenueRon } from './domain/history';
+import { theme } from './config/theme';
 
-import React, { useMemo, useState } from 'react';
-import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import React, { useContext, useMemo, useRef, useState } from 'react';
+import { Dimensions, ScrollView, StyleSheet } from 'react-native';
 
+const sections = [
+  { id: 'history', label: 'VÂNZĂRI' }, { id: 'cars', label: 'MAȘINI' },
+  { id: 'lots', label: 'LOTURI' }, { id: 'overview', label: 'GENERAL' },
+];
 const toNumber = value => {
   const number = Number(String(value ?? '0').replace(',', '.'));
   return Number.isFinite(number) ? number : 0;
 };
 
 const money = value => `${toNumber(value).toFixed(2)} RON`;
-
-const formatDate = value => {
-  if (!value) return 'Dată indisponibilă';
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Dată indisponibilă';
-
-  return date.toLocaleString('ro-RO', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-};
 
 const originalMoney = (amount, currency) =>
   `${toNumber(amount).toFixed(2)} ${currency || 'RON'}`;
@@ -66,10 +54,19 @@ export default function SalesScreen({
   expenses = [],
   stockParts = [],
   goBack,
+  activeSales = sales,
+  onOpenSale,
 }) {
-  const [tab, setTab] = useState('overview');
+  const [tab, setTab] = useState('history');
+  const [width, setWidth] = useState(() => Dimensions?.get?.('window')?.width || 360);
+  const pager = useRef(null);
+  const heading = useContext(PageHeading);
+  const showTab = id => {
+    setTab(id);
+    pager.current?.scrollTo?.({ x: width * sections.findIndex(section => section.id === id), animated: true });
+  };
 
-  const getSaleTotal = sale => toNumber(sale.total);
+  const getSaleTotal = revenueRon;
 
   const getLotSales = lotId =>
     sales.filter(sale => String(sale.lotId) === String(lotId));
@@ -162,7 +159,7 @@ export default function SalesScreen({
   const totalQuantitySold = useMemo(
     () =>
       sales.reduce(
-        (sum, sale) => sum + toNumber(sale.quantity),
+        (sum, sale) => sum + (sale.returnedAt ? 0 : toNumber(sale.quantity)),
         0
       ),
     [sales]
@@ -179,15 +176,10 @@ export default function SalesScreen({
 
   const renderTabs = () => (
     <View style={styles.tabs}>
-      {[
-        { id: 'overview', label: 'GENERAL' },
-        { id: 'lots', label: 'LOTURI' },
-        { id: 'cars', label: 'MAȘINI' },
-        { id: 'history', label: 'ISTORIC' },
-      ].map(item => (
+      {sections.map(item => (
         <TouchableOpacity
           key={item.id}
-          onPress={() => setTab(item.id)}
+          onPress={() => showTab(item.id)} accessibilityState={{ selected: tab === item.id }}
           style={[styles.tab, tab === item.id && styles.tabActive]}
         >
           <Text
@@ -211,7 +203,7 @@ export default function SalesScreen({
         <Metric
           label="Total încasări"
           value={money(totalRevenue)}
-          color="#4ADE80"
+          color={theme.success}
         />
         <Metric
           label="Număr vânzări"
@@ -224,7 +216,7 @@ export default function SalesScreen({
         <Metric
           label="Cheltuieli înregistrate"
           value={money(totalExpenses)}
-          color="#FBBF24"
+          color={theme.warning}
         />
       </View>
 
@@ -267,7 +259,7 @@ export default function SalesScreen({
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Cum sunt calculate rezultatele</Text>
         <Text style={styles.helper}>
-          • Vânzările sunt înregistrate în RON.
+          • Recuperarea costurilor folosește încasările efective convertite în RON.
         </Text>
         <Text style={styles.helper}>
           • Achizițiile și cheltuielile sunt convertite folosind cursul
@@ -347,12 +339,12 @@ export default function SalesScreen({
               <InfoRow
                 label="Încasări din piese"
                 value={money(revenue)}
-                valueColor="#4ADE80"
+                valueColor={theme.success}
               />
               <InfoRow
                 label="Diferență încasări - cost lot"
                 value={money(difference)}
-                valueColor={difference >= 0 ? '#4ADE80' : '#F87171'}
+                valueColor={difference >= 0 ? theme.success : theme.danger}
               />
               <InfoRow
                 label="Număr vânzări"
@@ -439,12 +431,12 @@ export default function SalesScreen({
               <InfoRow
                 label="Încasări din piesele mașinii"
                 value={money(revenue)}
-                valueColor="#4ADE80"
+                valueColor={theme.success}
               />
               <InfoRow
                 label="Rezultat înainte de costul lotului"
                 value={money(result)}
-                valueColor={result >= 0 ? '#4ADE80' : '#F87171'}
+                valueColor={result >= 0 ? theme.success : theme.danger}
               />
               <InfoRow
                 label="Număr vânzări"
@@ -462,116 +454,41 @@ export default function SalesScreen({
     </>
   );
 
-  const renderHistory = () => (
-    <>
-      <SectionTitle>Istoric vânzări</SectionTitle>
 
-      {sales.length === 0 ? (
-        <View style={styles.emptyCard}>
-          <Text style={styles.emptyIcon}>💰</Text>
-          <Text style={styles.emptyTitle}>Nu există încă vânzări</Text>
-          <Text style={styles.helper}>
-            Vânzările înregistrate din detaliile pieselor vor apărea aici.
-          </Text>
-        </View>
-      ) : (
-        sales.map(sale => {
-          const car = donorCars.find(
-            item => String(item.id) === String(sale.donorCarId)
-          );
-          const lot = lots.find(
-            item => String(item.id) === String(sale.lotId)
-          );
+  const contents = {
+    history: <HistoryList historicalSales={sales} sales={activeSales} stock={stockParts} onOpen={onOpenSale} lots={lots} cars={donorCars} />,
+    cars: renderCars(), lots: renderLots(), overview: renderOverview(),
+  };
+  return <View style={styles.container} onLayout={event => {
+    const next = event.nativeEvent.layout.width;
+    if (next && next !== width) {
+      setWidth(next);
+      requestAnimationFrame(() => pager.current?.scrollTo?.({ x: next * sections.findIndex(section => section.id === tab), animated: false }));
+    }
+  }}>
+    {heading}
+    {renderTabs()}
+    <ScrollView ref={pager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+      directionalLockEnabled nestedScrollEnabled style={{ flex: 1 }}
+      onMomentumScrollEnd={event => {
+        const index = Math.max(0, Math.min(sections.length - 1, Math.round(event.nativeEvent.contentOffset.x / width)));
+        setTab(sections[index].id);
+      }}>
+      {sections.map(section => <View key={section.id} style={{ width }} accessibilityElementsHidden={tab !== section.id}
+        importantForAccessibility={tab === section.id ? 'auto' : 'no-hide-descendants'}>
+        <PageScroll header={false} scrollId={`sales/${section.id}`} nestedScrollEnabled contentContainerStyle={styles.content}>
+          {contents[section.id]}
+        </PageScroll>
+      </View>)}
+    </ScrollView>
+  </View>;
 
-          return (
-            <View key={sale.id} style={styles.saleCard}>
-              <View style={styles.cardHeader}>
-                <Text style={styles.saleBadge}>VÂNZARE</Text>
-                <Text style={styles.saleDate}>
-                  {formatDate(sale.date)}
-                </Text>
-              </View>
-
-              <Text style={styles.cardTitle}>
-                {sale.partName || 'Piesă fără denumire'}
-              </Text>
-
-              <InfoRow
-                label="Cantitate vândută"
-                value={String(sale.quantity ?? 0)}
-              />
-              <InfoRow
-                label="Preț / bucată"
-                value={money(sale.unitPrice)}
-              />
-              <InfoRow
-                label="Client"
-                value={sale.customerName || 'Nespecificat'}
-              />
-              <InfoRow
-                label="Telefon"
-                value={sale.customerPhone || 'Nespecificat'}
-              />
-
-              {sale.qrCode ? (
-                <InfoRow label="Cod QR" value={sale.qrCode} />
-              ) : null}
-
-              <InfoRow
-                label="Lot"
-                value={lot?.name || 'Neasociat'}
-              />
-              <InfoRow
-                label="Mașină donatoare"
-                value={
-                  car
-                    ? `${car.brand || ''} ${car.model || ''}`.trim()
-                    : 'Neasociată'
-                }
-              />
-
-              <View style={styles.totalBox}>
-                <Text style={styles.totalLabel}>Total încasat</Text>
-                <Text style={styles.totalValue}>
-                  {money(sale.total)}
-                </Text>
-              </View>
-            </View>
-          );
-        })
-      )}
-    </>
-  );
-
-  return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={goBack} style={styles.backButton}>
-          <Text style={styles.backButtonText}>⬅ Înapoi</Text>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Financiar</Text>
-        <View style={{ width: 60 }} />
-      </View>
-
-      {renderTabs()}
-
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-      >
-        {tab === 'overview' ? renderOverview() : null}
-        {tab === 'lots' ? renderLots() : null}
-        {tab === 'cars' ? renderCars() : null}
-        {tab === 'history' ? renderHistory() : null}
-      </ScrollView>
-    </View>
-  );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0F1115',
+    backgroundColor: theme.background,
   },
   header: {
     paddingTop: 42,
@@ -581,23 +498,23 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     borderBottomWidth: 1,
-    borderBottomColor: '#1F2937',
+    borderBottomColor: theme.border,
   },
   backButton: {
-    backgroundColor: '#161920',
+    backgroundColor: theme.surface,
     paddingHorizontal: 11,
     paddingVertical: 8,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#1F2937',
+    borderColor: theme.border,
   },
   backButtonText: {
-    color: '#E2E8F0',
+    color: theme.muted,
     fontSize: 12,
     fontWeight: 'bold',
   },
   headerTitle: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 17,
     fontWeight: 'bold',
   },
@@ -606,7 +523,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#1F2937',
+    borderBottomColor: theme.border,
   },
   tab: {
     flex: 1,
@@ -617,22 +534,22 @@ const styles = StyleSheet.create({
   tabActive: {
     backgroundColor: 'rgba(220, 38, 38, 0.16)',
     borderWidth: 1,
-    borderColor: '#DC2626',
+    borderColor: theme.danger,
   },
   tabText: {
-    color: '#9CA3AF',
+    color: theme.muted,
     fontSize: 10,
     fontWeight: 'bold',
   },
   tabTextActive: {
-    color: '#FFFFFF',
+    color: theme.text,
   },
   content: {
     padding: 15,
     paddingBottom: 40,
   },
   sectionTitle: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 17,
     fontWeight: 'bold',
     marginBottom: 12,
@@ -646,32 +563,32 @@ const styles = StyleSheet.create({
   metric: {
     width: '48%',
     flexGrow: 1,
-    backgroundColor: '#161920',
+    backgroundColor: theme.surface,
     borderWidth: 1,
-    borderColor: '#1F2937',
+    borderColor: theme.border,
     borderRadius: 11,
     padding: 13,
   },
   metricLabel: {
-    color: '#9CA3AF',
+    color: theme.muted,
     fontSize: 11,
   },
   metricValue: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 17,
     fontWeight: '800',
     marginTop: 7,
   },
   card: {
-    backgroundColor: '#161920',
+    backgroundColor: theme.surface,
     borderWidth: 1,
-    borderColor: '#293241',
+    borderColor: theme.border,
     borderRadius: 12,
     padding: 14,
     marginBottom: 12,
   },
   saleCard: {
-    backgroundColor: '#161920',
+    backgroundColor: theme.surface,
     borderWidth: 1,
     borderColor: 'rgba(16, 185, 129, 0.4)',
     borderRadius: 12,
@@ -679,13 +596,13 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   cardTitle: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 15,
     fontWeight: 'bold',
     marginBottom: 9,
   },
   meta: {
-    color: '#9CA3AF',
+    color: theme.muted,
     fontSize: 11,
     marginBottom: 8,
   },
@@ -695,31 +612,31 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     paddingVertical: 7,
     borderTopWidth: 1,
-    borderTopColor: '#252D3A',
+    borderTopColor: theme.border,
     gap: 10,
   },
   infoLabel: {
-    color: '#9CA3AF',
+    color: theme.muted,
     fontSize: 11,
     flex: 1,
   },
   infoValue: {
-    color: '#E2E8F0',
+    color: theme.muted,
     fontSize: 11,
     fontWeight: '600',
     flex: 1,
     textAlign: 'right',
   },
   helper: {
-    color: '#8993A3',
+    color: theme.muted,
     fontSize: 11,
     lineHeight: 17,
     marginTop: 9,
   },
   emptyCard: {
-    backgroundColor: '#161920',
+    backgroundColor: theme.surface,
     borderWidth: 1,
-    borderColor: '#293241',
+    borderColor: theme.border,
     borderRadius: 12,
     padding: 22,
     alignItems: 'center',
@@ -730,7 +647,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   emptyTitle: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 16,
     fontWeight: 'bold',
     marginBottom: 5,
@@ -743,7 +660,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   saleBadge: {
-    color: '#10B981',
+    color: theme.positiveText,
     backgroundColor: 'rgba(16, 185, 129, 0.12)',
     paddingHorizontal: 9,
     paddingVertical: 5,
@@ -753,23 +670,23 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   saleDate: {
-    color: '#9CA3AF',
+    color: theme.muted,
     fontSize: 10,
     flexShrink: 1,
     textAlign: 'right',
   },
   totalBox: {
-    backgroundColor: '#101722',
+    backgroundColor: theme.surface,
     borderRadius: 9,
     padding: 12,
     marginTop: 12,
   },
   totalLabel: {
-    color: '#9CA3AF',
+    color: theme.muted,
     fontSize: 11,
   },
   totalValue: {
-    color: '#4ADE80',
+    color: theme.positiveText,
     fontSize: 21,
     fontWeight: '800',
     marginTop: 4,

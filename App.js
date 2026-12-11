@@ -1,15 +1,21 @@
+import { trimSubcategory } from './config/categories';
+import { sameQr } from './domain/qr';
+import { applyAssemblyPlan, dismantleAssembly, isAssemblyStockAvailable, returnEnsemble, sellEnsemble } from './domain/ensemble';
+import { Highlight, PartSearchMatches } from './components/PartSearchHighlight';
+import PageScroll, { PageHeading, ScrollPositions } from './components/PageScroll';
+import CategoryTile from './components/CategoryTile';
+import { VehicleCatalogProvider } from './components/VehicleFields';
+import { asNewStock, codesOf, projectedAccessories, stockSummary } from './domain/inventory';
+import AppHeader, { RouteBack } from './components/AppHeader';
+import ReturnedDefectsScreen from './ReturnedDefectsScreen';
+import CaroserieExterior from './forms/caroserie/CaroserieExterior';
+import { categoryRegistry } from './config/categories';
+import { BackHandler, Keyboard, PanResponder, SafeAreaView } from 'react-native';
+import { Text, TouchableOpacity, View } from './components/Chrome';
+import { theme } from './config/theme';
 
-import React, { useState, useEffect } from 'react';
-import {
-  Alert,
-  ActivityIndicator,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { Alert, ActivityIndicator, AppState, StatusBar, StyleSheet } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import AddPartScreen from './AddPartScreen';
@@ -17,13 +23,20 @@ import AddCarScreen from './AddCarScreen';
 import StockScreen from './StockScreen';
 import PartDetailsScreen from './PartDetailsScreen';
 import SalesScreen from './SalesScreen';
+import DePostat from './DePostat';
+import HomeScreen, { RubyTabBar } from './HomeScreen';
+import SaleDetailsScreen from './SaleDetailsScreen';
+import ArchiveScreen from './ArchiveScreen';
+import { activeStock, allSales, archiveDue, editSale, returnSale, deleteReturnedDefect, salePart, actOnTrash, trashPart, revenueRon, filteredSales } from './domain/history';
+import { putHandleParts, putPart, sellPart, qrOf, matchesLegacyQr } from './domain/inventory';
+import { createInventory } from './storage/snapshot';
+import { sqliteSnapshot } from './storage/sqliteSnapshot';
+import { persistLegacyPhotos } from './services/legacyPhotos';
 import QrScannerScreen from './QrScannerScreen';
 
+const inventory = createInventory(sqliteSnapshot(AsyncStorage));
+
 const STORAGE_KEYS = {
-  stock: '@kow_stock_parts',
-  usedQr: '@kow_used_qr',
-  lastPart: '@kow_last_part',
-  sales: '@kow_sales',
   lots: '@kow_lots',
   donorCars: '@kow_donor_cars',
   expenses: '@kow_expenses',
@@ -40,20 +53,63 @@ const readArray = async key => {
   return parsed;
 };
 
-import { normalizeText, getPartSearchMatches, matchesPart, normalizeQr, validQr } from './partSearch';
+import { normalizeText, matchesPart, normalizeQr, validQr } from './partSearch';
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState('home');
+  const [routes, setRoutes] = useState(['home']);
+  const currentScreen = routes[routes.length - 1];
+  const localBack = useRef({});
+  const scrollPositions = useRef({});
+  const registerByScreen = useRef({});
+  const setCurrentScreen = screen => setRoutes(stack => stack.includes(screen)
+    ? stack.slice(0, stack.indexOf(screen) + 1) : [...stack, screen]);
+  const pop = () => setRoutes(stack => stack.length > 1 ? stack.slice(0, -1) : stack);
+  const handleBack = () => {
+    if (localBack.current[currentScreen]?.()) return true;
+    if (currentScreen !== 'home') pop();
+    else Alert.alert('Închizi aplicația?', '', [
+      { text: 'Rămâi', style: 'cancel' }, { text: 'Ieși', onPress: () => BackHandler.exitApp() },
+    ]);
+    return true;
+  };
+  useEffect(() => {
+    const listener = BackHandler?.addEventListener?.('hardwareBackPress', handleBack);
+    return () => listener?.remove();
+  }, [currentScreen]);
+  const edgeGesture = PanResponder?.create?.({
+    onMoveShouldSetPanResponder: (_event, gesture) => currentScreen !== 'sales' && gesture.x0 < 25 && gesture.dx > 32 && Math.abs(gesture.dy) < 18,
+    onPanResponderRelease: (_event, gesture) => { if (gesture.dx > 55) handleBack(); },
+  });
   const [stockParts, setStockParts] = useState([]);
-  const [sales, setSales] = useState([]);
+  const [ledger, setLedger] = useState({ stock: [], sales: [], archivedSales: [], archivedParts: [], trash: [] });
+  const sales = allSales(ledger);
+  const active = stockParts.filter(part => isAssemblyStockAvailable(stockParts, part));
+  const catalogStock = [...active, ...active.flatMap(projectedAccessories)];
+  const rootStock = active.filter(part => !part.assemblyParentId);
+  const relatedHistory = useRef([]);
+  const [saleId, setSaleId] = useState(null);
+  const [catalogCategory, setCatalogCategory] = useState(null);
+  const [stockCategory, setStockCategory] = useState(null);
+  const [stockScope, setStockScope] = useState(null);
+
+  const [restock, setRestock] = useState(null);
+
+  const [legacyQr, setLegacyQr] = useState([]);
   const [usedQr, setUsedQr] = useState([]);
+  const [drafts, setDrafts] = useState([]);
+  const [editingDraft, setEditingDraft] = useState(null);
   const [lastPart, setLastPart] = useState(null);
   const [lots, setLots] = useState([]);
   const [donorCars, setDonorCars] = useState([]);
   const [expenses, setExpenses] = useState([]);
   const [selectedPart, setSelectedPart] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [detailsReturnScreen, setDetailsReturnScreen] = useState('home');
+  useEffect(() => {
+    if (currentScreen !== 'home') {
+      setSearchQuery('');
+      Keyboard.dismiss();
+    }
+  }, [currentScreen]);
 
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -62,36 +118,34 @@ export default function App() {
     loadStock();
   }, []);
 
+  useEffect(() => {
+    if (isLoading || loadError) return undefined;
+    const sweep = () => inventory.update(archiveDue).then(syncInventory).catch(error => console.log('Arhivare amânată', error));
+    const subscription = AppState?.addEventListener?.('change', state => { if (state === 'active') sweep(); });
+    const timer = setInterval(sweep, 60 * 1000);
+    return () => { subscription?.remove(); clearInterval(timer); };
+  }, [isLoading, loadError]);
+
   const loadStock = async () => {
     setIsLoading(true);
     setLoadError(false);
 
     try {
-      const [
-        parsedStock,
-        parsedSales,
-        parsedLots,
-        parsedDonorCars,
-        parsedExpenses,
-        parsedUsedQr,
-        savedLastPart,
-      ] = await Promise.all([
-        readArray(STORAGE_KEYS.stock),
-        readArray(STORAGE_KEYS.sales),
-        readArray(STORAGE_KEYS.lots),
-        readArray(STORAGE_KEYS.donorCars),
-        readArray(STORAGE_KEYS.expenses),
-        readArray(STORAGE_KEYS.usedQr),
-        AsyncStorage.getItem(STORAGE_KEYS.lastPart),
+      const [snapshot, parsedLots, parsedDonorCars, parsedExpenses] = await Promise.all([
+        inventory.load(), readArray(STORAGE_KEYS.lots), readArray(STORAGE_KEYS.donorCars), readArray(STORAGE_KEYS.expenses),
       ]);
-
-      setLastPart(savedLastPart ? JSON.parse(savedLastPart) : parsedStock[0] || null);
-      setStockParts(parsedStock);
-      setSales(parsedSales);
-      setLots(parsedLots);
-      setDonorCars(parsedDonorCars);
+      const photoMap = new Map();
+      const [nextSnapshot, nextLots, nextCars] = await Promise.all([
+        persistLegacyPhotos(snapshot, photoMap), persistLegacyPhotos(parsedLots, photoMap), persistLegacyPhotos(parsedDonorCars, photoMap),
+      ]);
+      const swept = archiveDue(nextSnapshot);
+      if (swept !== snapshot) await inventory.update(() => swept);
+      if (nextLots !== parsedLots) await saveArray(STORAGE_KEYS.lots, nextLots);
+      if (nextCars !== parsedDonorCars) await saveArray(STORAGE_KEYS.donorCars, nextCars);
+      syncInventory(swept);
+      setLots(nextLots);
+      setDonorCars(nextCars);
       setExpenses(parsedExpenses);
-      setUsedQr([...new Set([...parsedUsedQr, ...parsedStock.map(p=>normalizeQr(p.qrCode || p.id)), ...parsedSales.map(p=>normalizeQr(p.qrCode || p.partId))].filter(validQr))]);
     } catch (e) {
       console.log('Eroare la citirea datelor', e);
       setLoadError(true);
@@ -104,42 +158,45 @@ export default function App() {
     await AsyncStorage.setItem(key, JSON.stringify(value));
   };
 
-  const saveStockToStorage = async newList => {
-    try {
-      await saveArray(STORAGE_KEYS.stock, newList);
-    } catch (e) {
-      console.log('Eroare la salvarea stocului', e);
-      throw e;
-    }
+  const syncInventory = snapshot => {
+    setStockParts(snapshot.stock);
+    setLedger(snapshot);
+    setUsedQr(snapshot.usedQr);
+    setLegacyQr(snapshot.legacyQr || []);
+    setDrafts(snapshot.drafts);
+    setLastPart(snapshot.lastPart || snapshot.stock[0] || null);
   };
 
-  const handleSavePartToStock = async newPart => {
-    const code = normalizeQr(newPart.qrCode);
-    if (!validQr(code) || usedQr.includes(code) || [...stockParts, ...sales].some(p => normalizeQr(p.qrCode || p.partId || p.id) === code)) throw new Error('Cod QR invalid sau deja utilizat');
-    const updated = [newPart, ...stockParts];
+  const handleSavePartToStock = async (part, options) => {
+    const snapshot = await inventory.update(state => {
+      if (options?.handleParts?.length) return putHandleParts(state, options.handleParts, options);
+      const next = putPart(state, part, options);
+      const saved = options?.editId ? next.stock.find(item => item.id === options.editId) : next.stock.find(item => item.qrCode === part.qrCode);
+      return applyAssemblyPlan(next, saved.id, options?.assemblyPlan || []);
+    });
+    syncInventory(snapshot);
+    if (options?.editId) setSelectedPart(snapshot.stock.find(item => item.id === options.editId));
+  };
 
-    const nextUsed = [...new Set([...usedQr, code])];
-    await AsyncStorage.multiSet([[STORAGE_KEYS.stock, JSON.stringify(updated)], [STORAGE_KEYS.usedQr, JSON.stringify(nextUsed)], [STORAGE_KEYS.lastPart, JSON.stringify({...newPart, photos: [], qrCode: '', id: ''})]]);
-    setUsedQr(nextUsed);
-    setLastPart(newPart);
-    setStockParts(updated);
+  const handleSaveDraft = async (part, id) => {
+    const snapshot = await inventory.update(state => {
+      if (!state.drafts.some(item => item.id === id)) throw new Error('Ciorna nu mai există.');
+      return { ...state, drafts: state.drafts.map(item => item.id === id ? { ...part, id } : item) };
+    });
+    syncInventory(snapshot);
   };
 
   const handleDeletePart = async id => {
     try {
-      const updated = stockParts.filter(
-        part => String(part.id) !== String(id)
-      );
-
-      await AsyncStorage.multiSet([[STORAGE_KEYS.stock, JSON.stringify(updated)], [STORAGE_KEYS.usedQr, JSON.stringify(usedQr)]]);
-      setStockParts(updated);
+      const snapshot = await inventory.update(state => trashPart(state, id));
+      syncInventory(snapshot);
 
       if (
         selectedPart &&
         String(selectedPart.id) === String(id)
       ) {
         setSelectedPart(null);
-        setCurrentScreen('stock');
+        pop();
       }
     } catch (e) {
       console.log('Eroare la ștergerea piesei', e);
@@ -164,7 +221,7 @@ export default function App() {
       car => String(car.lotId) === String(id)
     );
 
-    const hasParts = stockParts.some(part => {
+    const hasParts = [...stockParts, ...drafts, ...ledger.archivedParts.map(item => item.part), ...ledger.trash.map(item => item.part)].some(part => {
       if (String(part.lotId) === String(id)) return true;
 
       const car = donorCars.find(
@@ -208,7 +265,7 @@ export default function App() {
   };
 
   const handleDeleteDonorCar = async id => {
-    const hasParts = stockParts.some(
+    const hasParts = [...stockParts, ...drafts, ...ledger.archivedParts.map(item => item.part), ...ledger.trash.map(item => item.part)].some(
       part => String(part.donorCarId) === String(id)
     );
 
@@ -260,133 +317,64 @@ export default function App() {
 
   // VÂNZARE PIESE
 
-  const handleSellPart = async saleData => {
-    try {
-      const currentPart = stockParts.find(
-        part => String(part.id) === String(saleData.partId)
-      );
-
-      if (!currentPart) {
-        Alert.alert('Eroare', 'Piesa nu mai există în stoc.');
-        return;
-      }
-
-      const currentQuantity = Number(currentPart.quantity) || 0;
-
-      if (
-        !Number.isInteger(saleData.quantity) ||
-        saleData.quantity < 1 ||
-        saleData.quantity > currentQuantity
-      ) {
-        Alert.alert(
-          'Stoc insuficient',
-          'Cantitatea disponibilă s-a modificat.'
-        );
-        return;
-      }
-
-      const updatedPart = {
-        ...currentPart,
-        quantity: currentQuantity - saleData.quantity,
-      };
-
-      const updatedStock = stockParts.map(part =>
-        String(part.id) === String(saleData.partId)
-          ? updatedPart
-          : part
-      );
-
-      const newSale = {
-        ...saleData,
-        qrCode: currentPart.qrCode || currentPart.id,
-        lotId: currentPart.lotId || null,
-        donorCarId: currentPart.donorCarId || null,
-        id: String(Date.now()),
-        date: new Date().toISOString(),
-      };
-
-      const updatedSales = [newSale, ...sales];
-
-      await AsyncStorage.multiSet([
-        [
-          STORAGE_KEYS.stock,
-          JSON.stringify(updatedStock),
-        ],
-        [
-          STORAGE_KEYS.sales,
-          JSON.stringify(updatedSales),
-        ],
-      ]);
-
-      setStockParts(updatedStock);
-      setSales(updatedSales);
-      setSelectedPart(updatedPart);
-
-      Alert.alert(
-        'Vânzare înregistrată',
-        'Stocul a fost actualizat cu succes.'
-      );
-    } catch (e) {
-      console.log('Eroare la înregistrarea vânzării', e);
-      Alert.alert(
-        'Eroare',
-        'Vânzarea nu a putut fi salvată.'
-      );
-    }
+  const handleSellPart = async request => {
+    const snapshot = await inventory.update(state => {
+      const next = sellEnsemble({ ...state, donorCars }, request, sellPart);
+      const { donorCars: _, ...persisted } = next;
+      return persisted;
+    });
+    syncInventory(snapshot);
+    const remaining = snapshot.stock.find(part => part.id === request.partId);
+    setSelectedPart(remaining);
+    if (!activeStock(remaining)) leavePartDetails(snapshot.stock);
   };
 
-  // SCANARE QR DIN PAGINA PRINCIPALĂ
-
   const handleMainQrScanned = code => {
-    const scannedCode = String(code || '').trim().toUpperCase();
-
-    if (!scannedCode) {
-      Alert.alert('Cod invalid', 'Codul QR nu conține date.');
-      setCurrentScreen('home');
-      return;
-    }
-
-    const foundPart = stockParts.find(part => {
-      const partQrCode = String(part.qrCode || '').trim().toUpperCase();
-      const partId = String(part.id || '').trim().toUpperCase();
-
-      return (
-        partQrCode === scannedCode ||
-        partId === scannedCode
-      );
-    });
-
+    const scanned = normalizeQr(code);
+    const foundPart = validQr(scanned) && (active.find(part => (!part.assemblyParentId || part.qrCode) && qrOf(part) === scanned) || active.find(part => (!part.assemblyParentId || part.qrCode) && sameQr(qrOf(part), scanned)) ||
+      (matchesLegacyQr(legacyQr, scanned) && active.find(part => (!part.assemblyParentId || part.qrCode) && qrOf(part) === scanned.trim().toUpperCase())));
     if (!foundPart) {
-      Alert.alert(
-        'Piesa nu a fost găsită',
-        `Nu există nicio piesă în stoc cu acest cod QR:\n${scannedCode}`
-      );
-      setCurrentScreen('home');
+      Alert.alert('Piesa nu a fost găsită', 'Nu există nicio piesă în stoc cu acest cod QR.');
+      pop();
       return;
     }
-
+    relatedHistory.current = [];
     setSelectedPart(foundPart);
-    setDetailsReturnScreen('home');
-    setCurrentScreen('details');
+    setRoutes(stack => [...stack.slice(0, -1), 'details']);
   };
 
   // REZULTATE CĂUTARE
 
   const normalizedSearch = normalizeText(searchQuery);
 
-  const allSearchResults = normalizedSearch
-    ? stockParts.filter(part =>
+  const searchResults = normalizedSearch
+    ? catalogStock.filter(part =>
         matchesPart(part, searchQuery)
       )
     : [];
 
-  const searchResults = allSearchResults.slice(0, 8);
 
   const openSearchResult = part => {
+    relatedHistory.current = [];
     setSelectedPart(part);
-    setDetailsReturnScreen('home');
-    setSearchQuery('');
     setCurrentScreen('details');
+  };
+
+  const openRelated = part => {
+    if (selectedPart && part.id !== selectedPart.id) {
+      relatedHistory.current.push(selectedPart.id);
+      setSelectedPart(part);
+    }
+  };
+  const leavePartDetails = (currentStock = stockParts) => {
+    const parentId = relatedHistory.current.pop();
+    const parent = currentStock.find(item => item.id === parentId);
+    if (parent) setSelectedPart(parent);
+    else pop();
+  };
+  const dismantle = async part => {
+    try { await mutate(state => dismantleAssembly(state, part.id)); leavePartDetails(); }
+    catch (error) { Alert.alert('Dezmembrarea nu a fost salvată', error.message); }
   };
 
   if (isLoading) {
@@ -421,12 +409,68 @@ export default function App() {
     );
   }
 
+  const navigate = screen => {
+    setCurrentScreen(screen);
+  };
+  const nav = (content, screen) => <><View style={{ flex: 1 }}>{content}</View>
+    <RubyTabBar current={['stock-filtered', 'stock-category'].includes(screen) ? 'stock' : screen} navigateTo={navigate} /></>;
+  const openSale = sale => {
+    setSaleId(sale.id);
+    setCurrentScreen('sale-details');
+  };
+  const beginRestock = (part, clean = false) => {
+    setRestock(asNewStock(part, clean));
+    setCurrentScreen('restock');
+  };
+  const mutate = async transform => { syncInventory(await inventory.update(state => archiveDue(transform(state)))); };
+
+  const renderScreen = screen => {
+  if (screen === 'defects') return nav(<ReturnedDefectsScreen items={ledger.returnedDefects || []} onRestock={part => beginRestock(part, true)}
+    onDelete={id => mutate(state => deleteReturnedDefect(state, id))} />, screen);
+  const openFilteredStock = subcategory => {
+    setStockScope({ category: catalogCategory, subcategory });
+    setCurrentScreen('stock-filtered');
+  };
+  const categoryGrid = onOpen => {
+    const categories = [...new Map([...stockParts.filter(item => item.category).map(item =>
+      [item.category, { id: item.category, label: item.categoryName || item.category }]),
+      ...categoryRegistry.map(item => [item.id, item])]).values()];
+    return <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
+      {categories.map(item => <CategoryTile key={item.id} label={item.label} art={item.id}
+        count={stockSummary(active.filter(part => part.category === item.id)).quantity}
+        onPress={() => onOpen(item)} />)}
+    </View>;
+  };
+  if (screen === 'categories') return <PageScroll contentContainerStyle={{ padding: 10, gap: 7 }}>
+    {categoryGrid(item => { setCatalogCategory(item); setCurrentScreen('bodywork'); })}
+  </PageScroll>;
+  if (screen === 'bodywork' && catalogCategory) return <CaroserieExterior key={catalogCategory.id}
+    category={catalogCategory.id} categoryName={catalogCategory.label}
+    browseParts={catalogStock.filter(part => part.category === catalogCategory.id)}
+    onSelectSubcategory={openFilteredStock} onBrowseAll={() => openFilteredStock(null)} />;
+  if (screen === 'reports') return <PageScroll contentContainerStyle={{ padding: 12 }}>
+    <View style={{ borderRadius: 16, padding: 15, backgroundColor: theme.surface }}>
+      <Text style={{ fontWeight: '800' }}>În dezvoltare</Text>
+    </View>
+  </PageScroll>;
+  if (screen === 'archive') return nav(<ArchiveScreen state={ledger} goBack={pop}
+    onOpenSale={openSale} onRestock={beginRestock} onTrash={(id, action, qr) => mutate(state => actOnTrash(state, id, action, qr))} />, screen);
+  if (screen === 'sale-details') {
+    const sale = sales.find(item => item.id === saleId);
+    if (!sale) return null;
+    return <SaleDetailsScreen key={saleId} sale={sale} part={salePart(sale, stockParts)}
+      archived={ledger.archivedSales.some(item => item.id === saleId)}
+      goBack={pop} onRestock={() => beginRestock(salePart(sale, stockParts))}
+      onEdit={changes => mutate(state => editSale(state, saleId, changes))}
+      onReturn={async changes => { await mutate(state => returnEnsemble(state, saleId, changes, returnSale)); pop(); }} />;
+  }
+
   // ECRAN SCANARE QR
 
-  if (currentScreen === 'scan') {
+  if (screen === 'scan') {
     return (
       <QrScannerScreen
-        onClose={() => setCurrentScreen('home')}
+        onClose={pop}
         onCodeScanned={handleMainQrScanned}
       />
     );
@@ -434,15 +478,31 @@ export default function App() {
 
   // ADAUGARE PIESE
 
-  if (currentScreen === 'add') {
+  if (screen === 'drafts') return <DePostat drafts={drafts} goBack={pop} onOpen={draft => {
+    setEditingDraft(draft);
+    setCurrentScreen('draft-edit');
+  }} />;
+
+  if (screen === 'settings') return nav(<PageScroll contentContainerStyle={{ padding: 12 }}>
+    <Text style={styles.headerTitle}>Setări</Text>
+    <Text style={styles.headerSub}>Temă fixă Ruby GT</Text>
+  </PageScroll>, screen);
+
+  if (['add', 'edit', 'draft-edit', 'restock'].includes(screen)) {
     return (
       <AddPartScreen
-        goBack={() => setCurrentScreen('home')}
+        key={screen}
+        mode={screen}
+        existingPart={screen === 'edit' ? selectedPart : screen === 'draft-edit' ? editingDraft : screen === 'restock' ? restock : null}
+        goBack={pop}
+        onAssemblySaved={screen === 'edit' ? pop : () => setRoutes(['home'])}
+        onSaveDraft={handleSaveDraft}
         onSavePartToStock={handleSavePartToStock}
         lots={lots}
         donorCars={donorCars}
         stockParts={stockParts}
         usedQrParts={[...sales, ...usedQr.map(qrCode => ({qrCode}))]}
+        legacyQr={legacyQr}
         lastPart={lastPart}
       />
     );
@@ -450,12 +510,30 @@ export default function App() {
 
   // DETALII PIESĂ
 
-  if (currentScreen === 'details') {
+  if (screen === 'details') {
     return (
       <PartDetailsScreen
+        key={selectedPart?.id}
         part={selectedPart}
-        goBack={() => setCurrentScreen(detailsReturnScreen)}
-        onSellPart={handleSellPart}
+        goBack={leavePartDetails}
+        assemblyStock={stockParts}
+        parentAssembly={stockParts.find(item => item.id === selectedPart?.assemblyParentId)}
+        onOpenRelated={openRelated}
+        onDismantle={() => dismantle(selectedPart)}
+        onSellPart={selectedPart?.componentSource ? request => {
+          const source = selectedPart.componentSource;
+          return handleSellPart({ ...request, partId: source.partId, quantity: 1,
+            units: [{ id: source.unitId, mode: 'accessory', components: [source.componentId] }] });
+        } : handleSellPart}
+        customerSales={[...sales, ...(ledger.returnAudit || [])]}
+        onEdit={() => {
+          if (selectedPart.componentSource) {
+            const owner = stockParts.find(item => item.id === selectedPart.componentSource.partId);
+            if (owner) setSelectedPart(owner);
+          }
+          setCurrentScreen('edit');
+        }}
+        onDelete={() => handleDeletePart(selectedPart.id)}
         lots={lots}
         donorCars={donorCars}
       />
@@ -464,42 +542,44 @@ export default function App() {
 
   // STOC
 
-  if (currentScreen === 'stock') {
-    return (
-      <StockScreen
-        stockParts={stockParts}
-        goBack={() => setCurrentScreen('home')}
-        onDeletePart={handleDeletePart}
-        onOpenPart={part => {
-          setSelectedPart(part);
-          setDetailsReturnScreen('stock');
-          setCurrentScreen('details');
-        }}
-      />
-    );
+  if (['stock', 'stock-category', 'stock-filtered'].includes(screen)) {
+    const category = screen === 'stock-category' ? stockCategory : screen === 'stock-filtered' ? stockScope?.category : null;
+    const subcategory = screen === 'stock-filtered' ? stockScope?.subcategory : null;
+    const scopedParts = catalogStock.filter(part => (!category || part.category === category.id) &&
+      (!subcategory || part.subcategory === subcategory.id || subcategory.id === 'trim' && trimSubcategory({ id: part.subcategory, name: part.subcategoryName })));
+    const grid = screen === 'stock' ? categoryGrid(item => { setStockCategory(item); setCurrentScreen('stock-category'); })
+      : category && !subcategory ? <CaroserieExterior key={category.id} category={category.id} embedded browseParts={scopedParts}
+        onSelectSubcategory={item => { setStockScope({ category, subcategory: item }); setCurrentScreen('stock-filtered'); }} /> : null;
+    return nav(<StockScreen key={`${screen}/${category?.id || ''}/${subcategory?.id || ''}`}
+      assemblyStock={stockParts} showAccessoryRows={screen !== 'stock'} stockParts={scopedParts} catalog={grid}
+      scopeLabel={subcategory?.name || category?.label} scopeCategory={category?.id} scopeSubcategory={subcategory?.id}
+      lots={lots} cars={donorCars} onOpenPart={openSearchResult} />, screen);
   }
 
   // VÂNZĂRI
 
-  if (currentScreen === 'sales') {
-    return (
+  if (screen === 'sales') {
+    return nav(
       <SalesScreen
         sales={sales}
+        activeSales={ledger.sales}
+        onOpenSale={openSale}
         lots={lots}
         donorCars={donorCars}
         expenses={expenses}
         stockParts={stockParts}
-        goBack={() => setCurrentScreen('home')}
-      />
+        goBack={pop}
+      />, screen
     );
   }
 
   // LOTURI ȘI MAȘINI DONATOARE
 
-  if (currentScreen === 'cars') {
+  if (['cars', 'lots'].includes(screen)) {
     return (
       <AddCarScreen
-        goBack={() => setCurrentScreen('home')}
+        initialTab={screen}
+        goBack={pop}
         lots={lots}
         donorCars={donorCars}
         expenses={expenses}
@@ -513,42 +593,30 @@ export default function App() {
     );
   }
 
-  // PAGINA PRINCIPALĂ
-
-  return (
-    <View style={styles.container}>
-      <View style={styles.headerBox}>
-        <Text style={styles.headerTitle}>KOW Auto Parts</Text>
-        <Text style={styles.headerSub}>
-          Gestionare Stoc & Piese Auto
-        </Text>
-      </View>
-
-      <View style={styles.searchContainer}>
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Caută denumire, OEM, producător, QR..."
-          placeholderTextColor="#6B7280"
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          autoCorrect={false}
-          returnKeyType="search"
-        />
-
-        {normalizedSearch ? (
+  const { values: valuations, quantity } = stockSummary(rootStock);
+  const todayRevenue = filteredSales(sales, { period: 'today' }, stockParts).reduce((sum, sale) => sum + revenueRon(sale), 0);
+  return <HomeScreen active={currentScreen === 'home'} navigateTo={navigate} valuations={valuations} todayRevenue={todayRevenue}
+    count={quantity} draftCount={drafts.length}
+    query={searchQuery} onQueryChange={setSearchQuery}
+    results={normalizedSearch ? (
           <View style={styles.searchResults}>
             <Text style={styles.searchResultsTitle}>
               {searchResults.length > 0
-                ? `Rezultate (${allSearchResults.length}${allSearchResults.length > 8 ? '+' : ''})`
+                ? `Rezultate (${searchResults.length})`
                 : 'Nu am găsit nicio piesă'}
             </Text>
 
             {searchResults.map(part => {
-              const matchedCodes = getPartSearchMatches(
-                part,
-                searchQuery
-              );
-
+              const car = [part.carMake, part.carModel].filter(Boolean).join(' ');
+              const qr = part.qrCode || (part.assemblyParentId ? '' : part.id);
+              const oem = codesOf(part.oemCodes || part.oemCode);
+              const resultCodes = oem.length ? oem : codesOf(part.producerCodes || part.producerCode);
+              const resultCodeLabel = oem.length ? 'Cod OEM' : 'Cod producător';
+              const visible = [
+                { label: 'Denumire piesă', value: part.partName }, { label: 'Vehicul', value: car },
+                { label: 'Cod motor', value: part.engineCode }, { label: 'Cod QR', value: qr },
+                { label: 'Locație', value: part.location }, { label: resultCodeLabel, value: resultCodes },
+              ];
               return (
                 <TouchableOpacity
                   key={String(part.id)}
@@ -557,42 +625,17 @@ export default function App() {
                 >
                   <View style={styles.searchResultInfo}>
                     <Text style={styles.searchResultName}>
-                      {part.partName || 'Piesă fără denumire'}
+                      <Highlight value={part.partName || 'Piesă fără denumire'} query={part.partName ? searchQuery : ''} />
                     </Text>
-
                     <Text style={styles.searchResultMeta}>
-                      {[
-                        part.carMake,
-                        part.carModel,
-                        part.engineCode,
-                      ].filter(Boolean).join(' ')}
+                      <Highlight value={car} query={searchQuery} />{part.engineCode ? ' ' : ''}
+                      <Highlight value={part.engineCode} query={searchQuery} compact />
                     </Text>
-
-                    {matchedCodes.length > 0 ? (
-                      <View style={styles.matchContainer}>
-                        {matchedCodes.slice(0, 3).map((match, index) => (
-                          <Text
-                            key={`${match.path}-${index}`}
-                            style={styles.matchText}
-                          >
-                            {match.label}: {match.value}
-                          </Text>
-                        ))}
-                        {matchedCodes.length > 3 ? (
-                          <Text style={styles.matchText}>
-                            + încă {matchedCodes.length - 3} potriviri
-                          </Text>
-                        ) : null}
-                      </View>
-                    ) : (
-                      <Text style={styles.searchResultMeta}>
-                        {part.oemCode
-                          ? `OEM: ${part.oemCode}`
-                          : part.producerCode
-                            ? `Producător: ${part.producerCode}`
-                            : `QR: ${part.qrCode || part.id}`}
-                      </Text>
-                    )}
+                    {!!resultCodes.length && <Text style={styles.searchResultMeta}>{resultCodeLabel}: {resultCodes.map((code, index) =>
+                      <React.Fragment key={index}>{index > 0 && ', '}<Highlight value={code} query={searchQuery} compact /></React.Fragment>)}
+                    </Text>}
+                    <PartSearchMatches part={part} query={searchQuery} shown={visible} style={styles.matchText} />
+                    <Text style={styles.searchResultMeta}>QR: <Highlight value={qr || '—'} query={qr ? searchQuery : ''} compact /> · Locație: <Highlight value={part.location || 'Nespecificată'} query={part.location ? searchQuery : ''} /></Text>
                   </View>
 
                   <Text style={styles.searchResultArrow}>›</Text>
@@ -600,141 +643,86 @@ export default function App() {
               );
             })}
 
-            {allSearchResults.length > 8 ? (
-              <Text style={styles.moreResultsText}>
-                Sunt mai multe rezultate. Deschide Stoc piese pentru lista completă.
-              </Text>
-            ) : null}
           </View>
-        ) : null}
-      </View>
-
-      <ScrollView
-        style={styles.homeScroll}
-        contentContainerStyle={styles.homeScrollContent}
-        keyboardShouldPersistTaps="handled"
-      >
-        <TouchableOpacity
-          style={styles.navButton}
-          onPress={() => {
-            setSearchQuery('');
-            setCurrentScreen('cars');
-          }}
-        >
-          <Text style={styles.navButtonIcon}>🚗</Text>
-          <Text style={styles.navButtonText}>
-            Proveniență: loturi și mașini
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navButton}
-          onPress={() => {
-            setSearchQuery('');
-            setCurrentScreen('sales');
-          }}
-        >
-          <Text style={styles.navButtonIcon}>💰</Text>
-          <Text style={styles.navButtonText}>
-            Vânzări ({sales.length})
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navButtonScan}
-          onPress={() => {
-            setSearchQuery('');
-            setCurrentScreen('scan');
-          }}
-        >
-          <Text style={styles.navButtonIcon}>📷</Text>
-          <Text style={styles.navButtonTextScan}>
-            Scanează cod QR
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.primaryButton}
-          onPress={() => {
-            setSearchQuery('');
-            setCurrentScreen('add');
-          }}
-        >
-          <Text style={styles.primaryButtonIcon}>➕</Text>
-          <View>
-            <Text style={styles.primaryButtonTitle}>
-              Adaugă piesă
-            </Text>
-            <Text style={styles.primaryButtonDesc}>
-              Formular detalii și poze
-            </Text>
+        ) : null} />;
+  };
+  const names = { stock: 'Stoc piese', sales: 'Vânzări', archive: 'Arhivă și coș', defects: 'Piese defecte returnate',
+    settings: 'Setări', drafts: 'De postat', categories: 'Categorii', bodywork: catalogCategory?.label, scan: 'Scanează QR', reports: 'Rapoarte', 'stock-filtered': 'Stoc piese', 'stock-category': stockCategory?.label,
+    add: 'Adaugă piesă', edit: 'Editează piesa', 'draft-edit': 'Editează ciorna', restock: 'Adaugă din nou în stoc',
+    details: 'Detalii piesă', 'sale-details': 'Detalii vânzare', cars: 'Mașini', lots: 'Loturi' };
+  const vehicleRecords = [...stockParts, ...donorCars, ...drafts, ledger.lastPart,
+    ...sales.map(sale => sale.originalPart), ...(ledger.returnAudit || []).map(sale => sale.originalPart),
+    ...(ledger.returnedDefects || []).map(item => item.part), ...(ledger.archivedParts || []).map(item => item.part),
+    ...(ledger.trash || []).map(item => item.part)];
+  return <VehicleCatalogProvider records={vehicleRecords}><SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
+    <StatusBar barStyle="light-content" backgroundColor={theme.background} />
+    <View style={{ flex: 1 }} {...edgeGesture?.panHandlers}>
+      {routes.map(screen => {
+        registerByScreen.current[screen] ||= handler => {
+          localBack.current[screen] = handler;
+          return () => { if (localBack.current[screen] === handler) delete localBack.current[screen]; };
+        };
+        const heading = screen === 'home' ? null : <AppHeader title={names[screen]} onBack={handleBack}
+          action={screen === 'stock' ? { title: 'Adaugă piesă', onPress: () => navigate('add') } : undefined} />;
+        return <RouteBack.Provider key={screen} value={registerByScreen.current[screen]}>
+          <ScrollPositions.Provider value={scrollPositions.current[screen] ||= {}}>
+          <PageHeading.Provider value={heading}>
+          <View style={{ flex: 1, display: screen === currentScreen ? 'flex' : 'none' }} accessibilityElementsHidden={screen !== currentScreen}
+            importantForAccessibility={screen === currentScreen ? 'auto' : 'no-hide-descendants'}>
+            {screen === 'scan' && currentScreen === 'scan' && heading}
+            {(screen !== 'scan' || currentScreen === 'scan') && renderScreen(screen)}
           </View>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.secondaryButton}
-          onPress={() => {
-            setSearchQuery('');
-            setCurrentScreen('stock');
-          }}
-        >
-          <Text style={styles.secondaryButtonIcon}>📦</Text>
-          <View>
-            <Text style={styles.secondaryButtonTitle}>
-              Stoc piese ({stockParts.length})
-            </Text>
-            <Text style={styles.secondaryButtonDesc}>
-              Vezi piesele salvate
-            </Text>
-          </View>
-        </TouchableOpacity>
-      </ScrollView>
+          </PageHeading.Provider>
+          </ScrollPositions.Provider>
+        </RouteBack.Provider>;
+      })}
     </View>
-  );
+  </SafeAreaView></VehicleCatalogProvider>;
+
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0F1115',
+    backgroundColor: theme.background,
     padding: 16,
     paddingTop: 50,
   },
   loadingContainer: {
     flex: 1,
-    backgroundColor: '#0F1115',
+    backgroundColor: theme.background,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
   },
   loadingText: {
-    color: '#E2E8F0',
+    color: theme.muted,
     fontSize: 14,
     marginTop: 16,
     textAlign: 'center',
   },
   errorTitle: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 18,
     fontWeight: 'bold',
     textAlign: 'center',
     marginBottom: 12,
   },
   errorText: {
-    color: '#9CA3AF',
+    color: theme.muted,
     fontSize: 14,
     textAlign: 'center',
     lineHeight: 21,
     marginBottom: 22,
   },
   retryButton: {
-    backgroundColor: '#DC2626',
+    backgroundColor: theme.danger,
     paddingVertical: 13,
     paddingHorizontal: 24,
     borderRadius: 10,
   },
   retryButtonText: {
-    color: '#FFFFFF',
+    color: theme.inverse,
     fontSize: 14,
     fontWeight: 'bold',
   },
@@ -743,13 +731,13 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   headerTitle: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 24,
     fontWeight: 'bold',
     letterSpacing: 0.5,
   },
   headerSub: {
-    color: '#9CA3AF',
+    color: theme.muted,
     fontSize: 12,
     marginTop: 4,
   },
@@ -758,26 +746,26 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   searchInput: {
-    backgroundColor: '#161920',
+    backgroundColor: theme.surface,
     borderWidth: 1,
-    borderColor: '#1F2937',
+    borderColor: theme.border,
     borderRadius: 12,
-    color: '#FFFFFF',
+    color: theme.text,
     paddingHorizontal: 14,
     height: 46,
     fontSize: 14,
   },
   searchResults: {
-    backgroundColor: '#161920',
+    backgroundColor: theme.surface,
     borderWidth: 1,
-    borderColor: '#374151',
+    borderColor: theme.border,
     borderRadius: 12,
     marginTop: 6,
     padding: 10,
-    maxHeight: 300,
+    flexShrink: 0,
   },
   searchResultsTitle: {
-    color: '#60A5FA',
+    color: theme.link,
     fontSize: 12,
     fontWeight: 'bold',
     marginBottom: 6,
@@ -787,7 +775,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderBottomWidth: 1,
-    borderBottomColor: '#293241',
+    borderBottomColor: theme.border,
     paddingVertical: 10,
   },
   searchResultInfo: {
@@ -795,120 +783,24 @@ const styles = StyleSheet.create({
     paddingRight: 10,
   },
   searchResultName: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 14,
     fontWeight: 'bold',
   },
   searchResultMeta: {
-    color: '#9CA3AF',
+    color: theme.muted,
     fontSize: 11,
     marginTop: 3,
   },
-  matchContainer: {
-    marginTop: 4,
-  },
   matchText: {
-    color: '#60A5FA',
+    color: theme.link,
     fontSize: 11,
     marginTop: 3,
   },
   searchResultArrow: {
-    color: '#60A5FA',
+    color: theme.link,
     fontSize: 25,
     fontWeight: 'bold',
   },
-  moreResultsText: {
-    color: '#9CA3AF',
-    fontSize: 11,
-    marginTop: 8,
-    textAlign: 'center',
-  },
-  homeScroll: {
-    flex: 1,
-  },
-  homeScrollContent: {
-    paddingBottom: 30,
-  },
-  navButton: {
-    backgroundColor: '#161920',
-    borderWidth: 1,
-    borderColor: '#1F2937',
-    borderRadius: 12,
-    padding: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  navButtonIcon: {
-    fontSize: 20,
-    marginRight: 12,
-  },
-  navButtonText: {
-    color: '#E2E8F0',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  navButtonScan: {
-    backgroundColor: 'rgba(59, 130, 246, 0.15)',
-    borderWidth: 1,
-    borderColor: '#3B82F6',
-    borderRadius: 12,
-    padding: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  navButtonTextScan: {
-    color: '#60A5FA',
-    fontSize: 14,
-    fontWeight: 'bold',
-  },
-  primaryButton: {
-    backgroundColor: 'rgba(220, 38, 38, 0.15)',
-    borderWidth: 1,
-    borderColor: '#DC2626',
-    borderRadius: 14,
-    padding: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  primaryButtonIcon: {
-    fontSize: 24,
-    marginRight: 14,
-  },
-  primaryButtonTitle: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  primaryButtonDesc: {
-    color: '#9CA3AF',
-    fontSize: 11,
-    marginTop: 2,
-  },
-  secondaryButton: {
-    backgroundColor: '#161920',
-    borderWidth: 1,
-    borderColor: '#1F2937',
-    borderRadius: 14,
-    padding: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  secondaryButtonIcon: {
-    fontSize: 24,
-    marginRight: 14,
-  },
-  secondaryButtonTitle: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  secondaryButtonDesc: {
-    color: '#9CA3AF',
-    fontSize: 11,
-    marginTop: 2,
-  },
+
 });

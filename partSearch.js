@@ -1,215 +1,125 @@
-const normalizeText = value => {
-  return String(value || '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim();
+import { hayonTypes } from './config/hayon.js';
+import { trimSubcategory } from './config/categories.js';
+import { canonicalQr } from './domain/qr.js';
+import { compatibilityPositions } from './domain/positionCompatibility.js';
+import { assemblyStatusLabels, assemblyStatuses } from './domain/assembly.js';
+import { bodyworkDetails, enabledLabels } from './domain/bodywork.js';
+import { codesOf, componentLabel, availableComponents, fold, normalizeQr, validQr } from './domain/inventory.js';
+
+const normalizeText = fold;
+const compactCode = value => fold(value).replace(/[\s-]/g, '');
+
+const labels = {
+  oemCode: 'Cod OEM', oemCodes: 'Cod OEM', producerCode: 'Cod producător', producerCodes: 'Cod producător',
+  engineCode: 'Cod motor', transmissionCode: 'Cod cutie', colorCode: 'Cod vopsea', qrCode: 'Cod QR',
+  manufacturerCode: 'Cod producător', manufacturerCodes: 'Cod producător',
 };
 
-// Transformă numele câmpurilor în etichete lizibile.
-const getCodeLabel = path => {
-  const labels = {
-    baraFata: 'Bară față', qrCode: 'Cod piesă', producerCodes: 'Coduri producător',
-    oemCode: 'Cod OEM',
-    oemCodes: 'Coduri OEM',
-    producerCode: 'Cod producător',
-    manufacturerCode: 'Cod producător',
-    manufacturerCodes: 'Coduri producător',
-    sensorCodes: 'Coduri senzori',
-    sensorCode: 'Cod senzor',
-    grilleCodes: 'Coduri grile',
-    codes: 'Coduri componente',
-    code: 'Cod componentă',
-    colorCode: 'Cod culoare',
-    left: 'Stânga',
-    right: 'Dreapta',
-    washers: 'Spălătoare faruri',
-    fogLights: 'Proiectoare',
-    grilles: 'Grile',
-    sensors: 'Senzori',
-    extraFeatures: 'Dotări suplimentare',
-  };
-
-  const parts = path
-    .replace(/\[(\d+)\]/g, (_, n) => `.${Number(n) + 1}`)
-    .split('.')
-    .filter(Boolean);
-
-  return parts
-    .map(part => labels[part] || (/^\d+$/.test(part) ? `nr. ${part}` : 'Detalii componentă'))
-    .join(' → ');
-};
-
-// Verifică dacă un câmp reprezintă un cod.
-const isCodeField = key => {
-  const normalized = normalizeText(key).replace(/[^a-z0-9]/g, '');
-
-  return (
-    normalized === 'code' ||
-    normalized.includes('oem') ||
-    normalized.includes('producercode') ||
-    normalized.includes('manufacturercode') ||
-    normalized.includes('sensorcode') ||
-    normalized.includes('grillecode') ||
-    normalized.includes('partcode') ||
-    normalized.includes('componentcode') ||
-    normalized.includes('cod')
-  );
-};
-
-// Caută recursiv codurile din toate obiectele și subcategoriile.
-const getNestedCodeMatches = part => {
+function getPartCodeMatches(part) {
   const matches = [];
-  const visited = new Set();
-
-  const walk = (value, path = '', parentIsCode = false) => {
-    if (value === null || value === undefined) return;
-
-    if (typeof value === 'string' || typeof value === 'number') {
-      if (parentIsCode && String(value).trim()) {
-        matches.push({
-          value: String(value).trim(),
-          label: getCodeLabel(path),
-          path,
-        });
-      }
-      return;
-    }
-
-    if (typeof value !== 'object') return;
-    if (visited.has(value)) return;
-
-    visited.add(value);
-
-    if (Array.isArray(value)) {
-      value.forEach((item, index) => {
-        walk(item, `${path}[${index}]`, parentIsCode);
-      });
-      return;
-    }
-
-    Object.entries(value).forEach(([key, child]) => {
-      const childPath = path ? `${path}.${key}` : key;
-      const codeField = isCodeField(key);
-
-      // Câmpurile cu nume explicite de cod sunt preluate.
-      // În interiorul unui câmp de cod, sunt acceptate și valorile
-      // din obiecte sau liste.
-      walk(child, childPath, codeField || parentIsCode);
-    });
+  const add = (value, label, component) => {
+    if (!value || matches.some(item => item.value === value && item.label === label && item.component === component)) return;
+    matches.push({ value, label, component });
   };
-
-  walk(part);
-
-  // Elimină doar duplicatele identice din aceeași înregistrare.
-  const unique = [];
-  const seen = new Set();
-
-  matches.forEach(match => {
-    const key = `${normalizeText(match.value)}|${match.path}`;
-
-    if (!seen.has(key)) {
-      seen.add(key);
-      unique.push(match);
-    }
+  for (const [key, label] of Object.entries(labels)) {
+    if (key === 'qrCode') add(part[key] || (part.assemblyParentId ? '' : part.id), label);
+    else codesOf(part[key] || part.baraFata?.[key]).forEach(value => add(value, label));
+  }
+  const components = availableComponents(part);
+  components.forEach(item => {
+    codesOf(item.codes).forEach(value => add(value, 'Cod componentă', componentLabel(item)));
+    codesOf(item.producerCodes).forEach(value => add(value, 'Cod producător', componentLabel(item)));
   });
-
-  return unique;
-};
-
-const getPartCodeMatches = part => {
-  const matches = getNestedCodeMatches(part);
-
-  // Câmpurile principale sunt tratate separat pentru compatibilitate
-  // cu înregistrările mai vechi din aplicație.
-  const mainFields = [
-    ['oemCode', part.oemCode],
-    ['producerCode', part.producerCode],
-    ['qrCode', part.qrCode],
-  ];
-
-  mainFields.forEach(([key, value]) => {
-    if (!value) return;
-
-    const normalized = normalizeText(value);
-
-    if (
-      !matches.some(
-        item =>
-          normalizeText(item.value) === normalized &&
-          item.path === key
-      )
-    ) {
-      matches.push({
-        value: String(value).trim(),
-        label: getCodeLabel(key),
-        path: key,
-      });
-    }
-  });
-
   return matches;
+}
+
+export function codeEntries(parts) {
+  return parts.flatMap(part => getPartCodeMatches(part)
+    .filter(item => ['Cod OEM', 'Cod producător', 'Cod componentă'].includes(item.label))
+    .map(item => ({ value: item.value, label: item.component ? `${part.partName} · ${item.component}` : part.partName })));
+}
+
+function normalizedOffsets(text, compact) {
+  let offset = 0;
+  let normalized = '';
+  const offsets = [];
+  for (const char of String(text)) {
+    const next = char.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    for (const unit of next.split('')) {
+      if (compact && /[\s-]/.test(unit)) continue;
+      normalized += unit;
+      offsets.push([offset, offset + char.length]);
+    }
+    if (!next && offsets.length) offsets.at(-1)[1] = offset + char.length;
+    offset += char.length;
+  }
+  return { normalized, offsets };
+}
+
+export function matchRanges(value, query, compact = false) {
+  const needle = compact ? compactCode(query) : fold(query);
+  if (!needle) return [];
+  const { normalized, offsets } = normalizedOffsets(value, compact);
+  const ranges = [];
+  for (let index = normalized.indexOf(needle); index !== -1; index = normalized.indexOf(needle, index + needle.length)) {
+    ranges.push([offsets[index][0], offsets[index + needle.length - 1][1]]);
+  }
+  return ranges;
+}
+
+const searchableFields = {
+  partName: 'Denumire piesă', carMake: 'Marcă', carModel: 'Model', engine: 'Motorizare',
+  bodyworkType: 'Tip constructiv', year: 'An fabricație', category: 'Categorie', categoryName: 'Categorie', subcategoryName: 'Subcategorie', position: 'Poziție',
+  transmissionType: 'Tip transmisie', wheelType: 'Tip roată', tireSize: 'Dimensiune anvelopă', location: 'Locație',
+  car: 'Mașină', diameter: 'Diametru', rimWidth: 'Lățime jantă', offset: 'ET', pcd: 'PCD', axlePosition: 'Punte',
+  color: 'Culoare', speakerModel: 'Marcă / model difuzor',
 };
 
-const getPartSearchText = part => {
-  const bumper = part.baraFata || {};
+export function getPartSearchMatches(part, query) {
+  const normalized = fold(query);
+  if (!normalized) return [];
+  const matches = [];
+  const add = (label, rawValue, { component, code = false, includeLabel = false, exact = false } = {}) => {
+    const value = Array.isArray(rawValue) ? rawValue.join(', ') : String(rawValue ?? '');
+    if (!value || exact && fold(value) !== normalized) return;
+    let ranges = matchRanges(value, query);
+    if (!ranges.length && code) ranges = matchRanges(value, query, true);
+    const labelRanges = includeLabel ? matchRanges(label, query) : [];
+    if ((!ranges.length && !labelRanges.length) ||
+      matches.some(item => item.label === label && item.value === value && item.component === component)) return;
+    matches.push({ label, value, ranges, labelRanges, ...(component ? { component } : {}) });
+  };
+  getPartCodeMatches(part).forEach(({ label, value, component }) => add(label, value, { code: true, component }));
+  if (part.qrCode && part.id && part.id !== part.qrCode) add('Identificator', part.id);
+  Object.entries(searchableFields).forEach(([key, label]) => add(label, part[key] || part.baraFata?.[key]));
+  const vehicle = [part.carMake || part.baraFata?.carMake, part.carModel || part.baraFata?.carModel].filter(Boolean).join(' ');
+  if (vehicle.includes(' ') && !matches.some(item => ['Marcă', 'Model'].includes(item.label))) add('Vehicul', vehicle);
+  add('Tip bară', part.baraFata?.bumperType === 'Alt tip' ? part.baraFata.customBumperType || 'Alt tip' : part.baraFata?.bumperType);
+  compatibilityPositions(undefined, part.positionCompatibility).forEach(value => add('Compatibil și cu', value));
+  for (const item of availableComponents(part)) {
+    const component = componentLabel(item);
+    add('Accesoriu', component);
+    compatibilityPositions(undefined, item.positionCompatibility).forEach(value => add('Compatibil și cu', value, { component }));
+    add('Marcă / model difuzor', item.speakerModel, { component });
+    enabledLabels({ ...item.flags, ...item.attributes }).forEach(value => add('Caracteristică', value, { component }));
+  }
+  enabledLabels(part.accessoryAttributes).forEach(value => add('Caracteristică', value));
+  if (canonicalQr(part.qrCode) && canonicalQr(part.qrCode) === canonicalQr(query)) add('Cod QR', query, { code: true });
+  if (trimSubcategory({ id: part.subcategory, name: part.subcategoryName })) add('Subcategorie', 'Alte elemente caroserie');
+  add('Tip Portbagaj / Hayon', hayonTypes[part.hayonType]?.name);
+  bodyworkDetails(part.bodywork).forEach(([label, value]) => add(label, value, { includeLabel: true }));
+  for (const pair of [...(part.compatibilities || []), ...(part.baraFata?.compatibilities || [])]) {
+    add('Compatibilitate', [pair.make, pair.model].filter(Boolean).join(' '));
+  }
+  for (const status of assemblyStatusLabels(part)) {
+    add('Stare ansamblu', status, { exact: assemblyStatuses.some(value => fold(value) === normalized) });
+  }
+  return matches;
+}
 
-  const values = [
-    part.partName,
-    part.qrCode,
-    part.id,
-    part.oemCode,
-    part.producerCode,
-    part.carMake,
-    part.carModel,
-    part.engine,
-    part.engineCode,
-    part.year,
-    part.transmissionType,
-    part.transmissionCode,
-    part.position,
-    part.axlePosition,
-    part.colorCode,
-    part.wheelType,
-    part.diameter,
-    part.rimWidth,
-    part.offset,
-    part.pcd,
-    part.tireSize,
-    part.category,
-    part.subcategoryName,
-    part.car,
-    bumper.carMake,
-    bumper.carModel,
-    bumper.year,
-    bumper.colorCode,
-  ];
-
-  const nestedCodes = getPartCodeMatches(part).map(item => item.value);
-
-  return normalizeText(
-    [...values, ...nestedCodes].filter(Boolean).join(' ')
-  );
+export const matchesPart = (part, query) => !fold(query) || getPartSearchMatches(part, query).length > 0;
+export const codeSuggestions = (parts, query) => {
+  const q = compactCode(query);
+  return q ? [...new Set(codeEntries(parts).map(item => item.value))].filter(value => compactCode(value).includes(q)).slice(0, 6) : [];
 };
-
-const getPartSearchMatches = (part, query) => {
-  const normalizedQuery = normalizeText(query);
-
-  if (!normalizedQuery) return [];
-
-  return getPartCodeMatches(part).filter(match =>
-    normalizeText(match.value).includes(normalizedQuery) || (compactCode(normalizedQuery) && compactCode(match.value).includes(compactCode(normalizedQuery)))
-  );
-};
-
-
-const compactCode = value => normalizeText(value).replace(/[\s-]/g, '');
-const matchesPart = (part, query) => getPartSearchText(part).includes(normalizeText(query)) || getPartSearchMatches(part, query).length > 0;
-const normalizeQr = value => String(value || '').trim().toUpperCase();
-const validQr = value => normalizeQr(value).length > 0;
-const codeSuggestions = (parts, query) => {
- const q = compactCode(query);
- if (!q) return [];
- return [...new Set(parts.flatMap(p => getPartCodeMatches(p).filter(m => !/qrCode|colorCode|engineCode/i.test(m.path)).map(m => m.value)))].filter(c => compactCode(c).includes(q) && compactCode(c) !== q).slice(0,6);
-};
-export { normalizeText, getPartSearchMatches, matchesPart, normalizeQr, validQr, codeSuggestions };
+export { normalizeText, normalizeQr, validQr };

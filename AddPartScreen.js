@@ -1,137 +1,82 @@
-import React, { useState, useRef } from 'react';
-import {
-  Alert,
-  Image,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { hayonSchema, hayonTypes } from './config/hayon';
+import BodyworkTypeField from './components/BodyworkTypeField';
+import QrInput from './components/QrInput';
+import { canonicalQr, sameQr } from './domain/qr';
+import { readPrice } from './domain/priceTotals';
+import LocationFields from './components/LocationFields';
+import { formatPartLocation } from './domain/partLocation';
+import DoorPositionFields from './components/DoorPositionFields';
+import { compatibilityPositions, doorPosition } from './domain/positionCompatibility';
+import AssemblyEditor, { useAssemblyEditor } from './components/AssemblyEditor';
+import { identity, individualHandleParts, positionedPartSide } from './domain/inventory';
+import { speakerField } from './config/accessoryFields';
+import { fixedPartPosition, hasPaintFields, partPositions, positionsOf } from './config/partFormRules';
+import { FormCheckbox } from './components/SpecialFormFields';
+import { COMPLETE, isAssembly, legacyAssemblyType, manualAssemblyStatus } from './domain/assembly';
+import { compatibleYearsOf } from './domain/years';
+import { presetPosition } from './config/accessoryPositions';
+import { bodyworkSchemas } from './forms/caroserie/registry';
+import { rememberBodyworkFields } from './forms/caroserie/BodyworkFields';
+import { bodyworkEquipment, editableBodywork } from './domain/bodywork';
+import CategoryTile from './components/CategoryTile';
+import VehicleFields, { rememberVehicles } from './components/VehicleFields';
+import { cleanCodes } from './domain/formValues';
+import PageScroll from './components/PageScroll';
+import AppHeader, { useRouteBack, confirmDiscard } from './components/AppHeader';
+import { Button, IconButton, Text, TextInput, TouchableOpacity, View } from './components/Chrome';
+import { theme } from './config/theme';
+import React, { useState, useRef, useEffect } from 'react';
+import { Alert, Modal, StyleSheet } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Camera } from 'expo-camera';
 import QrScannerScreen from './QrScannerScreen';
 import CaroserieExterior from './forms/caroserie/CaroserieExterior';
-import BaraFataForm from './forms/caroserie/BaraFataForm';
+import SpecialFormPage from './forms/caroserie/SpecialFormPage';
 
-import { normalizeQr, validQr, codeSuggestions } from './partSearch';
+import { validQr, codeEntries } from './partSearch';
+import { fold, qrOf, matchesLegacyQr, componentsOf, codesOf } from './domain/inventory';
+import SmartInput from './components/SmartInput';
+import { AccessoryFields, CodeList } from './components/ComponentForm';
+import YearSelect from './components/YearSelect';
+import { validatePdc } from './domain/pdc';
+import PhotoManager from './components/PhotoManager';
+import { readCatalog, remember } from './storage/catalog';
+import { bodyworkSubcategories, categoryRegistry, categoryFields, trimHasPosition, trimSubcategory } from './config/categories';
 
-const CATEGORIES = [
-  { id: 'motor', label: 'Motor și anexe', icon: '⚙️' },
-  { id: 'transmisie', label: 'Transmisie', icon: '🔩' },
-  { id: 'suspensie', label: 'Suspensie și direcție', icon: '🛞' },
-  { id: 'mecanica', label: 'Mecanică', icon: '🔧' },
-  { id: 'punti', label: 'Punți', icon: '🚙' },
-  { id: 'frane', label: 'Sistem frânare', icon: '🛑' },
-  { id: 'interior', label: 'Interior', icon: '💺' },
-  { id: 'caroserie', label: 'Caroserie și exterior', icon: '🚗' },
-  { id: 'roti', label: 'Jante și anvelope', icon: '🛞' },
-];
-
-const CATEGORY_FIELDS = {
-  motor: [
-    ['Denumire piesă', 'partName'],
-    ['Marcă auto', 'carMake'],
-    ['Model', 'carModel'],
-    ['Motorizare', 'engine'],
-    ['Cod motor', 'engineCode'],
-    ['An fabricație', 'year'],
-    ['Cod OEM', 'oemCode'],
-  ],
-  transmisie: [
-    ['Denumire piesă', 'partName'],
-    ['Marcă auto', 'carMake'],
-    ['Model', 'carModel'],
-    ['Motorizare', 'engine'],
-    ['Cod motor', 'engineCode'],
-    ['An fabricație', 'year'],
-    ['Tip transmisie / cutie', 'transmissionType'],
-    ['Cod cutie', 'transmissionCode'],
-    ['Cod OEM', 'oemCode'],
-  ],
-  suspensie: [
-    ['Denumire piesă', 'partName'],
-    ['Marcă auto', 'carMake'],
-    ['Model', 'carModel'],
-    ['An fabricație', 'year'],
-    ['Poziție', 'position'],
-    ['Cod OEM', 'oemCode'],
-  ],
-  mecanica: [
-    ['Denumire piesă', 'partName'],
-    ['Marcă auto', 'carMake'],
-    ['Model', 'carModel'],
-    ['Motorizare', 'engine'],
-    ['Cod motor', 'engineCode'],
-    ['An fabricație', 'year'],
-    ['Cod OEM', 'oemCode'],
-  ],
-  punti: [
-    ['Denumire piesă', 'partName'],
-    ['Marcă auto', 'carMake'],
-    ['Model', 'carModel'],
-    ['An fabricație', 'year'],
-    ['Punte față / spate', 'axlePosition'],
-    ['Cod OEM', 'oemCode'],
-  ],
-  frane: [
-    ['Denumire piesă', 'partName'],
-    ['Marcă auto', 'carMake'],
-    ['Model', 'carModel'],
-    ['An fabricație', 'year'],
-    ['Poziție', 'position'],
-    ['Cod OEM', 'oemCode'],
-  ],
-  interior: [
-    ['Denumire piesă', 'partName'],
-    ['Marcă auto', 'carMake'],
-    ['Model', 'carModel'],
-    ['An fabricație', 'year'],
-    ['Culoare / cod culoare', 'colorCode'],
-    ['Cod OEM', 'oemCode'],
-  ],
-  caroserie: [
-    ['Denumire piesă', 'partName'],
-    ['Marcă auto', 'carMake'],
-    ['Model', 'carModel'],
-    ['An fabricație', 'year'],
-    ['Culoare / cod culoare', 'colorCode'],
-    ['Poziție / parte', 'position'],
-    ['Cod OEM', 'oemCode'],
-  ],
-  roti: [
-    ['Denumire piesă', 'partName'],
-    ['Marcă auto', 'carMake'],
-    ['Model', 'carModel'],
-    ['Tip', 'wheelType'],
-    ['Diametru (ex. R17)', 'diameter'],
-    ['Lățime jantă (J)', 'rimWidth'],
-    ['ET', 'offset'],
-    ['PCD', 'pcd'],
-    ['Dimensiune anvelopă', 'tireSize'],
-    ['Cod OEM', 'oemCode'],
-  ],
+const identificationKeys = ['carMake', 'carModel', 'year', 'color', 'colorCode', 'oemCodes', 'producerCodes', 'compatibleYears', 'compatibilities'];
+const provenanceKeys = ['carMake', 'carModel', 'year', 'color', 'colorCode', 'engine', 'engineCode'];
+function provenanceValues(...records) {
+  const values = {};
+  for (const record of records) {
+    if (!record) continue;
+    const candidate = { ...record, carMake: record.brand ?? record.carMake, carModel: record.model ?? record.carModel };
+    for (const key of provenanceKeys) {
+      if (candidate[key] != null && String(candidate[key]).trim()) values[key] = String(candidate[key]);
+    }
+  }
+  return values;
+}
+const identificationPatch = data => Object.fromEntries(identificationKeys.map(key => [key, data[key]]));
+const savePositions = (components, formId) => (components || []).map(item => {
+  const position = presetPosition(item.group || item.name, formId);
+  return position ? { ...item, position } : item;
+});
+const identificationFrom = part => {
+  const bumper = part?.baraFata;
+  return {
+    ...Object.fromEntries(['carMake', 'carModel', 'year', 'color', 'colorCode'].map(key => [key, part?.[key] || bumper?.[key] || ''])),
+    oemCodes: part?.oemCodes || bumper?.oemCodes || codesOf(part?.oemCode),
+    producerCodes: part?.producerCodes || bumper?.producerCodes || codesOf(part?.producerCode),
+    compatibleYears: part?.compatibleYears || (bumper ? compatibleYearsOf(bumper) : part?.bodywork?.years || []),
+    compatibilities: part?.compatibilities || bumper?.compatibilities || part?.bodywork?.compatibilities || [],
+  };
 };
-
-const BUMPER_POSITIONS = [
-  'stânga',
-  'dreapta',
-  'față',
-  'spate',
-  'stânga față',
-  'stânga spate',
-  'dreapta față',
-  'dreapta spate',
-  'mijloc',
-  'sus',
-  'jos',
-];
 
 const INITIAL_FORM = {
   partName: '',
   baraFata: null,
+  bodywork: null,
+  bodyworkType: '',
   carMake: '',
   carModel: '',
   engine: '',
@@ -171,27 +116,158 @@ const INITIAL_FORM = {
 
 export default function AddPartScreen({
   goBack,
+  onAssemblySaved = goBack,
+  assemblyPairControl,
   onSavePartToStock,
   lots = [],
   donorCars = [],
   stockParts = [],
   usedQrParts = [],
+  legacyQr = [],
   lastPart = null,
+  existingPart,
+  seed,
+  mode = 'add',
+  onSaveDraft,
+  assemblyPhotos = [],
 }) {
-  const [category, setCategory] = useState('');
-  const [caroserieOpen, setCaroserieOpen] = useState(false);
-  const [selectedSubcategory, setSelectedSubcategory] = useState(null);
-  const [form, setForm] = useState(INITIAL_FORM);
-  const [photos, setPhotos] = useState([]);
-  const [qrValidated, setQrValidated] = useState(false);
+  const isAssemblyChild = mode === 'assembly-child';
+  const isEdit = mode === 'edit';
+  const optionalQr = isAssemblyChild || !!existingPart?.assemblyParentId;
+  const isRestock = mode === 'restock';
+  const isDraft = mode === 'draft-edit';
+  const [category, setCategory] = useState(existingPart?.category || seed?.category || '');
+  const [categories, setCategories] = useState([]);
+  const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
+  const [newCategory, setNewCategory] = useState('');
+  const [savingCategory, setSavingCategory] = useState(false);
+  const closeCategoryDialog = () => {
+    setCategoryDialogOpen(false);
+    setNewCategory('');
+  };
+  const historicalUnits = (isEdit || isAssemblyChild) ? existingPart?.units : undefined;
+  useEffect(() => { readCatalog('categories').then(setCategories).catch(() => {}); }, []);
+  const mainCategories = [...categoryRegistry, ...categories.map(({ value }) => ({ id: 'custom:' + fold(value), label: value }))];
+  const categoryLabel = newCategory.trim();
+  const canAddCategory = !savingCategory && !!categoryLabel &&
+    !mainCategories.some(item => fold(item.label) === fold(categoryLabel));
+  const addCategory = async () => {
+    if (!canAddCategory) return;
+    setSavingCategory(true);
+    try {
+      setCategories(await remember('categories', categoryLabel));
+      setCategory('custom:' + fold(categoryLabel));
+      setSelectedSubcategory(null);
+      closeCategoryDialog();
+    } catch {
+      Alert.alert('Eroare', 'Categoria nu a putut fi memorată.');
+    } finally {
+      setSavingCategory(false);
+    }
+  };
+  const [hayonType, setHayonType] = useState(existingPart?.hayonType);
+  const hayonSlot = existingPart?.hayonSlot;
+  const [hayonBodies, setHayonBodies] = useState(() => existingPart?.hayonType
+    ? { [existingPart.hayonType]: editableBodywork(existingPart) } : {});
+  const [page, setPage] = useState(() => existingPart?.subcategory === 'portbagaj' && existingPart.hayonType
+    ? 'special' : seed?.category === 'caroserie' &&
+    (seed.subcategory?.id === 'bara_fata' || bodyworkSchemas[seed.subcategory?.id]) ? 'special' : 'general');
+  const [selectedSubcategory, setSelectedSubcategory] = useState(existingPart?.subcategory ? { id: existingPart.subcategory, name: existingPart.subcategoryName } : seed?.subcategory || null);
+  const initialProvenance = useRef({});
+  const [form, setForm] = useState(() => {
+    const donor = donorCars.find(car => existingPart?.donorCarId != null && String(car.id) === String(existingPart.donorCarId));
+    const lotId = donor?.lotId ?? existingPart?.lotId;
+    const lot = lots.find(item => lotId != null && String(item.id) === String(lotId));
+    const identification = identificationFrom(existingPart);
+    const available = provenanceValues(lot, donor);
+    if (identification.carMake && available.carMake && fold(identification.carMake) !== fold(available.carMake)) delete available.carModel;
+    initialProvenance.current = isAssemblyChild ? {} : Object.fromEntries(Object.entries(available).filter(([key]) => !(identification[key] ?? existingPart?.[key])));
+    return {
+      ...INITIAL_FORM, ...existingPart, ...identification, ...initialProvenance.current,
+      baraFata: existingPart?.baraFata && existingPart.units?.[0]
+        ? { ...existingPart.baraFata, components: existingPart.units[0].components,
+          type: legacyAssemblyType(existingPart.units[0].manualAssemblyStatus || manualAssemblyStatus(existingPart)),
+          pdcTotal: existingPart.units[0].pdcTotal ?? existingPart.baraFata.pdcTotal }
+        : existingPart?.baraFata,
+      bodywork: existingPart?.individualHandleSlot ? {
+        ...existingPart.bodywork, individualHandleSlot: existingPart.individualHandleSlot, components: [{
+          id: existingPart.id, slot: existingPart.individualHandleSlot, flags: existingPart.accessoryAttributes,
+          positionCompatibility: existingPart.positionCompatibility, codes: identification.oemCodes, producerCodes: identification.producerCodes,
+          photos: existingPart.photos, components: editableBodywork(existingPart)?.components || [],
+        }],
+      } : existingPart?.subcategory === 'maner' && existingPart.bodywork ? {
+        ...editableBodywork(existingPart),
+        components: (editableBodywork(existingPart)?.components || []).map(item => {
+          const slot = doorPosition(item.slot);
+          return slot ? { ...item, slot, name: slot, position: slot } : item;
+        }),
+      } : bodyworkSchemas[existingPart?.subcategory] ? editableBodywork(existingPart) : existingPart?.bodywork,
+      currency: existingPart?.currency || readPrice(existingPart?.price)?.currency || 'RON',
+      qrCode: optionalQr ? existingPart?.qrCode || '' : isEdit ? existingPart.qrCode || existingPart.id : existingPart?.reservedQr || '',
+      quantity: existingPart?.quantity ?? '1',
+      price: String(existingPart?.price ?? '').replace(/\s*(RON|EUR|GBP)$/i, ''),
+    };
+  });
+  const specialId = category === 'caroserie' ? selectedSubcategory?.id : null;
+  const specialSchema = specialId === 'portbagaj' && hayonType ? hayonSchema(hayonType, hayonSlot) : bodyworkSchemas[specialId];
+  const isHayonAssembly = specialId === 'portbagaj' && !hayonSlot && !!hayonTypes[hayonType]?.slots;
+  const isFrontBumper = specialId === 'bara_fata';
+  const hasSpecialPage = isFrontBumper || !!specialSchema;
+  const closeSubpage = () => setPage('general');
+  const backFromSpecial = () => setPage(specialId === 'portbagaj' && !hayonSlot && !existingPart?.hayonType ? 'hayon-types' : 'general');
+  const selectSubcategory = item => {
+    setSelectedSubcategory(item);
+    if (category === 'caroserie' && item.id === 'portbagaj' && !hayonType) {
+      setPage('hayon-types');
+      return;
+    }
+    setPage(category === 'caroserie' && (item.id === 'bara_fata' || bodyworkSchemas[item.id])
+      ? 'special' : 'general');
+  };
+  const ordinarySpecialValue = form.bodywork?.id === specialId ? form.bodywork : null;
+  const specialValue = specialId === 'portbagaj' && hayonType ? hayonBodies[hayonType] ?? ordinarySpecialValue : ordinarySpecialValue;
+  const subcategoryId = selectedSubcategory?.id;
+  const automaticPosition = (hayonSlot && existingPart.position) || fixedPartPosition(subcategoryId, specialValue);
+  const showPaint = hasPaintFields(subcategoryId);
+  const isTrim = category === 'caroserie' && trimSubcategory(selectedSubcategory);
+  const manualPartName = useRef(Boolean(existingPart?.partName));
+  const managedParts = (specialValue?.components || []).filter(item => item.slot &&
+    [...(specialSchema?.positions?.(specialValue) || []), ...(specialValue?.customSlots || [])].includes(item.slot));
+  const handleBatch = specialId === 'maner' && !isAssemblyChild && managedParts.length > 0;
+  const [handleQrs, setHandleQrs] = useState({});
+  const [scanHandleSlot, setScanHandleSlot] = useState(null);
+  const [photos, setPhotos] = useState(existingPart?.photos || []);
+  const [qrValidated, setQrValidated] = useState(isEdit || !!existingPart?.qrCode && isAssemblyChild || !!existingPart?.reservedQr);
   const [qrScannerVisible, setQrScannerVisible] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [provenanceMode, setProvenanceMode] = useState('none');
-  const [selectedLotId, setSelectedLotId] = useState(null);
-  const [selectedCarId, setSelectedCarId] = useState(null);
+  const [provenanceMode, setProvenanceMode] = useState(existingPart?.donorCarId ? 'car' : existingPart?.lotId ? 'lot' : 'none');
+  const [selectedLotId, setSelectedLotId] = useState(existingPart?.lotId || null);
+  const [selectedCarId, setSelectedCarId] = useState(existingPart?.donorCarId || null);
+  const [assemblyPlans, setAssemblyPlans] = useState({});
+  const planKey = specialId === 'portbagaj' ? `portbagaj/${hayonType}` : specialId;
+  const assemblyPlan = assemblyPlans[planKey] || [];
+  const setAssemblyPlan = change => setAssemblyPlans(current => ({ ...current,
+    [planKey]: typeof change === 'function' ? change(current[planKey] || []) : change,
+  }));
+  const assemblyEditor = useAssemblyEditor({ ...form, bodywork: specialValue, id: existingPart?.id, subcategory: specialId, hayonType, photos, lotId: selectedLotId, donorCarId: selectedCarId },
+    stockParts, assemblyPlan, setAssemblyPlan);
+  const draftState = JSON.stringify([category, selectedSubcategory, form, photos, provenanceMode, selectedLotId, selectedCarId, assemblyPlans, handleQrs, hayonType, hayonBodies]);
+  const initialDraft = useRef(draftState);
+  useRouteBack(() => {
+    if (qrScannerVisible) { setQrScannerVisible(false); setScanHandleSlot(null); }
+    else if (categoryDialogOpen) { if (!savingCategory) closeCategoryDialog(); }
+    else if (page === 'special' && !isAssemblyChild) backFromSpecial();
+    else if (['subcategories', 'hayon-types'].includes(page)) closeSubpage();
+    else if (!isSaving) confirmDiscard(initialDraft.current !== draftState, goBack);
+    return true;
+  });
   const savingRef = useRef(false);
+  const automatic = useRef(initialProvenance.current);
+  const manual = useRef(new Set());
 
   const update = (key, value) => {
+    if (key === 'partName') manualPartName.current = true;
+    if (provenanceKeys.includes(key)) manual.current.add(key);
     setForm(current => ({
       ...current,
       [key]: value,
@@ -202,29 +278,23 @@ export default function AddPartScreen({
     }
   };
 
+  const originalQr = existingPart?.reservedQr || (existingPart && (optionalQr ? existingPart.qrCode : qrOf(existingPart)));
   const acceptQrCode = rawCode => {
-    const code = normalizeQr(rawCode);
+    const code = originalQr && rawCode && sameQr(rawCode, originalQr) ? originalQr : canonicalQr(rawCode);
 
     if (!validQr(code)) {
       setQrValidated(false);
-      Alert.alert('Cod QR lipsă', 'Introdu sau scanează un cod QR.');
+      Alert.alert('Cod QR lipsă', 'Introdu sau scanează un cod între KOW-1 și KOW-99999999.');
       return false;
     }
 
-    const normalizedCode = code.toUpperCase();
+    const duplicate = (!(isEdit || isAssemblyChild) || code !== (existingPart && qrOf(existingPart))) && code !== existingPart?.reservedQr &&
+      [...stockParts, ...usedQrParts].find(part => sameQr(qrOf(part), code));
 
-    const duplicate = [...stockParts, ...usedQrParts].find(part => {
-      const existingCode = String(
-        part.qrCode || part.partId || part.id || ''
-      ).trim().toUpperCase();
-
-      return existingCode === normalizedCode;
-    });
-
-    if (duplicate) {
+    if (duplicate || ((!(isEdit || isAssemblyChild) || code !== (existingPart && qrOf(existingPart))) && code !== existingPart?.reservedQr && matchesLegacyQr(legacyQr, code))) {
       Alert.alert(
         'Cod QR deja folosit',
-        `Codul ${code} aparține deja piesei „${duplicate.partName || 'fără denumire'}”.`
+        `Codul ${code} aparține deja piesei „${duplicate?.partName || 'fără denumire'}”.`
       );
       setQrValidated(false);
       return false;
@@ -243,13 +313,27 @@ export default function AddPartScreen({
     if (!lastPart) return;
     const next = {...INITIAL_FORM};
     Object.keys(next).forEach(key => { if (lastPart[key] != null) next[key] = lastPart[key]; });
-    Object.assign(next, {qrCode:'', quantity:'1', price:String(lastPart.price || '').replace(/\s*RON$/i,''), donorCarId:null, lotId:null});
+    Object.assign(next, {qrCode:'', quantity:'1', price:String(lastPart.price || '').replace(/\s+(RON|EUR|GBP)$/i,''), donorCarId:null, lotId:null});
+    if (next.bodywork) next.bodywork = { ...next.bodywork, components: (next.bodywork.components || []).map(item => ({ ...item, photos: [] })) };
+    if (next.baraFata) next.baraFata = {
+      ...next.baraFata, components: componentsOf(lastPart).map(item => ({ ...item, photos: [] })),
+    };
+    Object.assign(next, identificationFrom(lastPart));
+    manualPartName.current = Boolean(next.partName);
+    automatic.current = {};
+    manual.current.clear();
     setForm(next); setPhotos([]); setQrValidated(false); setCategory(lastPart.category || '');
+    if (lastPart.hayonType) {
+      const copyComponents = (items = []) => items.map(({ components, ...item }) => ({
+        ...item, id: identity(), photos: [], ...(components ? { components: copyComponents(components) } : {}),
+      }));
+      setHayonBodies({ [lastPart.hayonType]: next.bodywork
+        ? { ...next.bodywork, components: copyComponents(next.bodywork.components) } : null });
+      setAssemblyPlans(current => Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith('portbagaj/'))));
+    }
+    setHayonType(lastPart.hayonType);
     setSelectedSubcategory(lastPart.subcategory ? {id:lastPart.subcategory,name:lastPart.subcategoryName} : null);
-    setSelectedCarId(lastPart.donorCarId || null); setSelectedLotId(lastPart.lotId || null); setProvenanceMode(lastPart.donorCarId ? 'car' : lastPart.lotId ? 'lot' : 'none'); setCaroserieOpen(false);
-  };
-  const scanSelectedPhoto = async uri => {
-    try { const codes = await Camera.scanFromURLAsync(uri,['qr']); if (!codes?.length) { Alert.alert('Cod QR negăsit','Alege o fotografie mai clară.'); return; } if (codes.length !== 1) { Alert.alert('Mai multe coduri QR','Alege o fotografie cu o singură etichetă.'); return; } acceptQrCode(codes[0].data); } catch (e) { Alert.alert('Eroare','Nu am putut citi fotografia.'); }
+    setSelectedCarId(lastPart.donorCarId || null); setSelectedLotId(lastPart.lotId || null); setProvenanceMode(lastPart.donorCarId ? 'car' : lastPart.lotId ? 'lot' : 'none'); closeSubpage();
   };
   const validateQr = () => {
     acceptQrCode(form.qrCode);
@@ -291,7 +375,8 @@ export default function AddPartScreen({
         return;
       }
 
-      acceptQrCode(codes[0].data);
+      if (codes.length === 1) acceptQrCode(codes[0].data);
+      else Alert.alert('Mai multe coduri QR', 'Alege o fotografie cu o singură etichetă.');
     } catch (error) {
       console.log('Eroare la citirea QR din fotografie:', error);
       Alert.alert(
@@ -301,142 +386,87 @@ export default function AddPartScreen({
     }
   };
 
-  const selectedCar = donorCars.find(
-    car => String(car.id) === String(selectedCarId)
-  );
+  const rearTypeForVehicle = (current, carMake, carModel) => specialId === 'bara_spate' && current.bodywork?.id === specialId &&
+    (fold(current.carMake) !== fold(carMake) || fold(current.carModel) !== fold(carModel)) ? { bodywork: {
+      ...current.bodywork, fields: { ...current.bodywork.fields, 'Tip bară': '' },
+    } } : {};
 
-  const selectedLot = lots.find(
-    lot => String(lot.id) === String(selectedLotId)
-  );
+  const applyIdentification = (current, patch) => {
+    const updates = { ...patch };
+    if ('carMake' in patch) {
+      Object.assign(updates, rearTypeForVehicle(current, patch.carMake, patch.carModel));
+      if (current.baraFata && (fold(current.carMake) !== fold(patch.carMake) || fold(current.carModel) !== fold(patch.carModel))) {
+        updates.baraFata = { ...current.baraFata, bumperType: 'Standard' };
+      }
+    }
+    for (const key of ['oem', 'producer']) {
+      if (`${key}Codes` in patch) updates[`${key}Code`] = codesOf(patch[`${key}Codes`]).join(', ');
+    }
+    return { ...current, ...updates };
+  };
+
+  const changeIdentification = patch => {
+    Object.keys(patch).filter(key => provenanceKeys.includes(key) && form[key] !== patch[key])
+      .forEach(key => manual.current.add(key));
+    setForm(current => applyIdentification(current, patch));
+  };
+
+  const applyProvenance = fields => {
+    const patch = {};
+    for (const key of provenanceKeys) {
+      if (manual.current.has(key)) continue;
+      if (!form[key] || form[key] === automatic.current[key]) {
+        if (fields[key] || automatic.current[key]) patch[key] = fields[key] || '';
+      }
+    }
+    const makeChanges = 'carMake' in patch && fold(form.carMake) !== fold(patch.carMake);
+    if (makeChanges && form.carModel && (manual.current.has('carModel') || form.carModel !== automatic.current.carModel)) {
+      delete patch.carMake;
+    }
+    if (form.carMake && fields.carMake && fold(form.carMake) !== fold(fields.carMake) && !patch.carMake) delete patch.carModel;
+    Object.assign(automatic.current, patch);
+    if ('carMake' in patch || 'carModel' in patch) {
+      patch.carMake ??= form.carMake;
+      patch.carModel ??= form.carModel;
+    }
+    setForm(current => applyIdentification(current, patch));
+  };
 
   const chooseLot = lot => {
     setProvenanceMode('lot');
     setSelectedLotId(lot.id);
     setSelectedCarId(null);
+    applyProvenance(provenanceValues(lot));
   };
-
   const chooseCar = car => {
     setProvenanceMode('car');
     setSelectedCarId(car.id);
     setSelectedLotId(car.lotId || null);
-    const vehicle = { carMake: String(car.brand || ''), carModel: String(car.model || ''), year: String(car.year || ''), colorCode: String(car.colorCode || '') };
-    setForm(current => ({ ...current, ...vehicle, engine: String(car.engine || ''), engineCode: String(car.engineCode || ''), baraFata: { ...(current.baraFata || {}), ...vehicle } }));
+    const lot = lots.find(item => car.lotId != null && String(item.id) === String(car.lotId));
+    applyProvenance(provenanceValues(lot, car));
   };
-
   const clearProvenance = () => {
     setProvenanceMode('none');
     setSelectedLotId(null);
     setSelectedCarId(null);
   };
 
-  const continueFromBaraFata = () => {
-    const bumper = form.baraFata;
-
-    if (!bumper) {
-      Alert.alert(
-        'Date lipsă',
-        'Completează datele barei față.'
-      );
-      return;
-    }
-
-    const oemCodes = (bumper.oemCodes || [])
-      .map(code => String(code).trim())
-      .filter(Boolean);
-
-    setForm(current => ({
-      ...current,
-      partName: current.partName.trim()
-        || `Bară față ${bumper.carMake || ''} ${bumper.carModel || ''}`.trim(),
-      carMake: bumper.carMake || '',
-      carModel: bumper.carModel || '',
-      year: bumper.year || '',
-      colorCode: bumper.colorCode || '',
-      oemCode: oemCodes.join(', '),
-      producerCode: (bumper.producerCodes || []).filter(Boolean).join(', '),
-    }));
-
-    setCaroserieOpen(false);
+  const changeBumper = bumper => {
+    const identification = identificationPatch(bumper);
+    Object.keys(identification).filter(key => provenanceKeys.includes(key) && form[key] !== identification[key])
+      .forEach(key => manual.current.add(key));
+    const details = Object.fromEntries(Object.entries(bumper).filter(([key]) => !identificationKeys.includes(key)));
+    setForm(current => ({ ...applyIdentification(current, identification), baraFata: details }));
   };
 
-  const pickPhotos = async () => {
-    try {
-      const permission =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
-
-      if (!permission.granted) {
-        Alert.alert(
-          'Permisiune necesară',
-          'Permite accesul la fotografii.'
-        );
-        return;
-      }
-
-      const result =
-        await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ImagePicker.MediaTypeOptions.Images,
-          allowsMultipleSelection: true,
-          quality: 0.8,
-        });
-
-      if (!result.canceled) {
-        setPhotos(current => [
-          ...current,
-          ...result.assets.map(asset => asset.uri),
-        ]);
-      }
-    } catch (error) {
-      Alert.alert('Eroare', 'Nu am putut deschide galeria.');
-    }
+  const specialName = (specialId === 'portbagaj' && !hayonSlot ? hayonTypes[hayonType]?.name : null) || selectedSubcategory?.name || bodyworkSubcategories.find(item => item.id === specialId)?.name;
+  const continueFromSpecialForm = () => {
+    if (!manualPartName.current && specialName) setForm(current => ({ ...current, partName: specialName }));
+    closeSubpage();
   };
 
-  const takePhoto = async () => {
-    try {
-      const permission =
-        await ImagePicker.requestCameraPermissionsAsync();
-
-      if (!permission.granted) {
-        Alert.alert(
-          'Permisiune necesară',
-          'Permite accesul la cameră.'
-        );
-        return;
-      }
-
-      const result =
-        await ImagePicker.launchCameraAsync({
-          quality: 0.8,
-        });
-
-      if (!result.canceled) {
-        setPhotos(current => [
-          ...current,
-          ...result.assets.map(asset => asset.uri),
-        ]);
-      }
-    } catch (error) {
-      Alert.alert('Eroare', 'Nu am putut deschide camera.');
-    }
-  };
-
-  const removePhoto = index => {
-    setPhotos(current =>
-      current.filter((_, i) => i !== index)
-    );
-  };
-
-  const chooseLocation = type => {
-    setForm(current => ({
-      ...current,
-      locationType: type,
-      shelf: '',
-      column: '',
-      level: '',
-      locationDetails: '',
-    }));
-  };
-
-  const savePart = async () => {
+  const savePart = async (keepDraft = false, directAssembly = false) => {
+    const partName = form.partName.trim() || (directAssembly && !manualPartName.current ? specialName : '');
     if (savingRef.current) return;
 
     if (!category) {
@@ -444,12 +474,17 @@ export default function AddPartScreen({
       return;
     }
 
-    if (!form.partName.trim()) {
+    if (!keepDraft && !isEdit && specialId === 'portbagaj' && !hayonType) {
+      Alert.alert('Tip constructiv', 'Alege tipul constructiv pentru Portbagaj / Hayon.');
+      setPage('hayon-types');
+      return;
+    }
+    if (!partName) {
       Alert.alert('Atenție', 'Completează denumirea piesei.');
       return;
     }
 
-    if (!form.qrCode.trim() || !qrValidated) {
+    if (!keepDraft && (!optionalQr || form.qrCode) && (!validQr(form.qrCode) || !qrValidated)) {
       Alert.alert(
         'Cod QR',
         'Introdu și confirmă codul QR înainte de salvare.'
@@ -457,15 +492,8 @@ export default function AddPartScreen({
       return;
     }
 
-    const normalizedQr = form.qrCode.trim().toUpperCase();
-
-    const qrAlreadyUsed = [...stockParts, ...usedQrParts].some(part => {
-      const existingCode = String(
-        part.qrCode || part.partId || part.id || ''
-      ).trim().toUpperCase();
-
-      return existingCode === normalizedQr;
-    });
+    const qrAlreadyUsed = !keepDraft && !!form.qrCode && (!(isEdit || isAssemblyChild) || form.qrCode !== (existingPart && qrOf(existingPart))) && form.qrCode !== existingPart?.reservedQr &&
+      [...stockParts, ...usedQrParts].some(part => sameQr(qrOf(part), form.qrCode));
 
     if (qrAlreadyUsed) {
       Alert.alert(
@@ -476,7 +504,7 @@ export default function AddPartScreen({
       return;
     }
 
-    if (!form.locationType) {
+    if (!form.locationType && !existingPart?.location && !keepDraft && !isAssemblyChild) {
       Alert.alert(
         'Atenție',
         'Selectează locația piesei.'
@@ -484,15 +512,11 @@ export default function AddPartScreen({
       return;
     }
 
-    const location =
-      form.locationType === 'Depozit' ||
-      form.locationType === 'Afară'
-        ? `${form.locationType} - Raft: ${form.shelf || '-'}, Coloană: ${form.column || '-'}, Nivel: ${form.level || '-'}`
-        : `${form.locationType} - ${form.locationDetails || '-'}`;
+    const location = formatPartLocation(form);
 
-    const quantity = Number.parseInt(form.quantity, 10);
+    const quantity = Number(form.quantity);
 
-    if (!Number.isInteger(quantity) || quantity < 1) {
+    if (String(form.quantity).trim() === '' || !Number.isSafeInteger(quantity) || quantity < (isEdit ? 0 : 1)) {
       Alert.alert(
         'Cantitate invalidă',
         'Introdu o cantitate validă, mai mare decât zero.'
@@ -500,14 +524,53 @@ export default function AddPartScreen({
       return;
     }
 
-    const priceNumber = Number(
-      String(form.price || '0').replace(',', '.')
-    );
+    if (form.baraFata && selectedSubcategory?.id === 'bara_fata') {
+      const error = validatePdc(componentsOf(form), form.baraFata.pdcTotal ?? form.baraFata.sensorCount);
+      if (error) { Alert.alert('Grupuri PDC', error); return; }
+      if (!Array.isArray(form.baraFata.compatibleYears) && Number(form.baraFata.compatibleFrom) > Number(form.baraFata.compatibleTo) && form.baraFata.compatibleTo) {
+        Alert.alert('Compatibilitate', 'Anul final trebuie să fie cel puțin egal cu anul de început.');
+        return;
+      }
+    }
+
+    if (hasSpecialPage && (form.compatibilities || []).some(item => !!fold(item.make) !== !!fold(item.model))) {
+      Alert.alert('Compatibilitate', 'Completează marca și modelul pentru fiecare asociere.');
+      return;
+    }
+    if (specialSchema && specialValue) {
+      const error = validatePdc(bodyworkEquipment(specialValue), specialValue.pdcTotal);
+      if (error) { Alert.alert('Grupuri PDC', error); return; }
+    }
+
+    if ((specialId === 'fata_completa' || isHayonAssembly) && String(form.assemblyCost ?? '').trim() &&
+      (!Number.isFinite(Number(String(form.assemblyCost).replace(',', '.'))) || Number(String(form.assemblyCost).replace(',', '.')) < 0)) {
+      Alert.alert('Cost invalid', 'Introdu un cost de achiziție valid.');
+      return;
+    }
+    if (isEdit && quantity > 1 && (isHayonAssembly || assemblyPlan.length || managedParts.length > 0)) {
+      Alert.alert('Unități fizice distincte', 'Înregistrarea are mai multe unități. Pozițiile distincte se configurează pe o singură unitate fizică.');
+      return;
+    }
+    if (!isEdit && !isAssemblyChild && specialId === 'maner' && !managedParts.length && !keepDraft) {
+      Alert.alert('Poziție fizică', 'Selectează cel puțin un mâner fizic în formularul specific.');
+      return;
+    }
+    const qrByPosition = handleBatch ? Object.fromEntries(managedParts.map((item, index) =>
+      [doorPosition(item.slot), index === 0 ? form.qrCode : canonicalQr(handleQrs[item.slot]) || ''])) : {};
+    if (!keepDraft && handleBatch) {
+      const codes = Object.values(qrByPosition);
+      if (codes.some(code => !validQr(code) || (code !== originalQr && !canonicalQr(code))) || new Set(codes).size !== codes.length ||
+        codes.slice(1).some(code => matchesLegacyQr(legacyQr, code) || [...stockParts, ...usedQrParts].some(part => sameQr(qrOf(part), code)))) {
+        Alert.alert('Coduri QR pentru mânere', 'Introdu sau scanează un QR distinct și disponibil pentru fiecare poziție fizică.');
+        return;
+      }
+    }
+    const priceNumber = String(form.price ?? '').trim() ? readPrice(form.price)?.amount : 0;
 
     if (!Number.isFinite(priceNumber) || priceNumber < 0) {
       Alert.alert(
         'Preț invalid',
-        'Introdu un preț valid în RON.'
+        'Introdu un preț valid.'
       );
       return;
     }
@@ -522,31 +585,94 @@ export default function AddPartScreen({
       ? linkedCar.lotId || null
       : provenanceMode === 'lot'
         ? selectedLotId
-        : null;
+        : provenanceMode === 'car' ? selectedLotId : null;
+
+    const compatible = (form.compatibilities || []).filter(item => fold(item.make) && fold(item.model));
+    const assembly = isFrontBumper || !!(!specialSchema?.noStatus && (specialSchema?.groups || specialSchema?.sections));
+    const bodywork = specialSchema ? cleanCodes({
+      id: specialId, schemaVersion: 1,
+      ...specialValue,
+      ...(assembly ? { state: specialValue?.state || COMPLETE } : {}),
+      components: savePositions(specialValue?.components, specialId).map(item => {
+        if (specialId === 'maner' && item.slot) {
+          const slot = doorPosition(item.slot);
+          return { ...item, slot, name: slot, position: slot, positionCompatibility: compatibilityPositions(slot, item.positionCompatibility) };
+        }
+        if (specialId !== 'usa' || !['Mâner exterior', 'Broască ușă'].includes(item.group || item.name)) return item;
+        const physical = doorPosition(form.position) || doorPosition(item.position);
+        return { ...item, ...(physical ? { position: physical } : {}), positionCompatibility: compatibilityPositions(physical, item.positionCompatibility) };
+      }),
+      ...(specialSchema.managedPositions ? { activeSlots: [...(specialSchema.positions?.(specialValue || {}) || []), ...(specialValue?.customSlots || [])] } : {}),
+      years: form.compatibleYears,
+      compatibilities: compatible,
+    }) : null;
+    const bumper = isFrontBumper ? cleanCodes({
+      type: 'completa', bumperType: 'Standard', schemaVersion: 1,
+      ...form.baraFata, ...identificationPatch(form), compatibilities: compatible,
+      components: savePositions(componentsOf({ baraFata: form.baraFata }), specialId),
+    }) : null;
+    const manualStatus = assembly ? manualAssemblyStatus({ category, subcategory: specialId, baraFata: bumper, bodywork, assemblyStatus: bodywork?.state }) : undefined;
+    const previousStatus = historicalUnits?.[0]?.manualAssemblyStatus || manualAssemblyStatus(existingPart || {});
+    const statusEdited = manualStatus !== previousStatus;
+    const savedStatus = !statusEdited && historicalUnits?.length && isAssembly(existingPart) ? manualAssemblyStatus(existingPart) : manualStatus;
+    const previousEquipment = bodywork ? editableBodywork(existingPart || {})?.components || [] : componentsOf({ baraFata: existingPart?.baraFata });
+    const firstUnit = historicalUnits?.[0];
+    const originalEquipment = bumper && firstUnit ? firstUnit.components : previousEquipment;
+    const editedEquipment = bodywork?.components || bumper?.components || [];
+    const originals = new Map(originalEquipment.map(item => [item.id, item]));
+    const edited = new Map(editedEquipment.map(item => [item.id, item]));
+    const updatedIds = new Set([...originals.keys(), ...edited.keys()].filter(id =>
+      JSON.stringify(originals.get(id)) !== JSON.stringify(edited.get(id))));
 
     const newPart = {
-      ...form,
-      baraFata: category === 'caroserie' && selectedSubcategory?.id === 'bara_fata' ? form.baraFata : null,
-      id: form.qrCode.trim(),
-      qrCode: form.qrCode.trim(),
+      ...cleanCodes(form),
+      oemCode: specialSchema?.noOem ? existingPart?.oemCode || '' : codesOf(form.oemCodes).join(', '),
+      ...(specialSchema?.noOem ? { oemCodes: existingPart?.oemCodes || [] } : {}),
+      producerCode: specialSchema?.noProducer ? existingPart?.producerCode || '' : codesOf(form.producerCodes).join(', '),
+      ...(specialSchema?.noProducer ? { producerCodes: existingPart?.producerCodes || [] } : {}),
+      categoryName: mainCategories.find(item => item.id === category)?.label || existingPart?.categoryName,
+      baraFata: bumper,
+      compatibleYears: form.compatibleYears,
+      compatibilities: compatible,
+      assemblyStatus: savedStatus,
+      id: isEdit || isAssemblyChild ? existingPart?.id || identity() : form.qrCode,
+      ensemble: ((specialId === 'fata_completa' || isHayonAssembly) && (!isEdit || quantity === 1)) || existingPart?.ensemble || undefined,
+      ...(specialId === 'fata_completa' || isHayonAssembly ? { reviewAssemblyPrice: false } : {}),
+      qrCode: form.qrCode,
+      ...(specialId === 'portbagaj' ? { hayonType, hayonSlot } : {}),
+      bodywork,
+      units: historicalUnits?.map(unit => {
+        if (!bodywork && !bumper) return unit;
+        const status = statusEdited ? { manualAssemblyStatus: manualStatus } : {};
+        if (!updatedIds.size && (!bumper || form.baraFata?.pdcTotal === existingPart.baraFata?.pdcTotal)) return { ...unit, ...status };
+        const components = unit.components.flatMap(item => updatedIds.has(item.id)
+          ? edited.has(item.id) ? [edited.get(item.id)] : [] : [item]);
+        const added = editedEquipment.filter(item => !originals.has(item.id) &&
+          !components.some(old => old.id === item.id) && !unit.soldAccessoryIds?.includes(item.id));
+        return { ...unit, ...status, originalComponents: unit.originalComponents || unit.components,
+          components: [...components, ...added], ...(bumper ? { pdcTotal: bumper.pdcTotal ?? unit.pdcTotal } : {}) };
+      }),
       category,
       subcategory: selectedSubcategory?.id || '',
-      subcategoryName: selectedSubcategory?.name || '',
-      partName: form.partName.trim(),
+      subcategoryName: trimSubcategory(selectedSubcategory) ? 'Alte elemente caroserie' : selectedSubcategory?.name || '',
+      partName,
+      position: automaticPosition || (specialValue?.flags?.['Set complet'] && specialId === 'faruri' ? ['Stânga', 'Dreapta'] :
+        specialSchema?.managedPositions ? positionedPartSide(specialId, managedParts) : form.position),
       lotId: finalLotId,
-      donorCarId: linkedCar ? linkedCar.id : null,
+      donorCarId: provenanceMode === 'car' ? selectedCarId : null,
+      ...(linkedCar?.vin ? { vin: linkedCar.vin } : {}),
       lotName: lots.find(
         lot => String(lot.id) === String(finalLotId)
-      )?.name || '',
+      )?.name || (provenanceMode !== 'none' ? existingPart?.lotName || '' : ''),
       donorCarName: linkedCar
         ? `${linkedCar.brand || ''} ${linkedCar.model || ''}`.trim()
-        : '',
+        : provenanceMode === 'car' ? existingPart?.donorCarName || '' : '',
       location,
-      price: `${priceNumber} RON`,
-      currency: 'RON',
+      price: (keepDraft || optionalQr || (specialId === 'fata_completa' || isHayonAssembly)) && !String(form.price).trim() ? '' : `${priceNumber} ${form.currency || 'RON'}`,
+      currency: form.currency || 'RON',
       photos,
-      dateAdded: new Date().toLocaleDateString('ro-RO'),
-      quantity,
+      dateAdded: (!isRestock && existingPart?.dateAdded) || new Date().toLocaleDateString('ro-RO'),
+      quantity: isAssemblyChild || !isEdit && (specialId === 'fata_completa' || isHayonAssembly || specialSchema?.managedPositions) ? 1 : quantity,
     };
 
     if (typeof onSavePartToStock !== 'function') {
@@ -561,17 +687,24 @@ export default function AddPartScreen({
     setIsSaving(true);
 
     try {
-      await onSavePartToStock(newPart);
+      const handleParts = !keepDraft && handleBatch ? individualHandleParts(newPart,
+        bodywork.components.filter(item => item.slot), qrByPosition) : undefined;
+      if (keepDraft) await onSaveDraft(newPart, existingPart.id);
+      else await onSavePartToStock(handleParts?.[0] || newPart, { editId: isEdit ? existingPart.id : undefined,
+        draftId: isDraft ? existingPart.id : undefined, assemblyPlan, handleParts });
 
+      await Promise.all([rememberVehicles([newPart]),
+        ...(bodywork ? [rememberBodyworkFields(specialSchema, bodywork, newPart.carMake, newPart.carModel)] : []),
+        ...(fold(newPart.speakerModel) ? [remember(speakerField.catalog, newPart.speakerModel)] : [])]).catch(() => {});
       savingRef.current = false;
       setIsSaving(false);
 
-      Alert.alert(
+      if (!isAssemblyChild) Alert.alert(
         'Salvat',
-        'Piesa a fost înregistrată în stoc.'
+        keepDraft ? 'Ciorna a fost actualizată.' : 'Piesa a fost salvată în stoc.'
       );
 
-      goBack();
+      (directAssembly ? onAssemblySaved : goBack)();
     } catch (error) {
       console.log('Eroare la salvarea piesei:', error);
 
@@ -580,74 +713,108 @@ export default function AddPartScreen({
 
       Alert.alert(
         'Salvarea a eșuat',
-        'Piesa nu a fost salvată. Datele formularului au fost păstrate. Verifică memoria telefonului și încearcă din nou.'
+        error.message || 'Piesa nu a putut fi salvată.'
       );
     }
   };
-    if (category === 'caroserie' && caroserieOpen) {
-    if (selectedSubcategory) {
-      return (
-        <View style={styles.container}>
-          <View style={styles.header}>
-            <TouchableOpacity
-              onPress={() => setSelectedSubcategory(null)}
-              style={styles.backButton}
-            >
-              <Text style={styles.backText}>‹ Înapoi</Text>
-            </TouchableOpacity>
-
-            <Text style={styles.headerTitle}>
-              {selectedSubcategory.name}
-            </Text>
-
-            <View style={{ width: 64 }} />
-          </View>
-
-          <ScrollView
-            contentContainerStyle={styles.content}
-            keyboardShouldPersistTaps="handled"
-          >
-            {selectedSubcategory.id === 'bara_fata' ? (
-              <>
-                <BaraFataForm
-                  value={form.baraFata}
-                  stockParts={stockParts}
-                  onChange={value => update('baraFata', value)}
-                />
-
-                <TouchableOpacity
-                  style={styles.saveButton}
-                  onPress={continueFromBaraFata}
-                >
-                  <Text style={styles.saveButtonText}>
-                    ✓ Salvează datele și continuă
-                  </Text>
-                </TouchableOpacity>
-              </>
-            ) : (
-              <Text style={{ color: '#FFFFFF' }}>
-                Formularul acestei subcategorii va fi construit ulterior.
-              </Text>
-            )}
-          </ScrollView>
-        </View>
-      );
-    }
-
-    return (
-      <CaroserieExterior
-        onSelectSubcategory={item =>
-          setSelectedSubcategory(item)
-        }
-        goBack={() => {
-          setCaroserieOpen(false);
-          setCategory('');
-        }}
-      />
-    );
+  const qrInput = <QrInput label="Introdu codul QR" value={form.qrCode} onChangeText={value => update('qrCode', value)} />;
+  const qrFields = <>
+    {qrInput}
+    <View style={styles.buttonRow}>
+      <ActionButton label="Scanează cu camera" onPress={() => setQrScannerVisible(true)} />
+      <ActionButton label="Citește din galerie" onPress={readQrFromGallery} />
+    </View>
+    <ActionButton label="✓ Confirmă codul QR" onPress={validateQr} />
+    {qrValidated && <Text style={styles.validQr}>✓ Cod confirmat: {form.qrCode}</Text>}
+  </>;
+  const compactQrFields = <Section title="Cod QR ansamblu" action={qrValidated ? <Text style={{ color: theme.success }}>Confirmat</Text> : null}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+      {qrInput}
+      <IconButton label="Scanează cu camera" icon="scan" onPress={() => setQrScannerVisible(true)} />
+      <IconButton label="Citește din galerie" icon="gallery" onPress={readQrFromGallery} />
+      <IconButton label="✓ Confirmă codul QR" icon="check" onPress={validateQr} />
+    </View>
+  </Section>;
+  const closeQrScanner = () => {
+    setQrScannerVisible(false);
+    setScanHandleSlot(null);
+  };
+  const qrScanner = qrScannerVisible && <Modal animationType="slide" onRequestClose={closeQrScanner}>
+    <QrScannerScreen onClose={closeQrScanner} onCodeScanned={code => {
+      if (scanHandleSlot) {
+        if (!canonicalQr(code)) { Alert.alert('Cod QR invalid', 'Folosește formatul KOW-1 – KOW-99999999.'); return; }
+        setHandleQrs(current => ({ ...current, [scanHandleSlot]: canonicalQr(code) }));
+        closeQrScanner();
+      } else if (acceptQrCode(code)) closeQrScanner();
+    }} />
+  </Modal>;
+  const locationFields = <LocationFields value={form} onChange={patch => setForm(current => ({ ...current, ...patch }))}
+    stock={stockParts} cars={donorCars} />;
+  const isFrontAssembly = specialId === 'fata_completa';
+  if (page === 'special' && hasSpecialPage) {
+    return <><SpecialFormPage
+      id={specialId}
+      title={specialName}
+      value={isFrontBumper ? { ...form.baraFata, ...identificationPatch(form) } : specialValue}
+      identification={isFrontBumper ? undefined : {
+        title: `Identificare ${specialName.toLocaleLowerCase('ro')}`,
+        data: form, onChange: changeIdentification, showPaint,
+      }}
+      photos={photos}
+      stockParts={stockParts}
+      make={form.carMake}
+      model={form.carModel}
+      onChange={isFrontBumper ? changeBumper : value => {
+        if (specialId === 'portbagaj' && hayonType) {
+          setHayonBodies(current => ({ ...current, [hayonType]: value }));
+        } else if (specialId === 'faruri' && value.flags?.['Set complet'] !== specialValue?.flags?.['Set complet']) {
+          setForm(current => value.flags?.['Set complet']
+            ? { ...current, bodywork: { ...value, manualPosition: current.position } }
+            : { ...current, bodywork: value, position: specialValue?.manualPosition || '' });
+        } else update('bodywork', value);
+      }}
+      onBack={isAssemblyChild ? () => { if (!savingRef.current) confirmDiscard(initialDraft.current !== draftState, goBack); } : backFromSpecial}
+      onContinue={isFrontAssembly ? undefined : isAssemblyChild ? () => savePart() : continueFromSpecialForm}
+      hayonType={hayonType}
+      hayonSlot={hayonSlot}
+      observations={form.observations}
+      onObservationsChange={value => update('observations', value)}
+      onSaveAssembly={() => savePart(false, true)}
+      assemblyRequiredFields={isFrontAssembly ? <>
+        {compactQrFields}
+        <Section title="Locația ansamblului">{locationFields}</Section>
+      </> : null}
+      saving={isSaving}
+      assembly={{ ...assemblyEditor, changePackagePrice: (price, currency) => setForm(current => ({ ...current, price, currency })), changePackageCurrency: value => update('currency', value) }}
+      donorCars={donorCars}
+      beforeSave={isAssemblyChild ? <><PhotoManager photos={photos} parentPhotos={assemblyPhotos} onChange={setPhotos} />{assemblyPairControl}</> : null}
+    />
+    {(isFrontAssembly || isHayonAssembly) && <AssemblyEditor editor={assemblyEditor} renderPart={(part, seed, close, save, pairControl) =>
+      <AddPartScreen assemblyPairControl={pairControl} assemblyPhotos={photos} mode="assembly-child" existingPart={part} seed={seed} goBack={close} onSavePartToStock={save}
+        lots={lots} donorCars={donorCars} stockParts={stockParts} usedQrParts={usedQrParts} legacyQr={legacyQr} />} />}
+    {qrScanner}
+    </>;
   }
 
-  const fields = CATEGORY_FIELDS[category] || [];
+  if (page === 'hayon-types') {
+    return <><AppHeader title="Portbagaj / Hayon" onBack={closeSubpage} />
+      <PageScroll header={false} contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', padding: 10 }}>
+        {Object.entries(hayonTypes).map(([id, type]) => <CategoryTile key={id} twoColumns label={type.name} art={`hayon_${id}`}
+          selected={id === hayonType} onPress={() => { setHayonType(id); setPage('special'); }} />)}
+      </PageScroll>
+    </>;
+  }
+  if (page === 'subcategories') {
+    return <CaroserieExterior
+      key={category}
+      category={category}
+      categoryName={mainCategories.find(item => item.id === category)?.label || existingPart?.categoryName}
+      onSelectSubcategory={selectSubcategory}
+      goBack={closeSubpage}
+    />;
+  }
+
+  const fields = categoryFields[category] || categoryFields.caroserie;
 
   const visibleFields =
     category === 'caroserie' &&
@@ -657,94 +824,33 @@ export default function AddPartScreen({
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity
-          onPress={goBack}
-          style={styles.backButton}
-          disabled={isSaving}
-        >
-          <Text style={styles.backText}>‹ Înapoi</Text>
-        </TouchableOpacity>
 
-        <Text style={styles.headerTitle}>Adaugă piesă</Text>
 
-        <View style={{ width: 64 }} />
-      </View>
-
-      <ScrollView
+      <PageScroll
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
-        <Section title="1. Fotografii și cod QR">
-          {lastPart ? <ActionButton label="Folosește datele ultimei piese" onPress={reuseLastPart} /> : null}
-          <View style={styles.buttonRow}>
-            <ActionButton
-              label="＋ Adaugă poze"
-              onPress={pickPhotos}
-            />
-            <ActionButton
-              label="📷 Fotografiază"
-              onPress={takePhoto}
-            />
-          </View>
+        <Section title={isHayonAssembly ? '1. Fotografii' : '1. Fotografii și cod QR'}>
+          {mode === 'add' && lastPart ? <ActionButton label="Folosește datele ultimei piese" onPress={reuseLastPart} /> : null}
+          <PhotoManager photos={photos} parentPhotos={assemblyPhotos} onChange={setPhotos} />
 
-          <View style={styles.photoRow}>
-            {photos.map((uri, index) => (
-              <TouchableOpacity
-                key={`${uri}-${index}`}
-                onPress={() => Alert.alert('Fotografie','Alege acțiunea',[{text:'Citește QR',onPress:()=>scanSelectedPhoto(uri)},{text:'Elimină',style:'destructive',onPress:()=>removePhoto(index)},{text:'Anulează',style:'cancel'}])}
-              >
-                <Image source={{ uri }} style={styles.photo} />
-                <Text style={styles.removePhoto}>Elimină</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
 
-          <Text style={styles.helper}>
-            Atinge o fotografie pentru a citi QR sau a o elimina.
-          </Text>
 
-          <Text style={styles.label}>Cod QR unic al piesei</Text>
-
-          <TextInput
-            style={styles.input}
-            value={form.qrCode}
-            onChangeText={value => update('qrCode', value)}
-            placeholder="Introdu codul QR"
-            placeholderTextColor="#7C8494"
-            autoCapitalize="characters"
-          />
-
-          <View style={styles.buttonRow}>
-            <ActionButton
-              label="📷 Scanează cu camera"
-              onPress={() => setQrScannerVisible(true)}
-            />
-
-            <ActionButton
-              label="🖼️ Citește din galerie"
-              onPress={readQrFromGallery}
-            />
-          </View>
-
-          <ActionButton
-            label="✓ Confirmă codul QR"
-            onPress={validateQr}
-          />
-
-          {qrValidated ? (
-            <Text style={styles.validQr}>
-              ✓ Cod confirmat: {form.qrCode}
-            </Text>
-          ) : null}
+          {!isHayonAssembly && qrFields}
+          {handleBatch && managedParts.length > 1 && <>
+            <Text style={styles.label}>Primul QR · {managedParts[0].slot}</Text>
+            {managedParts.slice(1).map(item => <View key={item.id}>
+              <QrInput label={`QR · ${item.slot}`} value={handleQrs[item.slot] || ''}
+                onChangeText={value => setHandleQrs(current => ({ ...current, [item.slot]: value }))} />
+              <ActionButton label={`Scanează QR · ${item.slot}`} onPress={() => {
+                setScanHandleSlot(item.slot); setQrScannerVisible(true);
+              }} />
+            </View>)}
+          </>}
         </Section>
+        {isHayonAssembly && compactQrFields}
 
         <Section title="2. Proveniență">
-          <Text style={styles.helper}>
-            Alege de unde provine piesa. Poți selecta un lot sau o mașină
-            donatoare. Dacă alegi o mașină, lotul ei este preluat automat.
-          </Text>
-
           <View style={styles.choiceRow}>
             <Choice
               label="Fără asociere"
@@ -773,8 +879,7 @@ export default function AddPartScreen({
             <>
               {lots.length === 0 ? (
                 <Text style={styles.helper}>
-                  Nu ai loturi înregistrate. Adaugă mai întâi un lot în
-                  secțiunea Proveniență.
+                  Nu ai loturi înregistrate.
                 </Text>
               ) : (
                 <View style={styles.selectorList}>
@@ -783,7 +888,7 @@ export default function AddPartScreen({
                       key={lot.id}
                       style={[
                         styles.selector,
-                        selectedLotId === lot.id &&
+                        String(selectedLotId) === String(lot.id) &&
                           styles.selectorSelected,
                       ]}
                       onPress={() => chooseLot(lot)}
@@ -796,7 +901,7 @@ export default function AddPartScreen({
                           {lot.acquisitionDate || 'Dată nespecificată'}
                         </Text>
                       </View>
-                      {selectedLotId === lot.id ? (
+                      {String(selectedLotId) === String(lot.id) ? (
                         <Text style={styles.selectedMark}>✓</Text>
                       ) : null}
                     </TouchableOpacity>
@@ -810,8 +915,7 @@ export default function AddPartScreen({
             <>
               {donorCars.length === 0 ? (
                 <Text style={styles.helper}>
-                  Nu ai mașini donatoare înregistrate. Adaugă mai întâi
-                  o mașină în secțiunea Proveniență.
+                  Nu ai mașini donatoare înregistrate.
                 </Text>
               ) : (
                 <View style={styles.selectorList}>
@@ -825,7 +929,7 @@ export default function AddPartScreen({
                         key={car.id}
                         style={[
                           styles.selector,
-                          selectedCarId === car.id &&
+                          String(selectedCarId) === String(car.id) &&
                             styles.selectorSelected,
                         ]}
                         onPress={() => chooseCar(car)}
@@ -842,7 +946,7 @@ export default function AddPartScreen({
                             Lot: {parentLot?.name || 'Fără lot asociat'}
                           </Text>
                         </View>
-                        {selectedCarId === car.id ? (
+                        {String(selectedCarId) === String(car.id) ? (
                           <Text style={styles.selectedMark}>✓</Text>
                         ) : null}
                       </TouchableOpacity>
@@ -853,159 +957,70 @@ export default function AddPartScreen({
             </>
           ) : null}
 
-          {provenanceMode === 'lot' && selectedLot ? (
-            <Text style={styles.provenanceSelected}>
-              Lot selectat: {selectedLot.name}
-            </Text>
-          ) : null}
-
-          {provenanceMode === 'car' && selectedCar ? (
-            <Text style={styles.provenanceSelected}>
-              Mașină selectată: {selectedCar.brand} {selectedCar.model}
-              {selectedLot ? ` · Lot: ${selectedLot.name}` : ''}
-            </Text>
-          ) : null}
         </Section>
 
-        <Section title="3. Categoria principală">
+        <Section title="3. Categoria principală" action={
+          <IconButton label="Adaugă categorie" icon="add" onPress={() => setCategoryDialogOpen(true)} />
+        }>
           <View style={styles.categoryGrid}>
-            {CATEGORIES.map(item => (
-              <TouchableOpacity
-                key={item.id}
-                style={[
-                  styles.categoryButton,
-                  category === item.id && styles.categorySelected,
-                ]}
+            {mainCategories.map(item => (
+              <CategoryTile key={item.id} art={item.id} label={item.label} selected={category === item.id}
                 onPress={() => {
+                  if (item.id === category) { setPage('subcategories'); return; }
                   setCategory(item.id);
-
-                  if (item.id === 'caroserie') {
-                    setCaroserieOpen(true);
-                    setSelectedSubcategory(null);
-                  } else {
-                    setCaroserieOpen(false);
-                    setSelectedSubcategory(null);
-                  }
-                }}
-              >
-                <Text style={styles.categoryIcon}>{item.icon}</Text>
-                <Text style={styles.categoryText}>{item.label}</Text>
-              </TouchableOpacity>
+                  setSelectedSubcategory(null);
+                  if (item.id === 'caroserie') setPage('subcategories');
+                }} />
             ))}
           </View>
         </Section>
 
         {category ? (
           <Section title="4. Datele piesei">
-            {(selectedSubcategory?.id === 'bara_fata' ? visibleFields : [...visibleFields, ['Cod producător','producerCode']]).map(([label, key]) => (
-              <View key={key}><Field
-                label={label}
+            {selectedSubcategory?.id !== 'bara_fata' && <VehicleFields make={form.carMake} model={form.carModel}
+              onChange={(carMake, carModel) => changeIdentification({ carMake, carModel })} />}
+            {(selectedSubcategory?.id === 'bara_fata' ? visibleFields : [...visibleFields, ['Cod producător', 'producerCode']]).filter(([, key]) =>
+              !['carMake', 'carModel', 'position'].includes(key) && (key !== 'colorCode' || showPaint) && (key !== 'oemCode' || !specialSchema?.noOem) && (key !== 'producerCode' || !specialSchema?.noProducer)).map(([label, key]) => (
+              ['oemCode', 'producerCode'].includes(key) ? <CodeList key={key} label={label}
+                values={form[key + 's'] || codesOf(form[key])}
+                onChange={values => changeIdentification({ [key + 's']: values })}
+                entries={codeEntries(stockParts)} entryLabel={form.partName}
+              /> : key === 'year' ? <YearSelect key={key} label={label} value={form[key]} onChange={value => update(key, value)} /> : <Field key={key} label={label} catalog={key} entryLabel={form.partName}
+                entries={[...stockParts.map(part => part[key]), ...donorCars.map(car => car[{ carMake: 'brand', carModel: 'model' }[key] || key])].filter(value => value && (key !== 'position' || !['interior', 'exterior'].includes(fold(value))))}
                 value={form[key]}
                 onChangeText={value => update(key, value)}
                 keyboardType={key === 'year' ? 'numeric' : 'default'}
               />
-              {['oemCode','producerCode'].includes(key) && codeSuggestions(stockParts, form[key]).map(code => <ActionButton key={code} label={code} onPress={() => update(key,code)} />)}
-              </View>
             ))}
 
-            {category === 'caroserie' &&
-            selectedSubcategory?.id === 'bara_fata' ? (
-              <View style={styles.positionSection}>
-                <ActionButton label="Editează datele barei" onPress={() => setCaroserieOpen(true)} />
-                <Text style={styles.label}>Poziție / parte</Text>
-
-                <View style={styles.positionGrid}>
-                  {BUMPER_POSITIONS.map(item => {
-                    const selected = Array.isArray(form.position)
-                      ? form.position.includes(item)
-                      : false;
-
-                    return (
-                      <TouchableOpacity
-                        key={item}
-                        style={styles.positionOption}
-                        onPress={() => {
-                          const current = Array.isArray(form.position)
-                            ? form.position
-                            : [];
-
-                          const next = selected
-                            ? current.filter(value => value !== item)
-                            : [...current, item];
-
-                          update('position', next);
-                        }}
-                      >
-                        <View
-                          style={[
-                            styles.checkbox,
-                            selected && styles.checkboxSelected,
-                          ]}
-                        >
-                          {selected ? (
-                            <Text style={styles.checkmark}>✓</Text>
-                          ) : null}
-                        </View>
-                        <Text style={styles.positionText}>{item}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-
-                <Text style={styles.helper}>
-                  Poți selecta mai multe poziții.
-                </Text>
-              </View>
-            ) : null}
+            {isAssemblyChild && !hasSpecialPage && <YearSelect label="Ani compatibili" multiple
+              value={form.compatibleYears} onChange={compatibleYears => update('compatibleYears', compatibleYears)} />}
+            {specialId !== 'maner' && Array.isArray(form.positionCompatibility) && <DoorPositionFields physical={form.position}
+              values={form.positionCompatibility} onChange={values => update('positionCompatibility', values)} />}
+            {typeof form.speakerModel === 'string' && <AccessoryFields fields={[speakerField]} item={form} onChange={update} />}
+            <Text style={styles.label}>Subcategorie: {selectedSubcategory?.name || 'Nespecificată'}</Text>
+            {specialSchema?.managedPositions && managedParts.length > 0 && <Text style={styles.label}>
+              Poziție / parte: {positionedPartSide(specialId, managedParts).join(', ')}
+            </Text>}
+            {!specialSchema?.managedPositions && (!isTrim || trimHasPosition(form.bodyworkType)) && ((isFrontBumper || fields.some(([, key]) => key === 'position')) && <View style={styles.positionSection}>
+              <Text style={styles.label}>Poziție / parte</Text>
+              {automaticPosition || specialId === 'faruri' && specialValue?.flags?.['Set complet'] ? <Text>{automaticPosition || 'Stânga, Dreapta'}</Text> : <View style={styles.positionGrid}>
+                {[...new Map([...partPositions, ...positionsOf(form.position)].map(item => [fold(item), item])).values()].map(item => {
+                  const current = positionsOf(form.position);
+                  const selected = current.some(position => fold(position) === fold(item));
+                  return <FormCheckbox key={item} style={styles.positionOption} label={item} checked={selected} onPress={() => update('position',
+                      selected ? current.filter(position => fold(position) !== fold(item)) : [...current, item])} />;
+                })}
+              </View>}
+            </View>)}
           </Section>
         ) : null}
 
+        {isTrim && <Section title="Tip constructiv">
+          <BodyworkTypeField value={form.bodyworkType} onChange={value => update('bodyworkType', value)} />
+        </Section>}
         <Section title="5. Locația piesei">
-          <View style={styles.choiceRow}>
-            {['Depozit', 'Afară', 'Pe mașină', 'Curte'].map(item => (
-              <Choice
-                key={item}
-                label={item}
-                selected={form.locationType === item}
-                onPress={() => chooseLocation(item)}
-              />
-            ))}
-          </View>
-
-          {['Depozit', 'Afară'].includes(form.locationType) ? (
-            <View style={styles.threeFields}>
-              <View style={styles.smallField}>
-                <Field
-                  label="Raft"
-                  value={form.shelf}
-                  onChangeText={value => update('shelf', value)}
-                />
-              </View>
-              <View style={styles.smallField}>
-                <Field
-                  label="Coloană"
-                  value={form.column}
-                  onChangeText={value => update('column', value)}
-                />
-              </View>
-              <View style={styles.smallField}>
-                <Field
-                  label="Nivel"
-                  value={form.level}
-                  onChangeText={value => update('level', value)}
-                />
-              </View>
-            </View>
-          ) : null}
-
-          {['Pe mașină', 'Curte'].includes(form.locationType) ? (
-            <Field
-              label="Detalii locație"
-              value={form.locationDetails}
-              onChangeText={value => update('locationDetails', value)}
-              placeholder="Descrie locația..."
-            />
-          ) : null}
+          {locationFields}
         </Section>
         <Section title="6. Stare și verificare">
           <Text style={styles.label}>Starea piesei</Text>
@@ -1021,7 +1036,7 @@ export default function AddPartScreen({
             ))}
           </View>
 
-          {form.condition === 'Mic defect' ? (
+          {form.condition === 'Mic defect' || form.defectDetails ? (
             <Field
               label="Descriere defect"
               value={form.defectDetails}
@@ -1048,23 +1063,24 @@ export default function AddPartScreen({
         <Section title="7. Preț">
           <Field
             label="Cantitate în stoc"
+            persistentLabel="Cantitate"
             value={form.quantity}
-            onChangeText={value => update('quantity', value)}
+            onChangeText={value => { if (!isEdit && !isAssemblyChild && specialId !== 'fata_completa' && !isHayonAssembly && !specialSchema?.managedPositions) update('quantity', value); }}
             keyboardType="number-pad"
             placeholder="1"
           />
 
+          {(specialId === 'fata_completa' || isHayonAssembly) && <Field label="Cost achiziție ansamblu (RON)" value={form.assemblyCost}
+            onChangeText={value => update('assemblyCost', value)} keyboardType="decimal-pad" />}
           <Field
-            label="Preț de vânzare (RON)"
+            label={`Preț de vânzare (${form.currency || 'RON'})`}
             value={form.price}
             onChangeText={value => update('price', value)}
             keyboardType="decimal-pad"
             placeholder="0,00"
           />
 
-          <Text style={styles.helper}>
-            Prețurile pieselor și vânzările sunt înregistrate în RON.
-          </Text>
+
         </Section>
 
         <Section title="8. Observații generale">
@@ -1077,12 +1093,14 @@ export default function AddPartScreen({
           />
         </Section>
 
+        {assemblyPairControl}
+        {isDraft && <ActionButton label="Salvează ciorna" onPress={() => savePart(true)} />}
         <TouchableOpacity
           style={[
             styles.saveButton,
             isSaving && styles.saveButtonDisabled,
           ]}
-          onPress={savePart}
+          onPress={() => savePart()}
           disabled={isSaving}
         >
           <Text style={styles.saveButtonText}>
@@ -1091,62 +1109,46 @@ export default function AddPartScreen({
               : '✓ Salvează piesa în stoc'}
           </Text>
         </TouchableOpacity>
-      </ScrollView>
+      </PageScroll>
 
-      <Modal
-        visible={qrScannerVisible}
-        animationType="slide"
-        onRequestClose={() => setQrScannerVisible(false)}
-      >
-        <QrScannerScreen
-          onClose={() => setQrScannerVisible(false)}
-          onCodeScanned={code => {
-            const accepted = acceptQrCode(code);
+      {categoryDialogOpen && (
+        <Modal transparent animationType="fade" onRequestClose={() => {
+          if (!savingCategory) closeCategoryDialog();
+        }}>
+          <View style={styles.dialogBackdrop}>
+            <View style={styles.dialog} accessibilityViewIsModal>
+              <Text style={styles.dialogTitle}>Categorie nouă</Text>
+              <TextInput accessibilityLabel="Denumire categorie" placeholder="Denumire categorie"
+                value={newCategory} onChangeText={setNewCategory} editable={!savingCategory} />
+              <View style={styles.buttonRow}>
+                <View style={styles.dialogAction}><Button title="Anulează" onPress={closeCategoryDialog} disabled={savingCategory} /></View>
+                <View style={styles.dialogAction}><Button title="Adaugă" icon="add" color={theme.ruby} onPress={addCategory}
+                  disabled={!canAddCategory} /></View>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      )}
 
-            if (accepted) {
-              setQrScannerVisible(false);
-            }
-          }}
-        />
-      </Modal>
+      {qrScanner}
     </View>
   );
 }
 
-function Section({ title, children }) {
+function Section({ title, action, children }) {
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
+      {action ? <View style={styles.sectionHeading}>
+        <Text style={[styles.sectionTitle, styles.headingWithAction]}>{title}</Text>
+        {action}
+      </View> : <Text style={styles.sectionTitle}>{title}</Text>}
       {children}
     </View>
   );
 }
 
-function Field({
-  label,
-  value,
-  onChangeText,
-  keyboardType,
-  multiline,
-  placeholder,
-}) {
-  return (
-    <View style={styles.fieldWrap}>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput
-        style={[
-          styles.input,
-          multiline && styles.multilineInput,
-        ]}
-        value={value == null ? '' : String(value)}
-        onChangeText={onChangeText}
-        keyboardType={keyboardType || 'default'}
-        multiline={!!multiline}
-        placeholder={placeholder || label}
-        placeholderTextColor="#7C8494"
-      />
-    </View>
-  );
+function Field({ value, ...props }) {
+  return <SmartInput {...props} value={value == null ? '' : String(value)} />;
 }
 
 function ActionButton({ label, onPress }) {
@@ -1184,7 +1186,7 @@ function Choice({ label, selected, onPress }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#10141D',
+    backgroundColor: theme.background,
   },
   header: {
     minHeight: 60,
@@ -1194,18 +1196,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderBottomWidth: 1,
-    borderBottomColor: '#293241',
+    borderBottomColor: theme.border,
   },
   backButton: {
     width: 64,
   },
   backText: {
-    color: '#AAB7CA',
+    color: theme.muted,
     fontSize: 15,
     fontWeight: '600',
   },
   headerTitle: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 19,
     fontWeight: '800',
   },
@@ -1214,26 +1216,32 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   section: {
-    backgroundColor: '#19212E',
+    backgroundColor: theme.surface,
     borderRadius: 14,
     padding: 14,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#2B3748',
+    borderColor: theme.border,
   },
   sectionTitle: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 16,
     fontWeight: '800',
     marginBottom: 14,
   },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  headingWithAction: { flex: 1, marginBottom: 0 },
+  dialogBackdrop: { flex: 1, backgroundColor: '#0009', justifyContent: 'center', padding: 20 },
+  dialog: { width: '100%', maxWidth: 420, alignSelf: 'center', backgroundColor: theme.surface, borderRadius: 16, padding: 14, gap: 8 },
+  dialogTitle: { fontSize: 16, fontWeight: '800' },
+  dialogAction: { flex: 1 },
   buttonRow: {
     flexDirection: 'row',
     gap: 8,
   },
   actionButton: {
     flex: 1,
-    backgroundColor: '#26364B',
+    backgroundColor: theme.mutedSurface,
     borderRadius: 9,
     paddingVertical: 12,
     paddingHorizontal: 8,
@@ -1241,7 +1249,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   actionButtonText: {
-    color: '#EAF2FF',
+    color: theme.muted,
     fontWeight: '700',
     fontSize: 13,
     textAlign: 'center',
@@ -1256,34 +1264,34 @@ const styles = StyleSheet.create({
     width: 76,
     height: 76,
     borderRadius: 8,
-    backgroundColor: '#303B4B',
+    backgroundColor: theme.mutedSurface,
   },
   removePhoto: {
-    color: '#FCA5A5',
+    color: theme.danger,
     fontSize: 11,
     textAlign: 'center',
     marginTop: 3,
   },
   helper: {
-    color: '#94A3B8',
+    color: theme.muted,
     fontSize: 11,
     lineHeight: 16,
     marginTop: 6,
     marginBottom: 8,
   },
   label: {
-    color: '#B9C5D6',
+    color: theme.muted,
     fontSize: 12,
     fontWeight: '700',
     marginBottom: 6,
     marginTop: 5,
   },
   input: {
-    backgroundColor: '#101722',
+    backgroundColor: theme.surface,
     borderWidth: 1,
-    borderColor: '#354255',
+    borderColor: theme.border,
     borderRadius: 8,
-    color: '#FFFFFF',
+    color: theme.text,
     paddingHorizontal: 11,
     paddingVertical: 11,
     fontSize: 14,
@@ -1294,38 +1302,22 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
   validQr: {
-    color: '#4ADE80',
+    color: theme.positiveText,
     fontSize: 13,
     fontWeight: '800',
     marginTop: 4,
   },
-  categoryGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  categoryButton: {
-    width: '31.5%',
-    minHeight: 92,
-    padding: 8,
-    borderRadius: 10,
-    backgroundColor: '#101722',
-    borderWidth: 1,
-    borderColor: '#354255',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
   categorySelected: {
-    borderColor: '#36B37E',
-    backgroundColor: '#18372F',
+    borderColor: theme.success,
+    backgroundColor: theme.successSurface,
   },
   categoryIcon: {
     fontSize: 24,
     marginBottom: 6,
   },
   categoryText: {
-    color: '#DCE5F2',
+    color: theme.muted,
     fontSize: 11,
     fontWeight: '700',
     textAlign: 'center',
@@ -1338,67 +1330,58 @@ const styles = StyleSheet.create({
   },
   choice: {
     borderWidth: 1,
-    borderColor: '#435168',
-    backgroundColor: '#101722',
+    borderColor: theme.border,
+    backgroundColor: theme.surface,
     paddingVertical: 9,
     paddingHorizontal: 12,
     borderRadius: 8,
   },
   choiceSelected: {
-    backgroundColor: '#174B3A',
-    borderColor: '#36B37E',
+    backgroundColor: theme.successSurface,
+    borderColor: theme.success,
   },
   choiceText: {
-    color: '#C4CFDE',
+    color: theme.muted,
     fontSize: 12,
     fontWeight: '600',
   },
   choiceTextSelected: {
-    color: '#8EF0BD',
+    color: theme.positiveText,
   },
-  selectorList: {
-    marginTop: 6,
-    marginBottom: 8,
-  },
+  selectorList: { marginTop: 4 },
   selector: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#101722',
+    backgroundColor: theme.surface,
     borderWidth: 1,
-    borderColor: '#354255',
+    borderColor: theme.border,
     borderRadius: 9,
     padding: 11,
     marginBottom: 7,
   },
   selectorSelected: {
-    backgroundColor: '#174B3A',
-    borderColor: '#36B37E',
+    backgroundColor: theme.successSurface,
+    borderColor: theme.success,
   },
   selectorInfo: {
     flex: 1,
   },
   selectorTitle: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontWeight: '700',
     fontSize: 13,
   },
   selectorMeta: {
-    color: '#94A3B8',
+    color: theme.muted,
     fontSize: 11,
     marginTop: 3,
   },
   selectedMark: {
-    color: '#4ADE80',
+    color: theme.positiveText,
     fontWeight: '900',
     fontSize: 18,
     marginLeft: 8,
-  },
-  provenanceSelected: {
-    color: '#4ADE80',
-    fontSize: 12,
-    fontWeight: '800',
-    marginTop: 8,
   },
   positionSection: {
     marginTop: 8,
@@ -1412,39 +1395,13 @@ const styles = StyleSheet.create({
     width: '48%',
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#101722',
+    backgroundColor: theme.surface,
     borderWidth: 1,
-    borderColor: '#354255',
+    borderColor: theme.border,
     borderRadius: 8,
     paddingVertical: 10,
     paddingHorizontal: 9,
     marginBottom: 7,
-  },
-  positionText: {
-    color: '#DCE5F2',
-    fontSize: 12,
-    fontWeight: '600',
-    textTransform: 'capitalize',
-    marginLeft: 8,
-  },
-  checkbox: {
-    width: 20,
-    height: 20,
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: '#64748B',
-    backgroundColor: '#101722',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkboxSelected: {
-    backgroundColor: '#16865D',
-    borderColor: '#36B37E',
-  },
-  checkmark: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '900',
   },
   threeFields: {
     flexDirection: 'row',
@@ -1457,7 +1414,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   saveButton: {
-    backgroundColor: '#16865D',
+    backgroundColor: theme.success,
     paddingVertical: 16,
     borderRadius: 12,
     alignItems: 'center',
@@ -1465,11 +1422,11 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   saveButtonDisabled: {
-    backgroundColor: '#52665F',
+    backgroundColor: theme.mutedSurface,
     opacity: 0.8,
   },
   saveButtonText: {
-    color: '#FFFFFF',
+    color: theme.inverse,
     fontSize: 16,
     fontWeight: '800',
   },
