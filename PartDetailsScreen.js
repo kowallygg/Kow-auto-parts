@@ -146,7 +146,7 @@ export default function PartDetailsScreen({
   onDelete,
   lots = [],
   donorCars = [],
-  assemblyStock = [], parentAssembly, onOpenRelated, onDismantle,
+  formSchema = [], assemblyStock = [], parentAssembly, onOpenRelated, onDismantle,
 }) {
   const [selectedPhoto, setSelectedPhoto] = useState(null);
   const [saleModalVisible, setSaleModalVisible] = useState(false);
@@ -272,7 +272,10 @@ export default function PartDetailsScreen({
             />
           ))}
 
-          <DetailRow label="Tip Portbagaj / Hayon" value={hayonTypes[part.hayonType]?.name} />
+          {Object.entries(part.customFields || {}).map(([id, value]) => <DetailRow key={id}
+            label={formSchema.find(field => field.id === id)?.label || 'Rubrică istorică'}
+            value={typeof value === 'boolean' ? value ? 'Da' : 'Nu' : value} />)}
+          <DetailRow label="Tip Portbagaj / Hayon"  value={hayonTypes[part.hayonType]?.name} />
           {!!part.compatibility && <DetailRow label="Compatibilitate" value={Array.isArray(part.compatibility.years) ? yearLabel(part.compatibility.years) : [part.compatibility.from, part.compatibility.to].filter(Boolean).join(' – ')} />}
           {!part.ensemble && <DetailRow label="Stare ansamblu" value={assemblyStatusLabels(part)} />}
           {bodyworkDetails(part.compatibilities?.length ? { ...part.bodywork, compatibilities: [] } : part.bodywork)

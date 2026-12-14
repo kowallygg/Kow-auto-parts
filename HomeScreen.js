@@ -66,6 +66,7 @@ export default function HomeScreen({ navigateTo, valuations, todayRevenue, count
         <RubyButton style={styles.half} label={`De postat (${draftCount})`} icon="truck" tone="green" small horizontal onPress={() => navigateTo('drafts')} />
         <RubyButton style={styles.half} label="Stoc piese" icon="box" small horizontal onPress={() => navigateTo('stock')} />
       </View>
+      <RubyButton label="Cheltuieli" icon="sale" small horizontal onPress={() => navigateTo('expenses')} />
       <Text style={styles.section}>Administrare</Text>
       <View style={styles.row}>
         {administration.map(([screen, label, icon], index) => <RubyButton key={screen} style={index < 4 ? styles.quarter : styles.half} label={label} icon={icon} small onPress={() => navigateTo(screen)} />)}

@@ -80,7 +80,8 @@ export function getPartSearchMatches(part, query) {
   if (!normalized) return [];
   const matches = [];
   const add = (label, rawValue, { component, code = false, includeLabel = false, exact = false } = {}) => {
-    const value = Array.isArray(rawValue) ? rawValue.join(', ') : String(rawValue ?? '');
+    const value = Array.isArray(rawValue) ? rawValue.filter(item => typeof item === 'string' || typeof item === 'number').join(', ')
+      : typeof rawValue === 'string' || typeof rawValue === 'number' ? String(rawValue) : '';
     if (!value || exact && fold(value) !== normalized) return;
     let ranges = matchRanges(value, query);
     if (!ranges.length && code) ranges = matchRanges(value, query, true);
@@ -106,6 +107,7 @@ export function getPartSearchMatches(part, query) {
   enabledLabels(part.accessoryAttributes).forEach(value => add('Caracteristică', value));
   if (canonicalQr(part.qrCode) && canonicalQr(part.qrCode) === canonicalQr(query)) add('Cod QR', query, { code: true });
   if (trimSubcategory({ id: part.subcategory, name: part.subcategoryName })) add('Subcategorie', 'Alte elemente caroserie');
+  Object.values(part.customFields || {}).forEach(value => add('Rubrică personalizată', value));
   add('Tip Portbagaj / Hayon', hayonTypes[part.hayonType]?.name);
   bodyworkDetails(part.bodywork).forEach(([label, value]) => add(label, value, { includeLabel: true }));
   for (const pair of [...(part.compatibilities || []), ...(part.baraFata?.compatibilities || [])]) {

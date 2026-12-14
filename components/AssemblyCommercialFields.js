@@ -6,6 +6,8 @@ import LocationFields from './LocationFields';
 import Icon from './Icon';
 import { comparableDifference, priceTotals, totalsText, readPrice } from '../domain/priceTotals';
 import QrInput from './QrInput';
+import { canonicalQr, sameQr } from '../domain/qr';
+import { Alert } from 'react-native';
 import { theme } from '../config/theme';
 import { compactPartLocation, formatPartLocation } from '../domain/partLocation';
 
@@ -62,7 +64,17 @@ export default function AssemblyCommercialFields({ editor, cars }) {
           <View style={inline}>
             <View style={{ flex: 1 }}>
               <QrInput label="QR individual" value={item.qrCode || ''}
-                onChangeText={value => transfer({ qrCode: value })} />
+                onChangeText={value => transfer({ qrCode: value })}
+                onConfirm={value => {
+                  const parsed = value && (sameQr(value, item.qrCode) && !canonicalQr(value) && editor.stock.some(row => row.id === item.id && row.qrCode === value) ? value : canonicalQr(value));
+                  if (value && !parsed || parsed && [...editor.stock, ...editor.items].some(row =>
+                    row.id !== item.id && row.qrCode && sameQr(row.qrCode, parsed)) || parsed && editor.parent.qrCode && sameQr(editor.parent.qrCode, parsed)) {
+                    Alert.alert('QR invalid sau duplicat', 'Verifică formatul și eticheta componentei.');
+                    return false;
+                  }
+                  transfer({ qrCode: parsed || '' });
+                  return true;
+                }} />
             </View>
             <IconButton label="Scanează QR individual" icon="scan" onPress={() => editor.setDialog({ mode: 'commercial-qr', part: item })} />
           </View>

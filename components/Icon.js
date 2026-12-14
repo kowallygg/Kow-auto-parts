@@ -2,6 +2,7 @@ import React from 'react';
 import Svg, { Path } from 'react-native-svg';
 
 const paths = {
+  up: 'M12 19V5m-6 6 6-6 6 6',
   warehouse: 'M3 21V8l9-5 9 5v13M7 21V10h10v11M7 14h10m-10 4h10',
   'car-front': 'M5 17v3m14-3v3M4 17v-6l3-6h10l3 6v6H4zm0-6h16M7 14h2m6 0h2',
   'map-pin': 'M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13zm0-10a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',

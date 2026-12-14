@@ -9,7 +9,12 @@ import { compatibleYearsOf } from './years.js';
 
 export const vehicleMake = part => part.baraFata?.carMake || part.carMake;
 export const vehicleModel = part => part.baraFata?.carModel || part.carModel;
-const same = (actual, expected) => !expected || fold(actual) === fold(expected);
+export const selectedValues = value => Array.isArray(value) ? value : value == null || value === '' ? [] : [value];
+export const matchesChoice = (actual, expected) => {
+  const values = selectedValues(expected);
+  return !values.length || values.some(value => fold(actual) === fold(value));
+};
+const same = matchesChoice;
 const contains = (actual, expected) => !expected || fold(actual).includes(fold(expected));
 const numbers = value => String(value || '').replace(/\D/g, '');
 
@@ -30,7 +35,7 @@ export function matchesPartFilters(part, filters) {
 
 export function matchesStockFilters(part, filters) {
   const positions = [part, ...availableComponents(part)];
-  const positionMatches = !filters.position || positions.some(item => matchesPosition(item, filters.position) ||
+  const positionMatches = !filters.position || positions.some(item => selectedValues(filters.position).some(value => matchesPosition(item, value)) ||
     [].concat(item.position || []).some(position => same(position, filters.position)));
   const yearMatches = !filters.year || [part.year, part.baraFata?.year, ...(part.compatibleYears || []),
     ...(part.bodywork?.years || []), ...compatibleYearsOf(part.baraFata || {})].some(year => same(year, filters.year));
@@ -40,13 +45,14 @@ export function matchesStockFilters(part, filters) {
     same(part.locationType || part.location, filters.locationType) && same(part.shelf, filters.shelf) &&
     same(part.column, filters.column) && same(part.level, filters.level) &&
     (!filters.facelift || Object.entries(finish).some(([key, enabled]) => enabled && same(key, filters.facelift))) &&
-    (!filters.status || (part.stockStatus ? part.stockStatus === filters.status : assemblyStatusLabels(part).includes(filters.status))) && inPriceRange(part.price, part.currency, filters);
+    (!filters.status || (part.stockStatus ? same(part.stockStatus, filters.status) : assemblyStatusLabels(part).some(status => same(status, filters.status)))) && inPriceRange(part.price, part.currency, filters);
 }
 
 export function matchesSaleFilters(sale, parts, filters) {
   const matchCode = (values, query) => !query || values.some(value =>
     matchRanges(value, query).length || matchRanges(value, query, true).length);
-  return contains(sale.customerName, filters.customer) &&
+  const source = sale.donorCarId ? 'Mașină' : sale.lotId ? 'Lot' : 'Individuală';
+  return same(source, filters.provenance) && contains(sale.customerName, filters.customer) &&
     (!filters.phone || numbers(filters.phone) && numbers(sale.customerPhone).includes(numbers(filters.phone))) &&
     inPriceRange(sale.total, sale.currency, filters) &&
     parts.some(part => matchesPartFilters(part, filters) &&

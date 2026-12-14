@@ -6,7 +6,7 @@ import AssemblyCommercialFields from '../../components/AssemblyCommercialFields'
 import { hayonSchema, hayonTypes } from '../../config/hayon';
 import { theme } from '../../config/theme';
 
-export default function HayonFields({ type, hayonSlot, assembly, donorCars, ...props }) {
+export default function HayonFields({ type, hayonSlot, assembly, donorCars, parentLocation, ...props }) {
   const definition = hayonTypes[type];
   const slots = hayonSlot ? [] : definition.slots || [];
   const available = slot => assembly?.items.find(item => item.assemblySlot === slot.id && Number(item.quantity ?? 1) > 0);
@@ -28,6 +28,7 @@ export default function HayonFields({ type, hayonSlot, assembly, donorCars, ...p
             color={available(slot) ? theme.success : undefined} onPress={() => assembly.openSlot(slot, available(slot))} />
         </View>)}
       </View>
+      {parentLocation}
       <AssemblyCommercialFields editor={assembly} cars={donorCars} />
     </>}
   </>;

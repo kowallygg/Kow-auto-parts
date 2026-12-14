@@ -1,11 +1,11 @@
 import React from 'react';
 import { Button, Pressable, View } from './Chrome';
-import Icon from './Icon';
+import ActionTile from './ActionTile';
 import SmartInput from './SmartInput';
 import { shelfFields, shelfLocation } from '../domain/partLocation';
 import { theme } from '../config/theme';
 
-export const locations = [['Depozit', 'warehouse'], ['Afară', 'sun'], ['Pe mașină', 'car-front'], ['Altă zonă', 'map-pin'], ['Curte', 'fence']];
+export const locations = [['Depozit', 'warehouse'], ['Afară', 'sun'], ['Pe mașină', 'car-front'], ['Altă zonă', 'map-pin']];
 
 export default function LocationFields({ value, onChange, stock = [], cars = [] }) {
   return <>
@@ -13,12 +13,8 @@ export default function LocationFields({ value, onChange, stock = [], cars = [] 
       {locations.map(([type, icon]) => {
         const selected = value.locationType === type;
         const select = () => onChange({ locationType: type, shelf: '', column: '', level: '', locationDetails: '', locationCarId: null });
-        return <Pressable key={type} accessibilityRole="button" accessibilityLabel={type}
-          accessibilityState={{ selected }} onPress={() => { if (!selected) select(); }}
-          style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center',
-            borderRadius: 10, borderWidth: 1, borderColor: selected ? theme.success : theme.border }}>
-          <Icon name={icon} color={selected ? theme.success : theme.ink} size={19} />
-        </Pressable>;
+        return <ActionTile key={type} label={type} icon={icon} selected={selected}
+          color={selected ? theme.success : theme.ink} onPress={() => { if (!selected) select(); }} />;
       })}
     </View>
     {shelfLocation(value.locationType) && <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -31,7 +27,7 @@ export default function LocationFields({ value, onChange, stock = [], cars = [] 
       title={[car.brand, car.model, car.vin].filter(Boolean).join(' · ')}
       color={value.locationCarId === car.id ? theme.success : undefined}
       onPress={() => onChange({ locationCarId: car.id, locationDetails: [car.brand, car.model, car.vin].filter(Boolean).join(' · ') })} />)}
-    {value.locationType && !shelfLocation(value.locationType) && <SmartInput label="Detalii locație"
+    {(value.locationType === 'Altă zonă' || shelfLocation(value.locationType) && !!value.locationDetails) && <SmartInput label="Detalii locație"
       value={value.locationDetails || ''} onChangeText={locationDetails => onChange({ locationDetails, locationCarId: null })} />}
   </>;
 }

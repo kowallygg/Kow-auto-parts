@@ -1,3 +1,4 @@
+import ActionTile from './ActionTile';
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { Button, Pressable, Text, View } from './Chrome';
@@ -17,24 +18,22 @@ export function FormCard({ title, children }) {
   </View>;
 }
 
-export function FormCheckbox({ label, checked, onPress, style, disabled }) {
+export function FormCheckbox({ label, caption = label, checked, onPress, style, disabled }) {
   return <Pressable style={[styles.option, style]} accessibilityRole="checkbox" accessibilityLabel={label}
     accessibilityState={{ checked, disabled: !!disabled }} disabled={disabled} onPress={onPress}>
     <View style={[styles.checkbox, checked && styles.checked]} />
-    <Text style={{ flex: 1 }}>{label}</Text>
+    <Text style={{ flex: 1 }}>{caption}</Text>
   </Pressable>;
 }
 
 export function AssemblyStatus({ value = COMPLETE, onChange, masculine }) {
-  return <>
-    <View style={styles.option}>
-      <Button title={masculine ? 'Complet' : COMPLETE} color={value !== EMPTY ? theme.success : undefined}
-        onPress={() => { if (value === EMPTY) onChange(COMPLETE); }} />
-      <Button title={masculine ? 'Gol' : EMPTY} color={value === EMPTY ? theme.success : undefined} onPress={() => onChange(EMPTY)} />
-    </View>
-    {value !== EMPTY && <FormCheckbox label="Piesă incompletă" checked={value === INCOMPLETE}
-      onPress={() => onChange(value === INCOMPLETE ? COMPLETE : INCOMPLETE)} />}
-  </>;
+  return <View style={{ flexDirection: 'row', gap: 4 }}>
+    <ActionTile label={masculine ? 'Complet' : COMPLETE} caption="Completă" selected={value !== EMPTY}
+      onPress={() => { if (value === EMPTY) onChange(COMPLETE); }} />
+    <ActionTile label={masculine ? 'Gol' : EMPTY} caption="Goală" selected={value === EMPTY} onPress={() => onChange(EMPTY)} />
+    <FormCheckbox label="Piesă incompletă" caption="Incomplet" checked={value === INCOMPLETE} disabled={value === EMPTY}
+      style={{ flex: 1, minHeight: 44, borderRadius: 9, backgroundColor: value === INCOMPLETE ? theme.successSurface : theme.surface, flexWrap: 'nowrap', gap: 3 }} onPress={() => onChange(value === INCOMPLETE ? COMPLETE : INCOMPLETE)} />
+  </View>;
 }
 
 export function IdentificationFields({ title, data, onChange, stockParts = [], entries, status, showPaint = true, hideOem = false, hideProducer = false, children }) {

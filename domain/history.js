@@ -2,7 +2,7 @@ import { sameQr } from './qr.js';
 import { matchesSaleFilters } from './inventoryFilters.js';
 import { findComponent, restoreComponent } from './componentTree.js';
 import { isAssembly, manualAssemblyStatus } from './assembly.js';
-import { identity, inventoryQrTaken, positionedPartSide, qrOf, unitsOf, validQr } from './inventory.js';
+import { fold, identity, inventoryQrTaken, positionedPartSide, qrOf, unitsOf, validQr } from './inventory.js';
 import { matchesPart } from '../partSearch.js';
 
 export const thirtyDays = 30 * 24 * 60 * 60 * 1000;
@@ -51,7 +51,9 @@ export function filteredSales(sales, filters, stock, now = new Date()) {
     const date = localDate(new Date(sale.date));
     const parts = [salePart(sale, stock), ...(sale.assemblyItems || [])];
     return (!(start || end) || (!!date && (!start || date >= start) && (!end || date <= end))) &&
-      matchesSaleFilters(sale, parts.filter(part => !filters.query || matchesPart(part, filters.query)), filters);
+      matchesSaleFilters(sale, parts.filter(part => !filters.query || matchesPart(part, filters.query) ||
+        fold(sale.customerName).includes(fold(filters.query)) ||
+        (String(filters.query).replace(/\D/g, '') && String(sale.customerPhone || '').replace(/\D/g, '').includes(String(filters.query).replace(/\D/g, '')))), filters);
   }).sort((a, b) => {
     if (['price-up','price-down'].includes(filters.sort)) {
       const first = saleAmount(a), second = saleAmount(b);

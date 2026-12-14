@@ -1,3 +1,4 @@
+import ActionTile from './ActionTile';
 import { Button, IconButton, Pressable, Text, View } from './Chrome';
 import { theme } from '../config/theme';
 import React, { useState } from 'react';
@@ -25,7 +26,7 @@ export function PhotoGallery({ photos = [], onRemove, onPress }) {
   </>;
 }
 
-export default function PhotoManager({ photos = [], onChange, parentPhotos = [], onRemoveItem, onAddItem, addLabel }) {
+export default function PhotoManager({ photos = [], onChange, parentPhotos = [], onRemoveItem, onAddItem, addLabel, qrActions, association = false }) {
   const [selection, setSelection] = useState(null);
   const [busy, setBusy] = useState(false);
   const add = async camera => {
@@ -42,17 +43,18 @@ export default function PhotoManager({ photos = [], onChange, parentPhotos = [],
   ]);
   return <View style={styles.section}>
     {!!photos.length && <PhotoGallery photos={photos} onRemove={index => onChange(photos.filter((_, i) => i !== index))} />}
-    {onRemoveItem ? <View style={{ flexDirection: 'row', gap: 3 }}>
-      <IconButton label="Cameră" icon="camera" disabled={busy} onPress={() => add(true)} />
-      <IconButton label="Galerie" icon="gallery" disabled={busy} onPress={() => add(false)} />
-      <IconButton label="Asociază fotografii" icon="attach" disabled={!parentPhotos.length} onPress={associate} />
-      <IconButton label="Elimină exemplarul" icon="trash" color={theme.danger} onPress={removeItem} />
-      {onAddItem && <IconButton label={addLabel} icon="add" color={theme.success} onPress={onAddItem} />}
-    </View> : <View style={styles.row}>
-      <Button title="Cameră" icon="camera" disabled={busy} onPress={() => add(true)} />
-      <Button title="Galerie" icon="gallery" disabled={busy} onPress={() => add(false)} />
-      {parentPhotos.length > 0 && <Button title="Asociază fotografii" icon="attach" onPress={associate} />}
-    </View>}
+    <View style={{ flexDirection: 'row', gap: 3 }}>
+      <ActionTile label="Cameră" icon="camera" disabled={busy} onPress={() => add(true)} />
+      <ActionTile label="Galerie" icon="gallery" disabled={busy} onPress={() => add(false)} />
+      {qrActions && <>
+        <ActionTile label="Scanează cu camera" caption="Scanează QR" icon="scan" onPress={qrActions.scan} />
+        <ActionTile label="Citește din galerie" caption="QR din galerie" icon="scan" overlay="up" onPress={qrActions.gallery} />
+      </>}
+      {(association || onRemoveItem || parentPhotos.length > 0) && <ActionTile label="Asociază fotografii" caption="Asociază poze"
+        icon="attach" disabled={!parentPhotos.length} onPress={associate} />}
+      {onRemoveItem && <ActionTile label="Elimină exemplarul" caption="Șterge" icon="trash" color={theme.danger} onPress={removeItem} />}
+      {onAddItem && <ActionTile label={addLabel} caption="Exemplar" icon="add" color={theme.success} onPress={onAddItem} />}
+    </View>
     <Modal visible={selection !== null} onRequestClose={() => setSelection(null)}>
       <ScrollView contentContainerStyle={styles.modal}>
         <Button title="Anulează" onPress={() => setSelection(null)} />

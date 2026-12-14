@@ -28,7 +28,7 @@ test('R15 QR verifică limitele și unicitatea fără a rescrie codurile istoric
 });
 
 test('R15 listele aprobate, condiția geamurilor și cele șase PNG-uri locale', () => {
-  assert.deepEqual(Object.values(hayonTypes).map(type => type.attributes.length), [6, 9, 9, 10, 6, 8]);
+  assert.deepEqual(Object.values(hayonTypes).map(type => type.attributes.length), [6, 8, 8, 9, 6, 8]);
   assert.deepEqual(Object.values(hayonTypes).map(type => type.items?.length || type.slots.map(slot => slot.items.length)),
     [13, 19, [14, 9], [18, 10], 16, [17, 17]]);
   assert.ok(hayonTypes.fixa.items.includes('Lunetă'));

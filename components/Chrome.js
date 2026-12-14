@@ -92,7 +92,7 @@ export function TextInput({ style, search, focusLast, persistentLabel, leadingLa
   useEffect(() => track ? scope?.register(ref) : undefined, [scope, track]);
   const advance = scope && track && !props.multiline && !search;
   const submit = event => {
-    onSubmitEditing?.(event);
+    if (onSubmitEditing?.(event) === false) return;
     if (advance) scope.next(ref, focusLast);
   };
   return <NativeView style={{ minHeight: 44, justifyContent: 'center', borderRadius: 16, backgroundColor: theme.surface }}>

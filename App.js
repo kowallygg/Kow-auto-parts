@@ -1,3 +1,10 @@
+import { dueAutomaticBackup } from './services/automaticBackup';
+import { categoryTree } from './domain/categoryAdmin';
+import { useDeviceLock, LockScreen } from './components/AppLock';
+import AdminSettings from './components/AdminSettings';
+import { collectPortableSettings } from './services/backupFiles';
+import { recoverInterruptedRestore, restoreSnapshot } from './storage/restoreBackup';
+import ExpensesScreen from './ExpensesScreen';
 import { trimSubcategory } from './config/categories';
 import { sameQr } from './domain/qr';
 import { applyAssemblyPlan, dismantleAssembly, isAssemblyStockAvailable, returnEnsemble, sellEnsemble } from './domain/ensemble';
@@ -36,6 +43,7 @@ import QrScannerScreen from './QrScannerScreen';
 
 const inventory = createInventory(sqliteSnapshot(AsyncStorage));
 
+const adminKeys = { forms: '@kow_form_schema', contacts: '@kow_contacts', sessions: '@kow_qr_sessions', categories: '@kow_categories_admin', backup: '@kow_settings_public' };
 const STORAGE_KEYS = {
   lots: '@kow_lots',
   donorCars: '@kow_donor_cars',
@@ -56,6 +64,7 @@ const readArray = async key => {
 import { normalizeText, matchesPart, normalizeQr, validQr } from './partSearch';
 
 export default function App() {
+  const deviceLock = useDeviceLock();
   const [routes, setRoutes] = useState(['home']);
   const currentScreen = routes[routes.length - 1];
   const localBack = useRef({});
@@ -102,6 +111,30 @@ export default function App() {
   const [lots, setLots] = useState([]);
   const [donorCars, setDonorCars] = useState([]);
   const [expenses, setExpenses] = useState([]);
+  const [admin, setAdmin] = useState({ forms: [], contacts: [], sessions: [], categories: [], backup: [] });
+  const saveAdmin = async (key, value) => {
+    await saveArray(adminKeys[key], value);
+    setAdmin(current => ({ ...current, [key]: value }));
+  };
+  const readBackupSnapshot = () => inventory.inspect(async state => ({
+    inventory: state, settings: await collectPortableSettings(AsyncStorage),
+  }));
+  useEffect(() => {
+    const policy = admin.backup[0];
+    if (!policy?.enabled) return undefined;
+    let running = false;
+    const run = async () => {
+      if (running || AppState?.currentState && AppState.currentState !== 'active') return;
+      running = true;
+      try { await dueAutomaticBackup(policy, readBackupSnapshot, next => saveAdmin('backup', [next])); }
+      catch (error) { console.log('Backup automat amânat', error.message); }
+      finally { running = false; }
+    };
+    run();
+    const listener = AppState?.addEventListener?.('change', state => { if (state === 'active') run(); });
+    const timer = setInterval(run, 60000);
+    return () => { listener?.remove(); clearInterval(timer); };
+  }, [admin.backup]);
   const [selectedPart, setSelectedPart] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   useEffect(() => {
@@ -131,9 +164,15 @@ export default function App() {
     setLoadError(false);
 
     try {
-      const [snapshot, parsedLots, parsedDonorCars, parsedExpenses] = await Promise.all([
-        inventory.load(), readArray(STORAGE_KEYS.lots), readArray(STORAGE_KEYS.donorCars), readArray(STORAGE_KEYS.expenses),
+      let snapshot = await inventory.load();
+      if (await AsyncStorage.getItem('@kow_restore_journal')) {
+        await recoverInterruptedRestore(AsyncStorage, inventory);
+        snapshot = await inventory.update(state => state);
+      }
+      const [parsedLots, parsedDonorCars, parsedExpenses, forms, contacts, sessions, categories, backup] = await Promise.all([ readArray(STORAGE_KEYS.lots), readArray(STORAGE_KEYS.donorCars), readArray(STORAGE_KEYS.expenses),
+        ...Object.values(adminKeys).map(readArray),
       ]);
+      setAdmin({ forms, contacts, sessions, categories, backup });
       const photoMap = new Map();
       const [nextSnapshot, nextLots, nextCars] = await Promise.all([
         persistLegacyPhotos(snapshot, photoMap), persistLegacyPhotos(parsedLots, photoMap), persistLegacyPhotos(parsedDonorCars, photoMap),
@@ -296,7 +335,8 @@ export default function App() {
   // CHELTUIELI
 
   const handleSaveExpense = async newExpense => {
-    const updated = [newExpense, ...expenses];
+    const updated = expenses.some(row => row.id === newExpense.id)
+      ? expenses.map(row => row.id === newExpense.id ? newExpense : row) : [newExpense, ...expenses];
 
     await saveArray(STORAGE_KEYS.expenses, updated);
     setExpenses(updated);
@@ -434,7 +474,7 @@ export default function App() {
   const categoryGrid = onOpen => {
     const categories = [...new Map([...stockParts.filter(item => item.category).map(item =>
       [item.category, { id: item.category, label: item.categoryName || item.category }]),
-      ...categoryRegistry.map(item => [item.id, item])]).values()];
+      ...categoryTree(admin.categories).map(item => [item.id, item])]).values()];
     return <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
       {categories.map(item => <CategoryTile key={item.id} label={item.label} art={item.id}
         count={stockSummary(active.filter(part => part.category === item.id)).quantity}
@@ -444,15 +484,11 @@ export default function App() {
   if (screen === 'categories') return <PageScroll contentContainerStyle={{ padding: 10, gap: 7 }}>
     {categoryGrid(item => { setCatalogCategory(item); setCurrentScreen('bodywork'); })}
   </PageScroll>;
-  if (screen === 'bodywork' && catalogCategory) return <CaroserieExterior key={catalogCategory.id}
+  if (screen === 'bodywork' && catalogCategory) return <CaroserieExterior overrides={admin.categories} key={catalogCategory.id}
     category={catalogCategory.id} categoryName={catalogCategory.label}
     browseParts={catalogStock.filter(part => part.category === catalogCategory.id)}
     onSelectSubcategory={openFilteredStock} onBrowseAll={() => openFilteredStock(null)} />;
-  if (screen === 'reports') return <PageScroll contentContainerStyle={{ padding: 12 }}>
-    <View style={{ borderRadius: 16, padding: 15, backgroundColor: theme.surface }}>
-      <Text style={{ fontWeight: '800' }}>În dezvoltare</Text>
-    </View>
-  </PageScroll>;
+  if (screen === 'expenses') return nav(<ExpensesScreen expenses={expenses} onSave={handleSaveExpense} onDelete={handleDeleteExpense} />, screen);
   if (screen === 'archive') return nav(<ArchiveScreen state={ledger} goBack={pop}
     onOpenSale={openSale} onRestock={beginRestock} onTrash={(id, action, qr) => mutate(state => actOnTrash(state, id, action, qr))} />, screen);
   if (screen === 'sale-details') {
@@ -483,10 +519,10 @@ export default function App() {
     setCurrentScreen('draft-edit');
   }} />;
 
-  if (screen === 'settings') return nav(<PageScroll contentContainerStyle={{ padding: 12 }}>
-    <Text style={styles.headerTitle}>Setări</Text>
-    <Text style={styles.headerSub}>Temă fixă Ruby GT</Text>
-  </PageScroll>, screen);
+  if (screen === 'settings') return nav(<AdminSettings stock={stockParts} historical={[...stockParts, ...drafts, ...sales.map(row => salePart(row, stockParts)), ...(ledger.archivedParts || []).map(row => row.part), ...(ledger.trash || []).map(row => row.part)].filter(Boolean)} cars={donorCars} lots={lots} sales={sales}
+    expenses={expenses} deviceLock={deviceLock} mutate={mutate} openPart={openSearchResult} storage={AsyncStorage} config={admin} setConfig={saveAdmin}
+    readSnapshot={readBackupSnapshot}
+    restore={async data => { await restoreSnapshot(AsyncStorage, inventory, data); await loadStock(); }} />, screen);
 
   if (['add', 'edit', 'draft-edit', 'restock'].includes(screen)) {
     return (
@@ -501,6 +537,7 @@ export default function App() {
         lots={lots}
         donorCars={donorCars}
         stockParts={stockParts}
+        formSchema={admin.forms} categoryOverrides={admin.categories}
         usedQrParts={[...sales, ...usedQr.map(qrCode => ({qrCode}))]}
         legacyQr={legacyQr}
         lastPart={lastPart}
@@ -517,6 +554,7 @@ export default function App() {
         part={selectedPart}
         goBack={leavePartDetails}
         assemblyStock={stockParts}
+        formSchema={admin.forms}
         parentAssembly={stockParts.find(item => item.id === selectedPart?.assemblyParentId)}
         onOpenRelated={openRelated}
         onDismantle={() => dismantle(selectedPart)}
@@ -548,7 +586,7 @@ export default function App() {
     const scopedParts = catalogStock.filter(part => (!category || part.category === category.id) &&
       (!subcategory || part.subcategory === subcategory.id || subcategory.id === 'trim' && trimSubcategory({ id: part.subcategory, name: part.subcategoryName })));
     const grid = screen === 'stock' ? categoryGrid(item => { setStockCategory(item); setCurrentScreen('stock-category'); })
-      : category && !subcategory ? <CaroserieExterior key={category.id} category={category.id} embedded browseParts={scopedParts}
+      : category && !subcategory ? <CaroserieExterior overrides={admin.categories} key={category.id} category={category.id} embedded browseParts={scopedParts}
         onSelectSubcategory={item => { setStockScope({ category, subcategory: item }); setCurrentScreen('stock-filtered'); }} /> : null;
     return nav(<StockScreen key={`${screen}/${category?.id || ''}/${subcategory?.id || ''}`}
       assemblyStock={stockParts} showAccessoryRows={screen !== 'stock'} stockParts={scopedParts} catalog={grid}
@@ -558,7 +596,7 @@ export default function App() {
 
   // VÂNZĂRI
 
-  if (screen === 'sales') {
+  if (screen === 'sales' || screen === 'reports') {
     return nav(
       <SalesScreen
         sales={sales}
@@ -607,7 +645,7 @@ export default function App() {
             </Text>
 
             {searchResults.map(part => {
-              const car = [part.carMake, part.carModel].filter(Boolean).join(' ');
+              const car = [part.carMake, part.carModel].filter(value => typeof value === 'string').join(' ');
               const qr = part.qrCode || (part.assemblyParentId ? '' : part.id);
               const oem = codesOf(part.oemCodes || part.oemCode);
               const resultCodes = oem.length ? oem : codesOf(part.producerCodes || part.producerCode);
@@ -632,7 +670,7 @@ export default function App() {
                       <Highlight value={part.engineCode} query={searchQuery} compact />
                     </Text>
                     {!!resultCodes.length && <Text style={styles.searchResultMeta}>{resultCodeLabel}: {resultCodes.map((code, index) =>
-                      <React.Fragment key={index}>{index > 0 && ', '}<Highlight value={code} query={searchQuery} compact /></React.Fragment>)}
+                      <React.Fragment key={index}>{index > 0 ? ', ' : null}<Highlight value={code} query={searchQuery} compact /></React.Fragment>)}
                     </Text>}
                     <PartSearchMatches part={part} query={searchQuery} shown={visible} style={styles.matchText} />
                     <Text style={styles.searchResultMeta}>QR: <Highlight value={qr || '—'} query={qr ? searchQuery : ''} compact /> · Locație: <Highlight value={part.location || 'Nespecificată'} query={part.location ? searchQuery : ''} /></Text>
@@ -647,16 +685,17 @@ export default function App() {
         ) : null} />;
   };
   const names = { stock: 'Stoc piese', sales: 'Vânzări', archive: 'Arhivă și coș', defects: 'Piese defecte returnate',
-    settings: 'Setări', drafts: 'De postat', categories: 'Categorii', bodywork: catalogCategory?.label, scan: 'Scanează QR', reports: 'Rapoarte', 'stock-filtered': 'Stoc piese', 'stock-category': stockCategory?.label,
+    expenses: 'Cheltuieli', settings: 'Setări', drafts: 'De postat', categories: 'Categorii', bodywork: catalogCategory?.label, scan: 'Scanează QR', reports: 'Rapoarte', 'stock-filtered': 'Stoc piese', 'stock-category': stockCategory?.label,
     add: 'Adaugă piesă', edit: 'Editează piesa', 'draft-edit': 'Editează ciorna', restock: 'Adaugă din nou în stoc',
     details: 'Detalii piesă', 'sale-details': 'Detalii vânzare', cars: 'Mașini', lots: 'Loturi' };
   const vehicleRecords = [...stockParts, ...donorCars, ...drafts, ledger.lastPart,
     ...sales.map(sale => sale.originalPart), ...(ledger.returnAudit || []).map(sale => sale.originalPart),
     ...(ledger.returnedDefects || []).map(item => item.part), ...(ledger.archivedParts || []).map(item => item.part),
     ...(ledger.trash || []).map(item => item.part)];
+  if (deviceLock.locked) return <LockScreen control={deviceLock} />;
   return <VehicleCatalogProvider records={vehicleRecords}><SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
     <StatusBar barStyle="light-content" backgroundColor={theme.background} />
-    <View style={{ flex: 1 }} {...edgeGesture?.panHandlers}>
+    <View style={{ flex: 1 }} onTouchStart={deviceLock.touch} {...edgeGesture?.panHandlers}>
       {routes.map(screen => {
         registerByScreen.current[screen] ||= handler => {
           localBack.current[screen] = handler;

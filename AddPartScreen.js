@@ -1,3 +1,6 @@
+import { categoryTree } from './domain/categoryAdmin';
+import DynamicFields from './components/DynamicFields';
+import { fieldsFor, validateCustomFields } from './domain/formSchema';
 import { hayonSchema, hayonTypes } from './config/hayon';
 import BodyworkTypeField from './components/BodyworkTypeField';
 import QrInput from './components/QrInput';
@@ -10,7 +13,7 @@ import { compatibilityPositions, doorPosition } from './domain/positionCompatibi
 import AssemblyEditor, { useAssemblyEditor } from './components/AssemblyEditor';
 import { identity, individualHandleParts, positionedPartSide } from './domain/inventory';
 import { speakerField } from './config/accessoryFields';
-import { fixedPartPosition, hasPaintFields, partPositions, positionsOf } from './config/partFormRules';
+import { fixedPartPosition, hasPaintFields, hideGeneralBodyCodes, partPositions, positionsOf } from './config/partFormRules';
 import { FormCheckbox } from './components/SpecialFormFields';
 import { COMPLETE, isAssembly, legacyAssemblyType, manualAssemblyStatus } from './domain/assembly';
 import { compatibleYearsOf } from './domain/years';
@@ -122,6 +125,8 @@ export default function AddPartScreen({
   lots = [],
   donorCars = [],
   stockParts = [],
+  formSchema = [],
+  categoryOverrides = [],
   usedQrParts = [],
   legacyQr = [],
   lastPart = null,
@@ -147,7 +152,7 @@ export default function AddPartScreen({
   };
   const historicalUnits = (isEdit || isAssemblyChild) ? existingPart?.units : undefined;
   useEffect(() => { readCatalog('categories').then(setCategories).catch(() => {}); }, []);
-  const mainCategories = [...categoryRegistry, ...categories.map(({ value }) => ({ id: 'custom:' + fold(value), label: value }))];
+  const mainCategories = [...categoryTree(categoryOverrides), ...categories.map(({ value }) => ({ id: 'custom:' + fold(value), label: value }))];
   const categoryLabel = newCategory.trim();
   const canAddCategory = !savingCategory && !!categoryLabel &&
     !mainCategories.some(item => fold(item.label) === fold(categoryLabel));
@@ -212,6 +217,8 @@ export default function AddPartScreen({
   const specialSchema = specialId === 'portbagaj' && hayonType ? hayonSchema(hayonType, hayonSlot) : bodyworkSchemas[specialId];
   const isHayonAssembly = specialId === 'portbagaj' && !hayonSlot && !!hayonTypes[hayonType]?.slots;
   const isFrontBumper = specialId === 'bara_fata';
+  const hideGeneralCodes = category === 'caroserie' && hideGeneralBodyCodes(specialId);
+  const independentWindow = isHayonAssembly && hayonType === 'independenta';
   const hasSpecialPage = isFrontBumper || !!specialSchema;
   const closeSubpage = () => setPage('general');
   const backFromSpecial = () => setPage(specialId === 'portbagaj' && !hayonSlot && !existingPart?.hayonType ? 'hayon-types' : 'general');
@@ -227,6 +234,8 @@ export default function AddPartScreen({
   const ordinarySpecialValue = form.bodywork?.id === specialId ? form.bodywork : null;
   const specialValue = specialId === 'portbagaj' && hayonType ? hayonBodies[hayonType] ?? ordinarySpecialValue : ordinarySpecialValue;
   const subcategoryId = selectedSubcategory?.id;
+  const customFields = fieldsFor(formSchema, category, subcategoryId);
+  const customEditor = () => <DynamicFields fields={customFields} values={form.customFields} onChange={values => update('customFields', values)} />;
   const automaticPosition = (hayonSlot && existingPart.position) || fixedPartPosition(subcategoryId, specialValue);
   const showPaint = hasPaintFields(subcategoryId);
   const isTrim = category === 'caroserie' && trimSubcategory(selectedSubcategory);
@@ -336,7 +345,7 @@ export default function AddPartScreen({
     setSelectedCarId(lastPart.donorCarId || null); setSelectedLotId(lastPart.lotId || null); setProvenanceMode(lastPart.donorCarId ? 'car' : lastPart.lotId ? 'lot' : 'none'); closeSubpage();
   };
   const validateQr = () => {
-    acceptQrCode(form.qrCode);
+    return acceptQrCode(form.qrCode);
   };
 
   const readQrFromGallery = async () => {
@@ -479,6 +488,8 @@ export default function AddPartScreen({
       setPage('hayon-types');
       return;
     }
+    const schemaError = keepDraft ? '' : validateCustomFields(customFields, form.customFields, existingPart?.customFields);
+    if (schemaError) { Alert.alert('Verifică rubricile', schemaError); return; }
     if (!partName) {
       Alert.alert('Atenție', 'Completează denumirea piesei.');
       return;
@@ -626,10 +637,10 @@ export default function AddPartScreen({
 
     const newPart = {
       ...cleanCodes(form),
-      oemCode: specialSchema?.noOem ? existingPart?.oemCode || '' : codesOf(form.oemCodes).join(', '),
-      ...(specialSchema?.noOem ? { oemCodes: existingPart?.oemCodes || [] } : {}),
-      producerCode: specialSchema?.noProducer ? existingPart?.producerCode || '' : codesOf(form.producerCodes).join(', '),
-      ...(specialSchema?.noProducer ? { producerCodes: existingPart?.producerCodes || [] } : {}),
+      oemCode: hideGeneralCodes ? existingPart?.oemCode || '' : codesOf(form.oemCodes).join(', '),
+      ...(hideGeneralCodes ? { oemCodes: existingPart?.oemCodes || [] } : {}),
+      producerCode: hideGeneralCodes ? existingPart?.producerCode || '' : codesOf(form.producerCodes).join(', '),
+      ...(hideGeneralCodes ? { producerCodes: existingPart?.producerCodes || [] } : {}),
       categoryName: mainCategories.find(item => item.id === category)?.label || existingPart?.categoryName,
       baraFata: bumper,
       compatibleYears: form.compatibleYears,
@@ -717,16 +728,12 @@ export default function AddPartScreen({
       );
     }
   };
-  const qrInput = <QrInput label="Introdu codul QR" value={form.qrCode} onChangeText={value => update('qrCode', value)} />;
-  const qrFields = <>
+  const qrInput = <QrInput label="Introdu codul QR" value={form.qrCode} onChangeText={value => update('qrCode', value)} onConfirm={acceptQrCode} />;
+  const qrFields = <View style={{ flexDirection: 'row', alignItems: 'center' }}>
     {qrInput}
-    <View style={styles.buttonRow}>
-      <ActionButton label="Scanează cu camera" onPress={() => setQrScannerVisible(true)} />
-      <ActionButton label="Citește din galerie" onPress={readQrFromGallery} />
-    </View>
-    <ActionButton label="✓ Confirmă codul QR" onPress={validateQr} />
-    {qrValidated && <Text style={styles.validQr}>✓ Cod confirmat: {form.qrCode}</Text>}
-  </>;
+    <IconButton label="✓ Confirmă codul QR" icon="check" onPress={validateQr} />
+    {qrValidated && <Text style={{ color: theme.success }}>Confirmat</Text>}
+  </View>;
   const compactQrFields = <Section title="Cod QR ansamblu" action={qrValidated ? <Text style={{ color: theme.success }}>Confirmat</Text> : null}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
       {qrInput}
@@ -758,7 +765,7 @@ export default function AddPartScreen({
       value={isFrontBumper ? { ...form.baraFata, ...identificationPatch(form) } : specialValue}
       identification={isFrontBumper ? undefined : {
         title: `Identificare ${specialName.toLocaleLowerCase('ro')}`,
-        data: form, onChange: changeIdentification, showPaint,
+        data: form, onChange: changeIdentification, showPaint, hideOem: hideGeneralCodes, hideProducer: hideGeneralCodes,
       }}
       photos={photos}
       stockParts={stockParts}
@@ -780,6 +787,7 @@ export default function AddPartScreen({
       observations={form.observations}
       onObservationsChange={value => update('observations', value)}
       onSaveAssembly={() => savePart(false, true)}
+      parentLocation={independentWindow ? locationFields : null}
       assemblyRequiredFields={isFrontAssembly ? <>
         {compactQrFields}
         <Section title="Locația ansamblului">{locationFields}</Section>
@@ -787,11 +795,11 @@ export default function AddPartScreen({
       saving={isSaving}
       assembly={{ ...assemblyEditor, changePackagePrice: (price, currency) => setForm(current => ({ ...current, price, currency })), changePackageCurrency: value => update('currency', value) }}
       donorCars={donorCars}
-      beforeSave={isAssemblyChild ? <><PhotoManager photos={photos} parentPhotos={assemblyPhotos} onChange={setPhotos} />{assemblyPairControl}</> : null}
+      beforeSave={isAssemblyChild ? <>{customEditor()}<PhotoManager association={isAssemblyChild} photos={photos} parentPhotos={assemblyPhotos} onChange={setPhotos} />{assemblyPairControl}</> : isFrontAssembly ? customEditor() : null}
     />
     {(isFrontAssembly || isHayonAssembly) && <AssemblyEditor editor={assemblyEditor} renderPart={(part, seed, close, save, pairControl) =>
       <AddPartScreen assemblyPairControl={pairControl} assemblyPhotos={photos} mode="assembly-child" existingPart={part} seed={seed} goBack={close} onSavePartToStock={save}
-        lots={lots} donorCars={donorCars} stockParts={stockParts} usedQrParts={usedQrParts} legacyQr={legacyQr} />} />}
+        lots={lots} donorCars={donorCars} stockParts={stockParts} formSchema={formSchema} usedQrParts={usedQrParts} legacyQr={legacyQr} />} />}
     {qrScanner}
     </>;
   }
@@ -805,7 +813,7 @@ export default function AddPartScreen({
     </>;
   }
   if (page === 'subcategories') {
-    return <CaroserieExterior
+    return <CaroserieExterior overrides={categoryOverrides}
       key={category}
       category={category}
       categoryName={mainCategories.find(item => item.id === category)?.label || existingPart?.categoryName}
@@ -830,13 +838,13 @@ export default function AddPartScreen({
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
-        <Section title={isHayonAssembly ? '1. Fotografii' : '1. Fotografii și cod QR'}>
+        <Section>
           {mode === 'add' && lastPart ? <ActionButton label="Folosește datele ultimei piese" onPress={reuseLastPart} /> : null}
-          <PhotoManager photos={photos} parentPhotos={assemblyPhotos} onChange={setPhotos} />
+          <PhotoManager association={isAssemblyChild} photos={photos} parentPhotos={assemblyPhotos} onChange={setPhotos} qrActions={!isAssemblyChild ? { scan: () => setQrScannerVisible(true), gallery: readQrFromGallery } : undefined} />
 
 
 
-          {!isHayonAssembly && qrFields}
+          {qrFields}
           {handleBatch && managedParts.length > 1 && <>
             <Text style={styles.label}>Primul QR · {managedParts[0].slot}</Text>
             {managedParts.slice(1).map(item => <View key={item.id}>
@@ -848,9 +856,8 @@ export default function AddPartScreen({
             </View>)}
           </>}
         </Section>
-        {isHayonAssembly && compactQrFields}
 
-        <Section title="2. Proveniență">
+        <Section>
           <View style={styles.choiceRow}>
             <Choice
               label="Fără asociere"
@@ -959,7 +966,7 @@ export default function AddPartScreen({
 
         </Section>
 
-        <Section title="3. Categoria principală" action={
+        <Section action={
           <IconButton label="Adaugă categorie" icon="add" onPress={() => setCategoryDialogOpen(true)} />
         }>
           <View style={styles.categoryGrid}>
@@ -976,11 +983,11 @@ export default function AddPartScreen({
         </Section>
 
         {category ? (
-          <Section title="4. Datele piesei">
+          <Section>
             {selectedSubcategory?.id !== 'bara_fata' && <VehicleFields make={form.carMake} model={form.carModel}
               onChange={(carMake, carModel) => changeIdentification({ carMake, carModel })} />}
             {(selectedSubcategory?.id === 'bara_fata' ? visibleFields : [...visibleFields, ['Cod producător', 'producerCode']]).filter(([, key]) =>
-              !['carMake', 'carModel', 'position'].includes(key) && (key !== 'colorCode' || showPaint) && (key !== 'oemCode' || !specialSchema?.noOem) && (key !== 'producerCode' || !specialSchema?.noProducer)).map(([label, key]) => (
+              !['carMake', 'carModel', 'position'].includes(key) && (key !== 'colorCode' || showPaint) && (key !== 'oemCode' || !hideGeneralCodes) && (key !== 'producerCode' || !hideGeneralCodes)).map(([label, key]) => (
               ['oemCode', 'producerCode'].includes(key) ? <CodeList key={key} label={label}
                 values={form[key + 's'] || codesOf(form[key])}
                 onChange={values => changeIdentification({ [key + 's']: values })}
@@ -1016,13 +1023,11 @@ export default function AddPartScreen({
           </Section>
         ) : null}
 
-        {isTrim && <Section title="Tip constructiv">
+        {isTrim && <Section>
           <BodyworkTypeField value={form.bodyworkType} onChange={value => update('bodyworkType', value)} />
         </Section>}
-        <Section title="5. Locația piesei">
-          {locationFields}
-        </Section>
-        <Section title="6. Stare și verificare">
+        {!independentWindow && <Section>{locationFields}</Section>}
+        <Section>
           <Text style={styles.label}>Starea piesei</Text>
 
           <View style={styles.choiceRow}>
@@ -1060,30 +1065,23 @@ export default function AddPartScreen({
           </View>
         </Section>
 
-        <Section title="7. Preț">
-          <Field
-            label="Cantitate în stoc"
-            persistentLabel="Cantitate"
-            value={form.quantity}
-            onChangeText={value => { if (!isEdit && !isAssemblyChild && specialId !== 'fata_completa' && !isHayonAssembly && !specialSchema?.managedPositions) update('quantity', value); }}
-            keyboardType="number-pad"
-            placeholder="1"
-          />
-
-          {(specialId === 'fata_completa' || isHayonAssembly) && <Field label="Cost achiziție ansamblu (RON)" value={form.assemblyCost}
+        <Section>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <View style={{ flex: 1 }}><Field label={`Preț de vânzare (${form.currency || 'RON'})`} value={form.price}
+              onChangeText={value => update('price', value)} keyboardType="decimal-pad" /></View>
+            {form.currency === 'GBP' && <Text>GBP</Text>}
+            {[['EUR', '€'], ['RON', 'Lei']].map(([currency, label]) => <Button key={currency} title={label}
+              color={(form.currency || 'RON') === currency ? theme.anthracite : undefined} onPress={() => update('currency', currency)} />)}
+            <View style={{ flex: 1 }}><Field label="Cantitate" value={form.quantity}
+              editable={!isEdit && !isAssemblyChild && specialId !== 'fata_completa' && !isHayonAssembly && !specialSchema?.managedPositions}
+              onChangeText={value => update('quantity', value)} keyboardType="number-pad" /></View>
+          </View>
+          {(specialId === 'fata_completa' || isHayonAssembly && !independentWindow) && <Field label="Cost achiziție ansamblu (RON)" value={form.assemblyCost}
             onChangeText={value => update('assemblyCost', value)} keyboardType="decimal-pad" />}
-          <Field
-            label={`Preț de vânzare (${form.currency || 'RON'})`}
-            value={form.price}
-            onChangeText={value => update('price', value)}
-            keyboardType="decimal-pad"
-            placeholder="0,00"
-          />
-
 
         </Section>
 
-        <Section title="8. Observații generale">
+        <Section>
           <Field
             label="Observații suplimentare"
             value={form.observations}
@@ -1093,6 +1091,7 @@ export default function AddPartScreen({
           />
         </Section>
 
+        {customEditor()}
         {assemblyPairControl}
         {isDraft && <ActionButton label="Salvează ciorna" onPress={() => savePart(true)} />}
         <TouchableOpacity
@@ -1139,9 +1138,9 @@ function Section({ title, action, children }) {
   return (
     <View style={styles.section}>
       {action ? <View style={styles.sectionHeading}>
-        <Text style={[styles.sectionTitle, styles.headingWithAction]}>{title}</Text>
+        {title && <Text style={[styles.sectionTitle, styles.headingWithAction]}>{title}</Text>}
         {action}
-      </View> : <Text style={styles.sectionTitle}>{title}</Text>}
+      </View> : title ? <Text style={styles.sectionTitle}>{title}</Text> : null}
       {children}
     </View>
   );

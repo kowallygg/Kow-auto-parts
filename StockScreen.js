@@ -17,7 +17,7 @@ const stockFields = [
   ['year', 'An'], ['engine', 'Motorizare'], ['engineCode', 'Cod motor'], ['colorCode', 'Cod culoare'],
   ...sharedFilters, ['position', 'Poziție'], ['facelift', 'Facelift / Non-Facelift'], ['status', 'Stare ansamblu'],
   ['locationType', 'Locație'], ...shelfFields.map(([key, label]) =>
-    [key, label, values => !values.locationType || shelfLocation(values.locationType)]),
+    [key, label, values => !values.locationType || [].concat(values.locationType).some(shelfLocation)]),
   ...amountFilters,
 ];
 
@@ -53,9 +53,9 @@ export default function StockScreen({ stockParts = [], onOpenPart, scopeLabel, a
       locationType: pick(filterParts.map(part => part.locationType || part.location), 'locationType'),
     };
   };
-  const filterActive = Object.values(filters).some(Boolean);
-  const visible = stockParts.filter((part, index) => (showAccessoryRows || !part.componentSource || !!query.trim() || filterActive) &&
+  const results = filters => stockParts.filter((part, index) => (showAccessoryRows || !part.componentSource || !!query.trim() || Object.values(filters).some(value => Array.isArray(value) ? value.length : !!value)) &&
     matchesPart({ ...part, location: locationFor(part) }, query) && matchesStockFilters(filterParts[index], filters));
+  const visible = results(filters);
   const { values, quantity } = stockSummary(visible);
   return <PageScroll contentContainerStyle={{ backgroundColor: theme.background, paddingHorizontal: 8, gap: 8, paddingBottom: 9 }}>
     {!!scopeLabel && <Text style={{ fontWeight: '800' }}>{scopeLabel}</Text>}
@@ -64,7 +64,7 @@ export default function StockScreen({ stockParts = [], onOpenPart, scopeLabel, a
       autoCorrect={false} autoCapitalize="none" returnKeyType="search" search /></View>
       <Button title="Filtre" icon="filter" onPress={() => setShowFilters(!showFilters)} />
     </View>
-    {showFilters && <InventoryFilterPanel value={filters} fields={fields} optionsFor={optionsFor} vehicleRecords={stockParts}
+    {showFilters && <InventoryFilterPanel value={filters} fields={fields} optionsFor={optionsFor} vehicleRecords={stockParts} count={value => results(value).length}
       onClose={() => setShowFilters(false)} onApply={value => { setFilters(value); setShowFilters(false); }} />}
     <ActiveFilters value={filters} fields={fields} options={optionsFor(filters)} onChange={setFilters} />
     {catalog && <Button title={catalogOpen ? 'Ascunde categoriile' : 'Categorii în stoc'} onPress={() => setCatalogOpen(!catalogOpen)} />}

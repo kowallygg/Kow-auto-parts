@@ -1,4 +1,5 @@
 export function isEquipmentActive(item, data) {
+  if (!item || typeof item !== 'object') return false;
   if (item.slot && Array.isArray(data.activeSlots) && !data.activeSlots.includes(item.slot)) return false;
   const rule = item.when;
   if (!rule) return true;
@@ -8,7 +9,7 @@ export function isEquipmentActive(item, data) {
 }
 
 export const bodyworkEquipment = data => data?.state === 'Goală' ? [] :
-  (data?.components || []).filter(item => isEquipmentActive(item, data));
+  (Array.isArray(data?.components) ? data.components : []).filter(item => isEquipmentActive(item, data));
 
 export function enabledLabels(flags) {
   return Object.entries(flags || {}).filter(([, enabled]) => enabled === true).map(([label]) => label);
@@ -21,8 +22,8 @@ export function bodyworkDetails(data) {
   return [
     ...Object.entries(data.fields || {}).filter(([, value]) => value),
     ...visible.map(label => [label, 'Da']),
-    ...(data.years?.length ? [['Ani compatibili', data.years.join(', ')]] : []),
-    ...(data.compatibilities || []).filter(item => item.make && item.model).map(item => ['Compatibilitate', `${item.make} ${item.model}`]),
+    ...(Array.isArray(data.years) && data.years.length ? [['Ani compatibili', data.years.join(', ')]] : []),
+    ...(Array.isArray(data.compatibilities) ? data.compatibilities : []).filter(item => item?.make && item?.model).map(item => ['Compatibilitate', `${item.make} ${item.model}`]),
   ];
 }
 

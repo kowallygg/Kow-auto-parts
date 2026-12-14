@@ -18,3 +18,5 @@ export const partPositions = [
 ];
 
 export const positionsOf = value => Array.isArray(value) ? value : String(value || '').split(',').map(position => position.trim()).filter(Boolean);
+
+export const hideGeneralBodyCodes = id => ['capota', 'aripa_fata', 'aripa_spate', 'usa', 'portbagaj', 'fata_completa'].includes(id);

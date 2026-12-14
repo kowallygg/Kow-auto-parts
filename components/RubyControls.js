@@ -20,9 +20,9 @@ export function RubyButton({ label, onPress, art, icon, tone = 'silver', style, 
       <MetalSurface tone={tone} />
       <SurfaceTone.Provider value={tone === 'silver' ? 'light' : 'dark'}>
       <View style={[foreground, { flexDirection: !small || horizontal ? 'row' : 'column', justifyContent: 'center',
-        alignItems: 'center', maxWidth: '100%', gap: 5 }]}>
-      {art ? <PartArt id={art} width={small ? 70 : 104} height={small ? 48 : 62} /> : <Icon name={icon || 'box'} color={ink} />}
-      <Text style={{ color: ink, fontSize: small ? 12 : 18, fontWeight: '800', textAlign: 'center', flexShrink: 1 }}>{label}</Text>
+        alignItems: 'center', maxWidth: '100%', gap: 5, ...(square ? { width: '100%', flex: 1 } : {}) }]}>
+      {art ? <PartArt id={art} flush={square} width={square ? '99%' : small ? 70 : 104} height={square ? '73%' : small ? 48 : 62} /> : <Icon name={icon || 'box'} color={ink} />}
+      <Text numberOfLines={square ? 2 : undefined} style={{ color: ink, fontSize: small ? 12 : 18, fontWeight: '800', textAlign: 'center', flexShrink: 1 }}>{label}</Text>
       {count != null && <Text style={{ color: ink, fontSize: 10 }}>{count} buc.</Text>}
       </View>
       </SurfaceTone.Provider>

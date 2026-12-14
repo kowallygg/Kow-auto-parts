@@ -120,10 +120,11 @@ export function putHandleParts(state, parts, options) {
 }
 
 export function unitsOf(part) {
-  if (Array.isArray(part.units)) return part.units.map(unit => ({
-    ...unit, components: unitAssemblyStatus(part, unit) === EMPTY ? []
-      : part.bodywork ? unit.components.filter(item => isEquipmentActive(item, part.bodywork)) : unit.components,
-  }));
+  if (Array.isArray(part.units)) return part.units.filter(unit => unit && typeof unit === 'object').map(unit => {
+    const components = Array.isArray(unit.components) ? unit.components.filter(Boolean) : [];
+    return { ...unit, components: unitAssemblyStatus(part, unit) === EMPTY ? []
+      : part.bodywork ? components.filter(item => isEquipmentActive(item, part.bodywork)) : components };
+  });
   return Array.from({ length: Number(part.quantity ?? 1) || 0 }, (_, index) => ({
     id: `${part.id}/${index + 1}`,
     label: `Unitatea ${index + 1}`,

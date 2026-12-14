@@ -19,6 +19,8 @@
       }
     },
     "plugins": [
+      ["expo-local-authentication", { "faceIDPermission": "Permite deblocarea KOW AUTO PARTS cu Face ID." }],
+      "expo-secure-store",
       [
         "expo-image-picker",
         {

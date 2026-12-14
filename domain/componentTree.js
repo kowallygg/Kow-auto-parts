@@ -1,4 +1,5 @@
-export const flattenComponents = items => (items || []).flatMap(item => [item, ...flattenComponents(item.components)]);
+export const flattenComponents = items => (Array.isArray(items) ? items : []).flatMap(item =>
+  item && typeof item === 'object' ? [item, ...flattenComponents(item.components)] : []);
 
 export function findComponent(items, id, parent = null) {
   for (const item of items || []) {

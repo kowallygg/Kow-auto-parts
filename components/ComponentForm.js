@@ -13,9 +13,8 @@ export function CodeList({ label = 'Cod', values = [], onChange, entries, entryL
   const setCode = (index, text) => onChange(rows.map((old, i) => i === index ? text : old));
   return <View style={{ gap: 2 }}>
     {rows.map((value, index) => <View key={index} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 3 }}>
-      {number && <Text style={{ width: 42, paddingTop: 13 }}>{index === 0 ? number : ''}</Text>}
       <View style={{ flex: 1 }}>
-        <SmartInput label={label} value={value} catalog="part-code" entries={entries} entryLabel={entryLabel}
+        <SmartInput accessibilityLabel={label} label={number ? 'Cod dotare ' + number : label} value={value} catalog="part-code" entries={entries} entryLabel={entryLabel}
           onChangeText={text => setCode(index, text)} autoCapitalize="none" />
       </View>
       {index === 0 && <IconButton label="Adaugă cod" icon="add" color={theme.black} onPress={() => onChange([...rows, ''])} />}
@@ -67,7 +66,7 @@ export default function ComponentForm({ item, onChange, onRemove, parentPhotos, 
 }
 
 export function EquipmentFrame({ active, children }) {
-  return <View style={active ? { borderWidth: 1, borderColor: theme.border, borderRadius: 9, paddingHorizontal: 5 } : undefined}>
+  return <View>
     {children}
   </View>;
 }

@@ -38,6 +38,12 @@ function fixture(snapshot) {
   };
   const external = {
     react: React,
+    'expo-constants': { __esModule: true, default: {} },
+    'base64-js': require('base64-js'),
+    fflate: require('fflate'),
+    '@noble/ciphers/aes': require('@noble/ciphers/aes'),
+    '@noble/hashes/sha256': require('@noble/hashes/sha256'),
+    '@noble/hashes/pbkdf2': require('@noble/hashes/pbkdf2'),
     'react-native': new Proxy({ Alert: { alert: (...args) => alerts.push(args) },
       Keyboard: { dismiss: () => dismissKeyboard() }, BackHandler: { addEventListener: (_event, handler) => { back = handler; return { remove() {} }; }, exitApp() {} } }, { get: (target, key) => target[key] || native[key] }),
     'react-native-svg': { __esModule: true, default: 'Svg', Path: 'Path', Circle: 'Circle', Rect: 'Rect', Defs: 'Defs', LinearGradient: 'LinearGradient', Stop: 'Stop' },
@@ -426,7 +432,7 @@ test('modelele sunt memorate pe marcă, resetate la schimbare și restaurate la 
   assert.ok(!JSON.parse(env.values.get('@kow_catalog_vehicle-pairs')).some(item => item.value === 'Neasociat'));
 });
 
-test('categorii din Acasă deschid stocul scoped, iar Rapoarte rămâne provizoriu', async () => {
+test('categorii din Acasă deschid stocul scoped, iar Rapoarte deschide secțiunea financiară', async () => {
   const env = fixture();
   const items = [
     { id: 'B1', partName: 'Bară eligibilă', qrCode: 'B1', category: 'caroserie', subcategory: 'bara_fata', quantity: 3, price: '10 RON' },
@@ -448,7 +454,7 @@ test('categorii din Acasă deschid stocul scoped, iar Rapoarte rămâne provizor
   await act(async () => env.back());
   await act(async () => env.back());
   await press(screen, 'Rapoarte', 'Pressable');
-  assert.ok(screen.root.findAllByType('Text').some(node => text(node) === 'În dezvoltare'));
+  assert.ok(screen.root.findAllByType('Text').some(node => text(node) === 'GENERAL'));
 });
 
 test('Enter focalizează Raft → Coloană → Nivel și apoi închide tastatura', async () => {
@@ -587,7 +593,7 @@ test('R9 verifică identificarea, redeschiderea, salvarea și editarea tuturor s
       assert.ok(hasText(screen, item.name));
       assert.ok(hasText(screen, `Identificare ${item.name.toLocaleLowerCase('ro')}`));
       const labels = screen.root.findAllByType('TextInput').map(node => node.props.accessibilityLabel);
-      for (const label of ['Marcă', 'Model', ...(item.id === 'fata_completa' ? [] : ['Cod OEM', 'Cod producător'])]) {
+      for (const label of ['Marcă', 'Model', ...(['fata_completa', 'capota', 'aripa_fata', 'aripa_spate', 'usa', 'portbagaj'].includes(item.id) ? [] : ['Cod OEM', 'Cod producător'])]) {
         assert.equal(labels.filter(value => value === label).length, 1, `${item.id} – ${label}`);
       }
       const simple = ['geamuri', 'oglinzi', 'fata_completa', 'maner', 'ornament', 'bandou'].includes(item.id);
@@ -927,7 +933,7 @@ test('R11 Faruri sincronizează Set complet și păstrează un singur rând de a
   assert.equal(controls('+ Adaugă exemplar').length, 1);
   await press(screen, '✓ Salvează datele și continuă', 'Pressable');
   assert.ok(screen.root.findAllByType('Text').some(node => text(node) === 'Stânga, Dreapta'));
-  assert.ok(screen.root.findAllByType('Text').some(node => text(node) === 'Cantitate'));
+  assert.ok(screen.root.findAllByType('TextInput').some(node => node.props.accessibilityLabel === 'Cantitate'));
 });
 
 test('R11 Stopuri păstrează trei din patru poziții și salvează coduri și fotografii pe poziție', async () => {
@@ -1022,7 +1028,8 @@ test('R12 Față completă păstrează draftul și salvează direct componentele
     assert.equal(input('Cod vopsea'), 'R55');
     assert.equal(year('An fabricație').props.value, '2005');
     assert.deepEqual(year('Ani compatibili').props.value, ['2004', '2005', '2007']);
-    await change(screen, 'Cod OEM', `OEM ${label}`);
+    if (label === 'Bară față') await change(screen, 'Cod OEM', `OEM ${label}`);
+    else assert.equal(screen.root.findAllByType('TextInput').some(node => node.props.accessibilityLabel === 'Cod OEM'), false);
     await press(screen, '✓ Salvează datele și continuă', 'Pressable');
     assert.equal(screen.root.findAllByType('Pressable').find(node => node.props.accessibilityLabel === label).props.accessibilityHint, 'Disponibilă');
     assert.equal(env.snapshot().stock.length, 0);
@@ -1082,7 +1089,7 @@ test('R13 Home golește căutarea prin X și la navigare, iar Stoc restrânge BM
   const data = [
     { id: 'BMW-FAR', qrCode: 'BMW-FAR', subcategory: 'faruri', partName: 'Far BMW', carMake: 'BMW', bodywork: { flags: { Facelift: true } } },
     { id: 'BMW-STOP', qrCode: 'BMW-STOP', subcategory: 'stopuri', partName: 'Stop BMW', carMake: 'BMW' },
-    ...Array.from({ length: 6 }, (_, index) => ({ id: 'A' + index, partName: 'Aripă ' + index, subcategory: 'aripa_fata' })),
+    ...Array.from({ length: 6 }, (_, index) => ({ id: 'A' + index, partName: 'Aripă ' + index, subcategory: 'aripa_fata', bodywork: { components: [null], compatibilities: [null] } })),
   ].map(item => ({ ...item, category: 'caroserie', quantity: 1 }));
   env.values.set('@kow_stock_parts', JSON.stringify(data));
   const App = env.load('App.js').default;
@@ -1104,11 +1111,14 @@ test('R13 Home golește căutarea prin X și la navigare, iar Stoc restrânge BM
   await change(screen, 'Caută în stoc', 'BMW', 2);
   assert.ok(hasText('Rezultate: 1'));
   await press(screen, 'Filtre', 'Pressable');
-  await change(screen, 'Marcă', 'BMW');
+  await press(screen, 'Marcă', 'Pressable');
+  await press(screen, 'BMW', 'Pressable');
   await press(screen, 'Aplică', 'Pressable');
   assert.ok(hasText('× Marcă: BMW'));
   await press(screen, 'Filtre', 'Pressable');
   await press(screen, 'Resetează', 'Pressable');
+  assert.ok(hasText('× Marcă: BMW'));
+  await press(screen, 'Aplică', 'Pressable');
   assert.ok(!hasText('× Marcă: BMW'));
   await act(async () => env.back());
   await act(async () => env.back());
@@ -1122,6 +1132,7 @@ test('R13 Vânzări sincronizează gestul cu taburile și păstrează filtrul la
   let screen;
   await act(async () => { screen = render(React.createElement(SalesScreen, { sales: [], onOpenSale() {} })); });
   await press(screen, 'Filtre', 'Pressable');
+  await press(screen, 'Nume client', 'Pressable');
   await change(screen, 'Nume client', 'Ana');
   await press(screen, 'Aplică', 'Pressable');
   const pager = screen.root.findAllByType('ScrollView').find(node => node.props.pagingEnabled);
@@ -1328,10 +1339,11 @@ test('R15 deschide și salvează toate cele șase formulare, apoi redeschide tip
     await press(screen, 'Facelift', 'Pressable');
     await press(screen, 'Non-Facelift', 'Pressable');
     if (type.items) await press(screen, type.items[0], 'Pressable');
+    if (id === 'independenta') await press(screen, 'Depozit', 'Pressable');
     await press(screen, '✓ Salvează datele și continuă', 'Pressable');
     await change(screen, 'Introdu codul QR', String(5100 + index));
     await press(screen, '✓ Confirmă codul QR', 'Pressable');
-    await press(screen, 'Depozit', 'Pressable');
+    if (id !== 'independenta') await press(screen, 'Depozit', 'Pressable');
     await press(screen, '✓ Salvează piesa în stoc', 'Pressable');
     assert.equal(saved?.hayonType, id, type.name);
     assert.equal(saved.qrCode, 'KOW-' + (5100 + index));
@@ -1369,7 +1381,7 @@ test('R15 setul complet creează două uși distincte și ascunde accesoriile de
   assert.equal(copy.props.accessibilityState.checked, false);
   assert.equal(controls('Geam ușă').length, 1);
   await press(screen, 'Geam ușă', 'Pressable');
-  await change(screen, 'Cod OEM', 'DOOR-L', 1);
+  await change(screen, 'Cod', 'DOOR-L');
   await press(screen, 'Cu geamuri', 'Pressable', 1);
   await press(screen, 'Fără geamuri', 'Pressable');
   assert.equal(controls('Geam ușă').length, 0);
@@ -1384,7 +1396,8 @@ test('R15 setul complet creează două uși distincte și ascunde accesoriile de
   assert.equal(new Set(stock.map(item => item.id)).size, 3);
   const left = stock.find(item => item.hayonSlot === 'usa_stanga');
   const right = stock.find(item => item.hayonSlot === 'usa_dreapta');
-  assert.equal(left.oemCode, 'DOOR-L');
+  assert.equal(left.oemCode, '');
+  assert.deepEqual(left.bodywork.components[0].codes, ['DOOR-L']);
   assert.equal(left.bodywork.fields.Geamuri, 'Fără geamuri');
   assert.equal(left.bodywork.components[0].name, 'Geam ușă');
   assert.equal(right.bodywork.fields.Geamuri, 'Cu geamuri');
@@ -1411,7 +1424,7 @@ test('R15 confirmarea QR normalizează inclusiv scanarea din cameră și galerie
   assert.equal(qr().props.value, '99999999');
   assert.ok(screen.root.findAllByType('Text').some(node => text(node) === 'Confirmat'));
   assert.ok(!screen.root.findAllByType('TextInput').some(node => node.props.accessibilityLabel === 'Cod producător'));
-  const types = ['Depozit', 'Afară', 'Pe mașină', 'Altă zonă', 'Curte'];
+  const types = ['Depozit', 'Afară', 'Pe mașină', 'Altă zonă'];
   await press(screen, 'Afară', 'Pressable');
   for (const type of types) {
     const button = screen.root.findAllByType('Pressable').find(node => node.props.accessibilityLabel === type);
@@ -1429,7 +1442,8 @@ test('R15 separă drafturile tipurilor de hayon și păstrează inventarul după
   await press(screen, 'Hayon cu lunetă independentă', 'Pressable');
   await press(screen, 'Lunetă independentă', 'Pressable');
   await press(screen, 'Adaugă piesă nouă', 'Pressable');
-  await change(screen, 'Cod OEM', 'LUNETA-R15', 1);
+  await press(screen, 'Broască lunetă', 'Pressable');
+  await change(screen, 'Cod', 'LUNETA-R15');
   await press(screen, '✓ Salvează datele și continuă', 'Pressable', 1);
   await press(screen, 'Înapoi', 'Pressable');
   await press(screen, 'Hayon divizat orizontal', 'Pressable');
@@ -1437,15 +1451,15 @@ test('R15 separă drafturile tipurilor de hayon și păstrează inventarul după
   await press(screen, 'Înapoi', 'Pressable');
   await press(screen, 'Hayon cu lunetă independentă', 'Pressable');
   assert.ok(screen.root.findAllByType('Pressable').some(node => node.props.accessibilityLabel?.startsWith('Lunetă independentă ·')));
+  await press(screen, 'Depozit', 'Pressable');
   await press(screen, '✓ Salvează datele și continuă', 'Pressable');
   await change(screen, 'Introdu codul QR', '5230');
   await press(screen, '✓ Confirmă codul QR', 'Pressable');
-  await press(screen, 'Depozit', 'Pressable');
   await press(screen, '✓ Salvează piesa în stoc', 'Pressable');
   await act(async () => screen.update(React.createElement(App, { key: 'restart' })));
   await change(screen, 'Caută în stoc…', 'LUNETA-R15');
   assert.ok(screen.root.findAllByType('Text').some(node => text(node) === 'Lunetă independentă'));
-  assert.equal(env.snapshot().stock.find(item => item.oemCode === 'LUNETA-R15').assemblyParentId, 'KOW-5230');
+  assert.equal(env.snapshot().stock.find(item => item.bodywork?.components?.some(row => row.codes?.includes('LUNETA-R15'))).assemblyParentId, 'KOW-5230');
 });
 
 test('R15 redenumește Trim, păstrează ID-ul vechi și memorează un tip personalizat', async () => {

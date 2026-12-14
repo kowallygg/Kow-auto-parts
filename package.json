@@ -10,16 +10,25 @@
     "test": "node --test tests/*.test.*"
   },
   "dependencies": {
+    "@noble/ciphers": "1.2.1",
+    "@noble/hashes": "1.7.1",
     "@react-native-async-storage/async-storage": "1.23.1",
+    "base64-js": "1.5.1",
     "expo": "~51.0.0",
     "expo-camera": "~15.0.16",
     "expo-constants": "~16.0.2",
+    "expo-crypto": "13.0.2",
+    "expo-document-picker": "12.0.2",
     "expo-file-system": "~17.0.1",
     "expo-font": "~12.0.10",
     "expo-image-picker": "~15.1.0",
     "expo-keep-awake": "~13.0.2",
+    "expo-local-authentication": "14.0.1",
+    "expo-network": "6.0.1",
+    "expo-secure-store": "13.0.2",
     "expo-sharing": "~12.0.1",
     "expo-sqlite": "~14.0.6",
+    "fflate": "0.8.2",
     "react": "18.2.0",
     "react-native": "0.74.5",
     "react-native-share": "11.1.0",
@@ -27,9 +36,9 @@
   },
   "devDependencies": {
     "@babel/core": "^7.20.0",
-    "react-test-renderer": "18.2.0",
+    "@babel/plugin-transform-modules-commonjs": "^7.24.0",
     "@babel/plugin-transform-react-jsx": "^7.24.0",
-    "@babel/plugin-transform-modules-commonjs": "^7.24.0"
+    "react-test-renderer": "18.2.0"
   },
   "private": true,
   "type": "module"

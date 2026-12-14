@@ -1,7 +1,7 @@
 const list = text => text.split('; ');
 const finishes = ['Facelift', 'Non-Facelift'];
 const standard = [...finishes, 'Deschidere electrică', 'Soft Close', 'Cameră marșarier', 'Eleron integrat'];
-const glass = ['Lunetă încălzită', 'Lunetă fumurie', 'Ștergător lunetă'];
+const glass = ['Lunetă fumurie', 'Ștergător lunetă'];
 const sedan = list('Broască portbagaj; Buton deschidere portbagaj; Modul iluminare număr; Cameră marșarier; Motor Soft Close; Amortizoare portbagaj; Balamale portbagaj; Instalație electrică; Capitonaj interior portbagaj; Ornament exterior portbagaj; Eleron; Stopuri montate pe portbagaj; Butuc cheie');
 const hatch = list('Broască portbagaj; Buton deschidere portbagaj; Modul iluminare număr; Cameră marșarier; Motor Soft Close; Amortizoare hayon; Amortizoare electrice hayon; Balamale hayon; Instalație electrică; Capitonaj interior hayon; Ornament exterior hayon; Eleron; Stopuri montate pe hayon; Butuc cheie');
 const rearWindow = list('Lunetă; Motor ștergător lunetă; Braț ștergător lunetă; Lampă frână centrală; Modul antenă lunetă');

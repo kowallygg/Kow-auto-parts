@@ -1,3 +1,4 @@
+import { categoryTree } from '../../domain/categoryAdmin';
 import PageScroll from '../../components/PageScroll';
 import { Button, Text, TextInput, TouchableOpacity, View } from '../../components/Chrome';
 import { theme } from '../../config/theme';
@@ -12,6 +13,8 @@ import { fold } from '../../domain/inventory';
 
 const STORAGE_KEY = '@kow_caroserie_subcategorii';
 
+const noOverrides = [];
+
 export default function CaroserieExterior({
   onSelectSubcategory,
   goBack,
@@ -20,8 +23,9 @@ export default function CaroserieExterior({
   browseParts,
   onBrowseAll,
   embedded,
+  overrides = noOverrides,
 }) {
-  const defaults = category === 'caroserie' ? bodyworkSubcategories : [];
+  const defaults = categoryTree(overrides, category);
   const key = category === 'caroserie' ? STORAGE_KEY : `${STORAGE_KEY}_${category}`;
   const [subcategories, setSubcategories] = useState(defaults);
 
@@ -29,7 +33,7 @@ export default function CaroserieExterior({
 
   useEffect(() => {
     loadSubcategories();
-  }, []);
+  }, [category, overrides]);
 
   const loadSubcategories = async () => {
     try {
@@ -43,7 +47,7 @@ export default function CaroserieExterior({
           ...custom.filter(item => !['spoiler', 'element caroserie', 'trim'].includes(fold(item.name))),
 
         ]);
-      }
+      } else setSubcategories(defaults);
     } catch (error) {
       console.log('Eroare la încărcarea subcategoriilor:', error);
     }
