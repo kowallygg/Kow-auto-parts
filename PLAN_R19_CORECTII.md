@@ -18,14 +18,14 @@ Funcție separată în Administrare stoc, destinată inclusiv finalului testelor
 
 ## 6. Pictograme subcategorii
 Capotă și Ușă: piesa complet vizibilă, inclusiv rama geamului ușii, centrată, fără tăiere sau deformare. Păstrează cardurile pătrate și stilul existent. Regulă universală de afișare contain, nu crop.
-Portbagaj/Hayon: utilizatorul a aprobat a doua variantă vizuală generată în conversație, cu toate cele șase pictograme realiste 3D gri metalizat, stopuri roșii unde există, vedere din spate. Păstrează designul aprobat:
+Portbagaj/Hayon: utilizatorul a aprobat pictogramele 3D din conversație, în stilul pictogramelor de subcategorii, gri metalizat, cu stopuri roșii unde există și fără fundal. Păstrăm cinci pictograme din varianta inițială și înlocuim exclusiv hayonul fără lunetă cu varianta corectată, de dubă, aprobată ulterior. Nu folosi imaginile alternative afișate în recapitulare. Referințe originale: `Car Tailgate Types Infographic.png` și `Rear Vehicle Panels Comparison Grid.png`. Păstrează designul aprobat:
 - Portbagaj Sedan: capac portbagaj cu stopuri roșii.
 - Hayon cu lunetă fixă: hayon închis, geam și ștergător.
 - Hayon cu lunetă independentă: luneta ridicată separat.
 - Hayon divizat orizontal: partea superioară ridicată, partea inferioară coborâtă.
 - Hayon fără lunetă: hayon de dubă dintr-o singură bucată, panou metalic plin în loc de geam, NU ramă goală, NU două uși.
 - Uși spate laterale: două uși verticale de dubă.
-Export ulterior șase PNG individuale cu fundal transparent, fără text/carduri, proporții păstrate, înlocuire assets/hayon/ cu aceleași nume existente. Referința vizuală aprobată există în conversație; fișierele individuale nu au fost încă pregătite sau încărcate în GitHub. Nu regenera arbitrar designul aprobat.
+Export ulterior șase PNG individuale cu fundal transparent, fără text/carduri, proporții păstrate, înlocuire `assets/hayon/` cu aceleași nume existente: `portbagaj_sedan.png`, `hayon_luneta_fixa.png`, `hayon_luneta_independenta.png`, `hayon_divizat.png`, `hayon_fara_luneta.png`, `usi_spate_laterale.png`. Referința vizuală aprobată există în conversație; fișierele individuale nu au fost încă pregătite sau încărcate în GitHub. Nu regenera arbitrar designul aprobat.
 
 ## Verificare
 Păstrează R1–R18, testează toate subcategoriile add/edit, căutarea, operațiile distructive cu date de test și rollback, relațiile și fotografiile. Raportează limitările și testele reale. Lucru exclusiv pe codex/plan-modificari. Acest document este doar planul.
