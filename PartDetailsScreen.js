@@ -275,6 +275,7 @@ export default function PartDetailsScreen({
           {Object.entries(part.customFields || {}).map(([id, value]) => <DetailRow key={id}
             label={formSchema.find(field => field.id === id)?.label || 'Rubrică istorică'}
             value={typeof value === 'boolean' ? value ? 'Da' : 'Nu' : value} />)}
+          <DetailRow label="KM" value={part.km} />
           <DetailRow label="Tip Portbagaj / Hayon"  value={hayonTypes[part.hayonType]?.name} />
           {!!part.compatibility && <DetailRow label="Compatibilitate" value={Array.isArray(part.compatibility.years) ? yearLabel(part.compatibility.years) : [part.compatibility.from, part.compatibility.to].filter(Boolean).join(' – ')} />}
           {!part.ensemble && <DetailRow label="Stare ansamblu" value={assemblyStatusLabels(part)} />}

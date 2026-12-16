@@ -28,9 +28,9 @@ export function FormCheckbox({ label, caption = label, checked, onPress, style, 
 
 export function AssemblyStatus({ value = COMPLETE, onChange, masculine }) {
   return <View style={{ flexDirection: 'row', gap: 4 }}>
-    <ActionTile label={masculine ? 'Complet' : COMPLETE} caption="Completă" selected={value !== EMPTY}
+    <ActionTile label={masculine ? 'Complet' : COMPLETE} caption="Completă" selected={value !== EMPTY} color={value !== EMPTY ? theme.success : theme.ink}
       onPress={() => { if (value === EMPTY) onChange(COMPLETE); }} />
-    <ActionTile label={masculine ? 'Gol' : EMPTY} caption="Goală" selected={value === EMPTY} onPress={() => onChange(EMPTY)} />
+    <ActionTile label={masculine ? 'Gol' : EMPTY} caption="Goală" selected={value === EMPTY} color={value === EMPTY ? theme.success : theme.ink} onPress={() => onChange(EMPTY)} />
     <FormCheckbox label="Piesă incompletă" caption="Incomplet" checked={value === INCOMPLETE} disabled={value === EMPTY}
       style={{ flex: 1, minHeight: 44, borderRadius: 9, backgroundColor: value === INCOMPLETE ? theme.successSurface : theme.surface, flexWrap: 'nowrap', gap: 3 }} onPress={() => onChange(value === INCOMPLETE ? COMPLETE : INCOMPLETE)} />
   </View>;

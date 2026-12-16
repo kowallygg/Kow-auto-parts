@@ -10,6 +10,12 @@ export function moveLocations(state, ids, location) {
       state.stock.filter(row => available(row) && selected.has(row.id)).length !== selected.size) {
     throw new Error('Selecția sau destinația s-a schimbat.');
   }
+  const affectedTurbo = state.stock.filter(row => row.subcategory === 'turbosuflanta' && !row.engineLeaf &&
+    (selected.has(row.id) || state.stock.some(child => child.assemblyParentId === row.id && selected.has(child.id))));
+  if (affectedTurbo.some(row => !selected.has(row.id) ||
+      state.stock.some(child => available(child) && child.assemblyParentId === row.id && !selected.has(child.id)))) {
+    throw new Error('Selectează ansamblul turbo și toate turbinele sale disponibile pentru mutare.');
+  }
   const patch = { shelf: '', column: '', level: '', locationDetails: '', locationCarId: null, ...location };
   return { ...state, stock: state.stock.map(row => selected.has(row.id)
     ? { ...row, ...patch, location: formatPartLocation(patch) } : row) };

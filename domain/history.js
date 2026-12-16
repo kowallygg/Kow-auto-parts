@@ -201,6 +201,29 @@ export function trashPart(state, id, now = new Date().toISOString()) {
 export function actOnTrash(state, id, action, newQr = '', now = new Date().toISOString()) {
   const item = state.trash.find(item => item.id === id);
   if (!item) throw new Error('Înregistrarea nu mai este în coș.');
+  if (item.batchId) {
+    const linked = state.trash.filter(entry => entry.batchId === item.batchId);
+    const ids = new Set([item.part.id]);
+    let size;
+    do {
+      size = ids.size;
+      for (const { part } of linked) {
+        if (part.assemblyParentId && (ids.has(part.assemblyParentId) || ids.has(part.id))) {
+          ids.add(part.id);
+          ids.add(part.assemblyParentId);
+        }
+      }
+    } while (ids.size !== size);
+    const group = linked.filter(entry => ids.has(entry.part.id));
+    if (group.length > 1) {
+      if (action !== 'recover' || newQr) throw new Error('Restaurează întâi ansamblul împreună pentru a-i păstra relațiile.');
+      if (group.some(({ part }) => state.stock.some(row => row.id === part.id || part.qrCode && sameQr(row.qrCode, part.qrCode)))) {
+        throw new Error('Restaurarea ansamblului ar dubla o piesă sau un QR.');
+      }
+      return { ...state, stock: [...group.map(entry => entry.part), ...state.stock],
+        trash: state.trash.filter(entry => !group.includes(entry)) };
+    }
+  }
   const next = { ...state, trash: state.trash.filter(entry => entry !== item) };
   if (action === 'recover') return { ...next, ...restore(state, item.part, qrOf(item.part), newQr, true) };
   if (action === 'archive') return { ...next, archivedParts: [{ ...item, kind: 'archived', archivedAt: now }, ...state.archivedParts] };

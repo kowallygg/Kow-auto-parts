@@ -1485,3 +1485,34 @@ test('R15 redenumește Trim, păstrează ID-ul vechi și memorează un tip perso
   await press(screen, 'Capac personalizat', 'Pressable');
   assert.ok(screen.root.findAllByType('Pressable').some(node => node.props.accessibilityLabel === 'Bare longitudinale plafon (nări)'));
 });
+
+test('R20 Motor gol se deschide din catalog, salvează în EUR și reapare la căutarea din Home', async () => {
+  const env = fixture();
+  const App = env.load('App.js').default;
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  await press(screen, 'Adaugă piesă', 'Pressable');
+  await press(screen, 'Motor și anexe', 'Pressable');
+  await press(screen, 'Anexe motor', 'Pressable');
+  await press(screen, 'Injecție', 'Pressable');
+  assert.ok(screen.root.findAllByType('Pressable').some(node => node.props.accessibilityLabel === 'Pompă tandem'));
+  await press(screen, 'Înapoi', 'Pressable');
+  await press(screen, 'Înapoi', 'Pressable');
+  await press(screen, 'Motor', 'Pressable');
+  await press(screen, 'Motor gol', 'Pressable');
+  await press(screen, '✓ Salvează datele și continuă', 'Pressable');
+  await change(screen, 'KM', '157000');
+  await press(screen, '€', 'Pressable');
+  await change(screen, 'Preț de vânzare (EUR)', '850');
+  await change(screen, 'Introdu codul QR', '6241');
+  await press(screen, '✓ Confirmă codul QR', 'Pressable');
+  await press(screen, 'Depozit', 'Pressable');
+  await press(screen, '✓ Salvează piesa în stoc', 'Pressable');
+  const data = env.snapshot();
+  assert.equal(data.stock.find(row => row.id === 'KOW-6241').price, '850 EUR');
+  assert.equal(data.stock.find(row => row.id === 'KOW-6241').km, '157000');
+  assert.equal(data.stock.filter(row => row.assemblyParentId === 'KOW-6241' && row.engineImplicit).length, 2);
+  await act(async () => screen.update(React.createElement(App, { key: 'r20-restart' })));
+  await change(screen, 'Caută în stoc…', '157000');
+  assert.ok(screen.root.findAllByType('Text').some(node => text(node) === 'Motor gol'));
+});

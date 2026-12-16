@@ -1,3 +1,4 @@
+import { engineSaleOptions } from '../domain/engineSales';
 import { flattenComponents } from '../domain/componentTree';
 import { isAssembly } from '../domain/assembly';
 import PageScroll from './PageScroll';
@@ -25,6 +26,7 @@ export default function SaleModal({ part, onClose, onSell, customerSales, assemb
   const currency = part.currency || String(part.price || '').match(/\b(RON|EUR|GBP)\b/)?.[0] || 'RON';
   const needsExact = units.length > 1 && new Set(units.map(unit => JSON.stringify(unit.components))).size > 1;
   const saleModes = isAssembly(part) ? [...modes, ['accessory', 'Doar un accesoriu']] : modes;
+  const engineSale = engineSaleOptions(part, assemblyParts);
   const [selectedParts, setSelectedParts] = useState([]);
   const [dismantleRemaining, setDismantleRemaining] = useState(false);
   const [manualUnits, setManualUnits] = useState(false);
@@ -65,7 +67,8 @@ export default function SaleModal({ part, onClose, onSell, customerSales, assemb
     setBusy(true);
     try {
       await onSell({ id: operation.current, partId: part.id, partName: part.partName, units: picks, quantity: count,
-        ...(part.ensemble && selectedParts.length ? { assemblyIds: selectedParts, dismantleRemaining } : {}),
+        ...(part.ensemble && selectedParts.length ? { assemblyIds: selectedParts,
+          dismantleRemaining: dismantleRemaining && (!engineSale || selectedParts.some(id => engineSale.coreIds.includes(id))) } : {}),
         unitPrice, exchangeRate: rate, customerName: customerName.trim(), customerPhone: customerPhone.trim() });
       onClose();
     } catch (error) {
@@ -81,10 +84,12 @@ export default function SaleModal({ part, onClose, onSell, customerSales, assemb
     <AppHeader title="Înregistrează vânzarea" onBack={dismiss} />
     <PageScroll header={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       {part.ensemble && !!assemblyParts.length && <View style={styles.card}>
-        <Choice radio label="Ansamblu integral" checked={!selectedParts.length} onPress={() => setSelectedParts([])} />
+        {(!engineSale || engineSale.complete) && <Choice radio label="Ansamblu integral" checked={!selectedParts.length} onPress={() => setSelectedParts([])} />}
+        {engineSale?.complete && part.subcategory === 'motor_complet' && <Choice label="Motor gol" checked={engineSale.baseIds.every(id => selectedParts.includes(id))}
+          onPress={() => setSelectedParts(engineSale.baseIds)} />}
         {assemblyParts.map(item => <Choice key={item.id} label={item.partName} checked={selectedParts.includes(item.id)}
           onPress={() => setSelectedParts(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current, item.id])} />)}
-        {!!selectedParts.length && <Choice label="Dezmembrează restul în De postat" checked={dismantleRemaining}
+        {!!selectedParts.length && (!engineSale || selectedParts.some(id => engineSale.coreIds.includes(id))) && <Choice label={engineSale ? 'Trimite piesele rămase în De postat' : 'Dezmembrează restul în De postat'} checked={dismantleRemaining}
           onPress={() => setDismantleRemaining(!dismantleRemaining)} />}
         {!!selectedParts.length && <Text>Prețul introdus se aplică selecției. Verifică prețul ansamblului rămas.</Text>}
       </View>}

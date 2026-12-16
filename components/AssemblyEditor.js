@@ -1,3 +1,4 @@
+import { engineSlots } from '../config/engineForms';
 import { canonicalQr, sameQr } from '../domain/qr';
 import { hasPaintFields } from '../config/partFormRules';
 import React from 'react';
@@ -15,9 +16,11 @@ import { bodyworkSchemas } from '../forms/caroserie/registry';
 import { FormCheckbox } from './SpecialFormFields';
 import { matchesPart } from '../partSearch';
 
-const fitsSlot = (part, slot) => !slot?.position || !part.position ||
-  part.subcategory === 'portbagaj' && !part.hayonType && part.position === 'Spate' ||
-  [].concat(part.position).includes(slot.position);
+const fitsSlot = (part, slot) => (!slot?.engineRole || slot.engineRole === part.engineRole) &&
+  (!slot?.sharedLocation || !part.ensemble) &&
+  (!slot?.position || !part.position ||
+    part.subcategory === 'portbagaj' && !part.hayonType && part.position === 'Spate' ||
+    [].concat(part.position).includes(slot.position));
 
 export function useAssemblyEditor(parent, stock, plan, onPlan) {
   const [dialog, setDialog] = React.useState(null);
@@ -59,7 +62,7 @@ export function useAssemblyEditor(parent, stock, plan, onPlan) {
 
 export default function AssemblyEditor({ editor, renderPart }) {
   const { dialog, setDialog, parent, stock, items, plan, onPlan } = editor;
-  const slots = assemblySlotsFor(parent.subcategory, parent.hayonType);
+  const slots = parent.category === 'motor' ? engineSlots(parent) : assemblySlotsFor(parent.subcategory, parent.hayonType);
   const [query, setQuery] = React.useState('');
   const back = React.useRef(null);
   const register = React.useCallback(handler => {
@@ -81,7 +84,8 @@ export default function AssemblyEditor({ editor, renderPart }) {
       !items.some(item => item.assemblySlot === slot.id && Number(item.quantity ?? 1) > 0));
     const attach = slot => {
       const configure = parent.subcategory === 'portbagaj' && !part.hayonType
-        ? { commercial: { hayonType: parent.hayonType, hayonSlot: slot.id, ...(slot.position ? { position: slot.position } : {}) } } : {};
+        ? { commercial: { hayonType: parent.hayonType, hayonSlot: slot.id, ...(slot.position ? { position: slot.position } : {}) } }
+        : slot.sharedLocation ? { commercial: { engineLeaf: true } } : {};
       onPlan([...plan, { ...candidate, ...configure, slot: slot.id }]);
       close();
     };
@@ -135,10 +139,10 @@ export default function AssemblyEditor({ editor, renderPart }) {
       label={`Copiază detaliile la ${opposite.name}`}
       onPress={() => setDialog(current => ({ ...current, copyOpposite: !current.copyOpposite }))} /> : null;
     const hayon = parent.subcategory === 'portbagaj';
-    const seed = slot.subcategory ? { category: 'caroserie', subcategory: { id: slot.subcategory, name: slot.name } } : { category: 'caroserie' };
+    const seed = slot.subcategory ? { category: slot.category || 'caroserie', subcategory: { id: slot.subcategory, name: slot.name }, engineRole: slot.engineRole, engineLeaf: !!slot.sharedLocation || ['piston', 'biela'].includes(slot.engineRole) || slot.id.startsWith('banc-') || ['baie-sus', 'baie-jos'].includes(slot.id) } : { category: 'caroserie' };
     const part = inheritAssemblyValues(original || {
       id: dialog.newId, category: seed.category, subcategory: seed.subcategory?.id, subcategoryName: seed.subcategory?.name,
-      partName: slot.name, carMake: parent.carMake, carModel: parent.carModel, year: parent.year, position: slot.position,
+      partName: slot.name, engineLeaf: seed.engineLeaf, engineRole: seed.engineRole, engineCode: parent.engineCode, km: parent.km, carMake: parent.carMake, carModel: parent.carModel, year: parent.year, position: slot.position,
       compatibleYears: [...(parent.compatibleYears || [])], compatibilities: (parent.compatibilities || []).map(item => ({ ...item })),
       ...(hasPaintFields(slot.subcategory) ? { colorCode: parent.colorCode, color: parent.color } : {}),
     }, parent);
@@ -158,6 +162,10 @@ export default function AssemblyEditor({ editor, renderPart }) {
               const { ['Set complet']: _setComplete, ...flags } = saved.bodywork.flags;
               saved = { ...saved, position: slot.position, bodywork: { ...saved.bodywork, flags } };
             }
+            if (slot.sharedLocation) {
+              const { location, locationType, locationDetails, locationCarId, shelf, column, level, ...common } = saved;
+              saved = { ...common, engineLeaf: true };
+            }
             const previous = plan.find(row => row.id === saved.id || row.part?.id === saved.id || (row.preview?.id || row.unitId) === saved.id);
             const exists = stock.some(row => row.id === saved.id);
             const entry = previous?.unitId ? { ...previous, commercial: undefined, edit: saved, children: options?.assemblyPlan }
@@ -167,6 +175,11 @@ export default function AssemblyEditor({ editor, renderPart }) {
               ? pairedComponent(copyOpposite ? saved : part, opposite, bodyworkSchemas[slot.subcategory]?.defects) : null;
             onPlan(current => {
               const next = [...current.filter(row => row !== previous && row.part?.id !== saved.id), entry];
+              if (counterpart && parent.category === 'motor') {
+                counterpart.engineLeaf = true;
+                counterpart.engineCode = saved.engineCode;
+                counterpart.km = saved.km;
+              }
               if (counterpart && hayon) Object.assign(counterpart, { hayonType: parent.hayonType, hayonSlot: opposite.id });
               if (counterpart && !current.some(row => !row.detach && row.slot === opposite.id)) {
                 next.push({ part: counterpart, slot: opposite.id });

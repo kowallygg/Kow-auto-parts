@@ -67,6 +67,7 @@ export function validateSnapshot(data) {
   if (Object.keys(data.settings).some(key => !portableKey(key))) throw new Error('Setări incompatibile în arhivă.');
   const byId = new Map(data.inventory.stock.map(row => [row.id, row]));
   if (byId.size !== data.inventory.stock.length) throw new Error('Identificatori de stoc duplicați.');
+  for (const draft of data.inventory.drafts) if (draft.assemblyDraft && !byId.has(draft.id)) byId.set(draft.id, draft);
   for (const part of data.inventory.stock) {
     const seen = new Set([part.id]);
     for (let parent = part.assemblyParentId; parent; parent = byId.get(parent)?.assemblyParentId) {

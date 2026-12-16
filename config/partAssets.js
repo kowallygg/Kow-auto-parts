@@ -5,6 +5,10 @@ const provenance = {
 
 const local = source => ({ source, ...provenance });
 export const partAssets = {
+  engine_root: { source: require('../assets/motor/motor.png') },
+  engine_accessories: { source: require('../assets/motor/anexe_motor.png') },
+  motor_gol: { source: require('../assets/motor/motor_gol.png') },
+  capac_culbutori: { source: require('../assets/motor/capac_culbutori.png') },
   trim: { source: require('../assets/ruby/ornament.webp') },
   hayon_sedan: { source: require('../assets/hayon/portbagaj_sedan.png') },
   hayon_fixa: { source: require('../assets/hayon/hayon_luneta_fixa.png') },

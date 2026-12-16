@@ -68,6 +68,7 @@ export function matchRanges(value, query, compact = false) {
 }
 
 const searchableFields = {
+  km: 'KM',
   partName: 'Denumire piesă', carMake: 'Marcă', carModel: 'Model', engine: 'Motorizare',
   bodyworkType: 'Tip constructiv', year: 'An fabricație', category: 'Categorie', categoryName: 'Categorie', subcategoryName: 'Subcategorie', position: 'Poziție',
   transmissionType: 'Tip transmisie', wheelType: 'Tip roată', tireSize: 'Dimensiune anvelopă', location: 'Locație',

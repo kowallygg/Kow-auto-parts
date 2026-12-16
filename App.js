@@ -1,3 +1,5 @@
+import EngineCatalog from './components/EngineCatalog';
+import { engineScopeMatches } from './config/engineCatalog';
 import { dueAutomaticBackup } from './services/automaticBackup';
 import { categoryTree } from './domain/categoryAdmin';
 import { useDeviceLock, LockScreen } from './components/AppLock';
@@ -18,7 +20,7 @@ import ReturnedDefectsScreen from './ReturnedDefectsScreen';
 import CaroserieExterior from './forms/caroserie/CaroserieExterior';
 import { categoryRegistry } from './config/categories';
 import { BackHandler, Keyboard, PanResponder, SafeAreaView } from 'react-native';
-import { Text, TouchableOpacity, View } from './components/Chrome';
+import { Button, Text, TouchableOpacity, View } from './components/Chrome';
 import { theme } from './config/theme';
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -66,6 +68,7 @@ import { normalizeText, matchesPart, normalizeQr, validQr } from './partSearch';
 export default function App() {
   const deviceLock = useDeviceLock();
   const [routes, setRoutes] = useState(['home']);
+  const [stockScope, setStockScope] = useState(null);
   const currentScreen = routes[routes.length - 1];
   const localBack = useRef({});
   const scrollPositions = useRef({});
@@ -75,6 +78,7 @@ export default function App() {
   const pop = () => setRoutes(stack => stack.length > 1 ? stack.slice(0, -1) : stack);
   const handleBack = () => {
     if (localBack.current[currentScreen]?.()) return true;
+    if (currentScreen === 'stock-filtered' && stockScope?.previous) { setStockScope(stockScope.previous); return true; }
     if (currentScreen !== 'home') pop();
     else Alert.alert('Închizi aplicația?', '', [
       { text: 'Rămâi', style: 'cancel' }, { text: 'Ieși', onPress: () => BackHandler.exitApp() },
@@ -84,7 +88,7 @@ export default function App() {
   useEffect(() => {
     const listener = BackHandler?.addEventListener?.('hardwareBackPress', handleBack);
     return () => listener?.remove();
-  }, [currentScreen]);
+  }, [currentScreen, stockScope]);
   const edgeGesture = PanResponder?.create?.({
     onMoveShouldSetPanResponder: (_event, gesture) => currentScreen !== 'sales' && gesture.x0 < 25 && gesture.dx > 32 && Math.abs(gesture.dy) < 18,
     onPanResponderRelease: (_event, gesture) => { if (gesture.dx > 55) handleBack(); },
@@ -93,13 +97,13 @@ export default function App() {
   const [ledger, setLedger] = useState({ stock: [], sales: [], archivedSales: [], archivedParts: [], trash: [] });
   const sales = allSales(ledger);
   const active = stockParts.filter(part => isAssemblyStockAvailable(stockParts, part));
-  const catalogStock = [...active, ...active.flatMap(projectedAccessories)];
+  const browseable = active.filter(part => !part.engineImplicit);
+  const catalogStock = [...browseable, ...browseable.flatMap(projectedAccessories)];
   const rootStock = active.filter(part => !part.assemblyParentId);
   const relatedHistory = useRef([]);
   const [saleId, setSaleId] = useState(null);
   const [catalogCategory, setCatalogCategory] = useState(null);
   const [stockCategory, setStockCategory] = useState(null);
-  const [stockScope, setStockScope] = useState(null);
 
   const [restock, setRestock] = useState(null);
 
@@ -137,6 +141,7 @@ export default function App() {
   }, [admin.backup]);
   const [selectedPart, setSelectedPart] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [homeResultsLimit, setHomeResultsLimit] = useState(24);
   useEffect(() => {
     if (currentScreen !== 'home') {
       setSearchQuery('');
@@ -482,7 +487,10 @@ export default function App() {
     </View>;
   };
   if (screen === 'categories') return <PageScroll contentContainerStyle={{ padding: 10, gap: 7 }}>
-    {categoryGrid(item => { setCatalogCategory(item); setCurrentScreen('bodywork'); })}
+    {categoryGrid(item => {
+      if (item.id === 'motor') { setStockCategory(item); setCurrentScreen('stock-category'); }
+      else { setCatalogCategory(item); setCurrentScreen('bodywork'); }
+    })}
   </PageScroll>;
   if (screen === 'bodywork' && catalogCategory) return <CaroserieExterior overrides={admin.categories} key={catalogCategory.id}
     category={catalogCategory.id} categoryName={catalogCategory.label}
@@ -584,13 +592,18 @@ export default function App() {
     const category = screen === 'stock-category' ? stockCategory : screen === 'stock-filtered' ? stockScope?.category : null;
     const subcategory = screen === 'stock-filtered' ? stockScope?.subcategory : null;
     const scopedParts = catalogStock.filter(part => (!category || part.category === category.id) &&
-      (!subcategory || part.subcategory === subcategory.id || subcategory.id === 'trim' && trimSubcategory({ id: part.subcategory, name: part.subcategoryName })));
+      (!subcategory || (category?.id === 'motor' && engineScopeMatches(part, subcategory)) || part.subcategory === subcategory.id || subcategory.id === 'trim' && trimSubcategory({ id: part.subcategory, name: part.subcategoryName })));
     const grid = screen === 'stock' ? categoryGrid(item => { setStockCategory(item); setCurrentScreen('stock-category'); })
+      : category?.id === 'motor' && (!subcategory || subcategory.children) ? <EngineCatalog embedded node={subcategory}
+        onSelect={item => {
+          setStockScope({ category, subcategory: item, previous: stockScope?.category?.id === category.id && screen === 'stock-filtered' ? stockScope : null });
+          setCurrentScreen('stock-filtered');
+        }} />
       : category && !subcategory ? <CaroserieExterior overrides={admin.categories} key={category.id} category={category.id} embedded browseParts={scopedParts}
         onSelectSubcategory={item => { setStockScope({ category, subcategory: item }); setCurrentScreen('stock-filtered'); }} /> : null;
     return nav(<StockScreen key={`${screen}/${category?.id || ''}/${subcategory?.id || ''}`}
       assemblyStock={stockParts} showAccessoryRows={screen !== 'stock'} stockParts={scopedParts} catalog={grid}
-      scopeLabel={subcategory?.name || category?.label} scopeCategory={category?.id} scopeSubcategory={subcategory?.id}
+      scopeLabel={subcategory?.name || category?.label} scopeCategory={category?.id} scopeSubcategory={subcategory?.children ? undefined : subcategory?.id}
       lots={lots} cars={donorCars} onOpenPart={openSearchResult} />, screen);
   }
 
@@ -635,7 +648,7 @@ export default function App() {
   const todayRevenue = filteredSales(sales, { period: 'today' }, stockParts).reduce((sum, sale) => sum + revenueRon(sale), 0);
   return <HomeScreen active={currentScreen === 'home'} navigateTo={navigate} valuations={valuations} todayRevenue={todayRevenue}
     count={quantity} draftCount={drafts.length}
-    query={searchQuery} onQueryChange={setSearchQuery}
+    query={searchQuery} onQueryChange={query => { setHomeResultsLimit(24); setSearchQuery(query); }}
     results={normalizedSearch ? (
           <View style={styles.searchResults}>
             <Text style={styles.searchResultsTitle}>
@@ -644,7 +657,7 @@ export default function App() {
                 : 'Nu am găsit nicio piesă'}
             </Text>
 
-            {searchResults.map(part => {
+            {searchResults.slice(0, homeResultsLimit).map(part => {
               const car = [part.carMake, part.carModel].filter(value => typeof value === 'string').join(' ');
               const qr = part.qrCode || (part.assemblyParentId ? '' : part.id);
               const oem = codesOf(part.oemCodes || part.oemCode);
@@ -680,7 +693,7 @@ export default function App() {
                 </TouchableOpacity>
               );
             })}
-
+            {searchResults.length > homeResultsLimit && <Button title="Mai multe rezultate" onPress={() => setHomeResultsLimit(limit => limit + 24)} />}
           </View>
         ) : null} />;
   };

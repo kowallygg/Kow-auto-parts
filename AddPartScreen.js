@@ -1,3 +1,5 @@
+import EngineCatalog from './components/EngineCatalog';
+import { engineSchema, engineSlots, engineRoots, coreSlots } from './config/engineForms';
 import { categoryTree } from './domain/categoryAdmin';
 import DynamicFields from './components/DynamicFields';
 import { fieldsFor, validateCustomFields } from './domain/formSchema';
@@ -47,12 +49,12 @@ import { readCatalog, remember } from './storage/catalog';
 import { bodyworkSubcategories, categoryRegistry, categoryFields, trimHasPosition, trimSubcategory } from './config/categories';
 
 const identificationKeys = ['carMake', 'carModel', 'year', 'color', 'colorCode', 'oemCodes', 'producerCodes', 'compatibleYears', 'compatibilities'];
-const provenanceKeys = ['carMake', 'carModel', 'year', 'color', 'colorCode', 'engine', 'engineCode'];
+const provenanceKeys = ['carMake', 'carModel', 'year', 'color', 'colorCode', 'engine', 'engineCode', 'km'];
 function provenanceValues(...records) {
   const values = {};
   for (const record of records) {
     if (!record) continue;
-    const candidate = { ...record, carMake: record.brand ?? record.carMake, carModel: record.model ?? record.carModel };
+    const candidate = { ...record, km: record.km ?? record.mileage, carMake: record.brand ?? record.carMake, carModel: record.model ?? record.carModel };
     for (const key of provenanceKeys) {
       if (candidate[key] != null && String(candidate[key]).trim()) values[key] = String(candidate[key]);
     }
@@ -174,9 +176,10 @@ export default function AddPartScreen({
   const hayonSlot = existingPart?.hayonSlot;
   const [hayonBodies, setHayonBodies] = useState(() => existingPart?.hayonType
     ? { [existingPart.hayonType]: editableBodywork(existingPart) } : {});
-  const [page, setPage] = useState(() => existingPart?.subcategory === 'portbagaj' && existingPart.hayonType
+  const [page, setPage] = useState(() => (existingPart?.category || seed?.category) === 'motor' && engineSchema(existingPart?.subcategory || seed?.subcategory?.id) ? 'special' : existingPart?.subcategory === 'portbagaj' && existingPart.hayonType
     ? 'special' : seed?.category === 'caroserie' &&
     (seed.subcategory?.id === 'bara_fata' || bodyworkSchemas[seed.subcategory?.id]) ? 'special' : 'general');
+  const engineBack = useRef(null);
   const [selectedSubcategory, setSelectedSubcategory] = useState(existingPart?.subcategory ? { id: existingPart.subcategory, name: existingPart.subcategoryName } : seed?.subcategory || null);
   const initialProvenance = useRef({});
   const [form, setForm] = useState(() => {
@@ -213,30 +216,34 @@ export default function AddPartScreen({
       price: String(existingPart?.price ?? '').replace(/\s*(RON|EUR|GBP)$/i, ''),
     };
   });
-  const specialId = category === 'caroserie' ? selectedSubcategory?.id : null;
-  const specialSchema = specialId === 'portbagaj' && hayonType ? hayonSchema(hayonType, hayonSlot) : bodyworkSchemas[specialId];
+  const specialId = ['caroserie', 'motor'].includes(category) ? selectedSubcategory?.id : null;
+  const engineRole = existingPart?.engineRole || seed?.engineRole;
+  const engineLeaf = category === 'motor' && !!(existingPart?.engineLeaf || seed?.engineLeaf);
+  const sharedTurboLocation = specialId === 'turbosuflanta' && engineLeaf && !!existingPart?.assemblyParentId;
+  const specialSchema = specialId === 'portbagaj' && hayonType ? hayonSchema(hayonType, hayonSlot) : category === 'motor' ? engineSchema(specialId) : bodyworkSchemas[specialId];
   const isHayonAssembly = specialId === 'portbagaj' && !hayonSlot && !!hayonTypes[hayonType]?.slots;
   const isFrontBumper = specialId === 'bara_fata';
   const hideGeneralCodes = category === 'caroserie' && hideGeneralBodyCodes(specialId);
   const independentWindow = isHayonAssembly && hayonType === 'independenta';
   const hasSpecialPage = isFrontBumper || !!specialSchema;
   const closeSubpage = () => setPage('general');
-  const backFromSpecial = () => setPage(specialId === 'portbagaj' && !hayonSlot && !existingPart?.hayonType ? 'hayon-types' : 'general');
+  const backFromSpecial = () => setPage(category === 'motor' && !existingPart ? 'subcategories' : specialId === 'portbagaj' && !hayonSlot && !existingPart?.hayonType ? 'hayon-types' : 'general');
   const selectSubcategory = item => {
     setSelectedSubcategory(item);
     if (category === 'caroserie' && item.id === 'portbagaj' && !hayonType) {
       setPage('hayon-types');
       return;
     }
-    setPage(category === 'caroserie' && (item.id === 'bara_fata' || bodyworkSchemas[item.id])
+    setPage((category === 'motor' && engineSchema(item.id) || category === 'caroserie' && (item.id === 'bara_fata' || bodyworkSchemas[item.id]))
       ? 'special' : 'general');
   };
   const ordinarySpecialValue = form.bodywork?.id === specialId ? form.bodywork : null;
   const specialValue = specialId === 'portbagaj' && hayonType ? hayonBodies[hayonType] ?? ordinarySpecialValue : ordinarySpecialValue;
+  const engineAssembly = category === 'motor' && engineSlots({ subcategory: specialId, bodywork: specialValue, engineLeaf, engineRole }).length > 0;
   const subcategoryId = selectedSubcategory?.id;
   const customFields = fieldsFor(formSchema, category, subcategoryId);
   const customEditor = () => <DynamicFields fields={customFields} values={form.customFields} onChange={values => update('customFields', values)} />;
-  const automaticPosition = (hayonSlot && existingPart.position) || fixedPartPosition(subcategoryId, specialValue);
+  const automaticPosition = (engineLeaf && existingPart?.position) || (hayonSlot && existingPart.position) || fixedPartPosition(subcategoryId, specialValue);
   const showPaint = hasPaintFields(subcategoryId);
   const isTrim = category === 'caroserie' && trimSubcategory(selectedSubcategory);
   const manualPartName = useRef(Boolean(existingPart?.partName));
@@ -258,11 +265,12 @@ export default function AddPartScreen({
   const setAssemblyPlan = change => setAssemblyPlans(current => ({ ...current,
     [planKey]: typeof change === 'function' ? change(current[planKey] || []) : change,
   }));
-  const assemblyEditor = useAssemblyEditor({ ...form, bodywork: specialValue, id: existingPart?.id, subcategory: specialId, hayonType, photos, lotId: selectedLotId, donorCarId: selectedCarId },
+  const assemblyEditor = useAssemblyEditor({ ...form, category, engineLeaf, engineRole, bodywork: specialValue, id: existingPart?.id, subcategory: specialId, hayonType, photos, lotId: selectedLotId, donorCarId: selectedCarId },
     stockParts, assemblyPlan, setAssemblyPlan);
   const draftState = JSON.stringify([category, selectedSubcategory, form, photos, provenanceMode, selectedLotId, selectedCarId, assemblyPlans, handleQrs, hayonType, hayonBodies]);
   const initialDraft = useRef(draftState);
   useRouteBack(() => {
+    if (page === 'subcategories' && category === 'motor' && engineBack.current?.()) return true;
     if (qrScannerVisible) { setQrScannerVisible(false); setScanHandleSlot(null); }
     else if (categoryDialogOpen) { if (!savingCategory) closeCategoryDialog(); }
     else if (page === 'special' && !isAssemblyChild) backFromSpecial();
@@ -647,10 +655,12 @@ export default function AddPartScreen({
       compatibilities: compatible,
       assemblyStatus: savedStatus,
       id: isEdit || isAssemblyChild ? existingPart?.id || identity() : form.qrCode,
-      ensemble: ((specialId === 'fata_completa' || isHayonAssembly) && (!isEdit || quantity === 1)) || existingPart?.ensemble || undefined,
+      ensemble: ((specialId === 'fata_completa' || isHayonAssembly || engineAssembly) && (!isEdit || quantity === 1)) || existingPart?.ensemble || undefined,
       ...(specialId === 'fata_completa' || isHayonAssembly ? { reviewAssemblyPrice: false } : {}),
       qrCode: form.qrCode,
       ...(specialId === 'portbagaj' ? { hayonType, hayonSlot } : {}),
+      ...(category === 'motor' && engineLeaf ? { engineLeaf: true } : {}),
+      ...(category === 'motor' && engineRole ? { engineRole } : {}),
       bodywork,
       units: historicalUnits?.map(unit => {
         if (!bodywork && !bumper) return unit;
@@ -683,7 +693,7 @@ export default function AddPartScreen({
       currency: form.currency || 'RON',
       photos,
       dateAdded: (!isRestock && existingPart?.dateAdded) || new Date().toLocaleDateString('ro-RO'),
-      quantity: isAssemblyChild || !isEdit && (specialId === 'fata_completa' || isHayonAssembly || specialSchema?.managedPositions) ? 1 : quantity,
+      quantity: isAssemblyChild || !isEdit && (specialId === 'fata_completa' || isHayonAssembly || engineAssembly || specialSchema?.managedPositions) ? 1 : quantity,
     };
 
     if (typeof onSavePartToStock !== 'function') {
@@ -698,11 +708,16 @@ export default function AddPartScreen({
     setIsSaving(true);
 
     try {
-      const handleParts = !keepDraft && handleBatch ? individualHandleParts(newPart,
+      const implicit = !isEdit && !isAssemblyChild && engineRoots.has(specialId)
+      ? coreSlots.filter((slot, index) => index < 2 || specialValue?.flags?.[index === 2 ? 'Conține capac culbutori' : 'Conține baie ulei'])
+        .map(slot => ({ slot: slot.id, part: { id: identity(), category: 'motor', subcategory: slot.subcategory,
+          partName: slot.name, carMake: form.carMake, carModel: form.carModel, year: form.year, engineCode: form.engineCode,
+          km: form.km, compatibleYears: form.compatibleYears, compatibilities: compatible, quantity: 1, engineImplicit: true } })) : [];
+    const handleParts = !keepDraft && handleBatch ? individualHandleParts(newPart,
         bodywork.components.filter(item => item.slot), qrByPosition) : undefined;
       if (keepDraft) await onSaveDraft(newPart, existingPart.id);
       else await onSavePartToStock(handleParts?.[0] || newPart, { editId: isEdit ? existingPart.id : undefined,
-        draftId: isDraft ? existingPart.id : undefined, assemblyPlan, handleParts });
+        draftId: isDraft ? existingPart.id : undefined, assemblyPlan: [...assemblyPlan, ...implicit], handleParts });
 
       await Promise.all([rememberVehicles([newPart]),
         ...(bodywork ? [rememberBodyworkFields(specialSchema, bodywork, newPart.carMake, newPart.carModel)] : []),
@@ -782,6 +797,7 @@ export default function AddPartScreen({
       }}
       onBack={isAssemblyChild ? () => { if (!savingRef.current) confirmDiscard(initialDraft.current !== draftState, goBack); } : backFromSpecial}
       onContinue={isFrontAssembly ? undefined : isAssemblyChild ? () => savePart() : continueFromSpecialForm}
+      engineLeaf={engineLeaf} engineRole={engineRole}
       hayonType={hayonType}
       hayonSlot={hayonSlot}
       observations={form.observations}
@@ -797,7 +813,7 @@ export default function AddPartScreen({
       donorCars={donorCars}
       beforeSave={isAssemblyChild ? <>{customEditor()}<PhotoManager association={isAssemblyChild} photos={photos} parentPhotos={assemblyPhotos} onChange={setPhotos} />{assemblyPairControl}</> : isFrontAssembly ? customEditor() : null}
     />
-    {(isFrontAssembly || isHayonAssembly) && <AssemblyEditor editor={assemblyEditor} renderPart={(part, seed, close, save, pairControl) =>
+    {(isFrontAssembly || isHayonAssembly || engineAssembly) && <AssemblyEditor editor={assemblyEditor} renderPart={(part, seed, close, save, pairControl) =>
       <AddPartScreen assemblyPairControl={pairControl} assemblyPhotos={photos} mode="assembly-child" existingPart={part} seed={seed} goBack={close} onSavePartToStock={save}
         lots={lots} donorCars={donorCars} stockParts={stockParts} formSchema={formSchema} usedQrParts={usedQrParts} legacyQr={legacyQr} />} />}
     {qrScanner}
@@ -812,6 +828,8 @@ export default function AddPartScreen({
       </PageScroll>
     </>;
   }
+  if (page === 'subcategories' && category === 'motor') return <EngineCatalog onSelect={selectSubcategory} onBack={closeSubpage} selectedId={selectedSubcategory?.id} registerBack={handler => { engineBack.current = handler; return () => { engineBack.current = null; }; }} />;
+
   if (page === 'subcategories') {
     return <CaroserieExterior overrides={categoryOverrides}
       key={category}
@@ -822,7 +840,7 @@ export default function AddPartScreen({
     />;
   }
 
-  const fields = categoryFields[category] || categoryFields.caroserie;
+  const fields = [...(categoryFields[category] || categoryFields.caroserie), ['KM', 'km']];
 
   const visibleFields =
     category === 'caroserie' &&
@@ -976,7 +994,7 @@ export default function AddPartScreen({
                   if (item.id === category) { setPage('subcategories'); return; }
                   setCategory(item.id);
                   setSelectedSubcategory(null);
-                  if (item.id === 'caroserie') setPage('subcategories');
+                  if (['caroserie', 'motor'].includes(item.id)) setPage('subcategories');
                 }} />
             ))}
           </View>
@@ -1026,7 +1044,7 @@ export default function AddPartScreen({
         {isTrim && <Section>
           <BodyworkTypeField value={form.bodyworkType} onChange={value => update('bodyworkType', value)} />
         </Section>}
-        {!independentWindow && <Section>{locationFields}</Section>}
+        {!independentWindow && !sharedTurboLocation && <Section>{locationFields}</Section>}
         <Section>
           <Text style={styles.label}>Starea piesei</Text>
 
@@ -1071,9 +1089,10 @@ export default function AddPartScreen({
               onChangeText={value => update('price', value)} keyboardType="decimal-pad" /></View>
             {form.currency === 'GBP' && <Text>GBP</Text>}
             {[['EUR', '€'], ['RON', 'Lei']].map(([currency, label]) => <Button key={currency} title={label}
-              color={(form.currency || 'RON') === currency ? theme.anthracite : undefined} onPress={() => update('currency', currency)} />)}
+              compact selected={(form.currency || 'RON') === currency}
+              color={(form.currency || 'RON') === currency ? theme.black : undefined} onPress={() => update('currency', currency)} />)}
             <View style={{ flex: 1 }}><Field label="Cantitate" value={form.quantity}
-              editable={!isEdit && !isAssemblyChild && specialId !== 'fata_completa' && !isHayonAssembly && !specialSchema?.managedPositions}
+              editable={!isEdit && !isAssemblyChild && specialId !== 'fata_completa' && !isHayonAssembly && !engineAssembly && !specialSchema?.managedPositions}
               onChangeText={value => update('quantity', value)} keyboardType="number-pad" /></View>
           </View>
           {(specialId === 'fata_completa' || isHayonAssembly && !independentWindow) && <Field label="Cost achiziție ansamblu (RON)" value={form.assemblyCost}

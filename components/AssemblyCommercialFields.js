@@ -25,13 +25,14 @@ function PriceField({ label, item, onPrice, onCurrency }) {
     {currencyOptions.map(([code, title]) => <Pressable key={code} accessibilityRole="button" accessibilityLabel={title}
       accessibilityState={{ selected: code === currency }} onPress={() => onCurrency(code)}
       style={{ minWidth: 37, minHeight: 42, borderRadius: 9, borderWidth: 1,
-        borderColor: code === currency ? theme.success : theme.border, justifyContent: 'center', alignItems: 'center' }}>
-      <Text style={{ color: code === currency ? theme.success : theme.ink }}>{title}</Text>
+        backgroundColor: code === currency ? theme.black : theme.surface,
+        borderColor: code === currency ? theme.black : theme.border, justifyContent: 'center', alignItems: 'center' }}>
+      <Text style={{ color: code === currency ? theme.inverse : theme.ink }}>{title}</Text>
     </Pressable>)}
   </View>;
 }
 
-export default function AssemblyCommercialFields({ editor, cars }) {
+export default function AssemblyCommercialFields({ editor, cars, sharedLocation = false }) {
   const [expanded, setExpanded] = React.useState(null);
   const items = editor.items.filter(item => Number(item.quantity ?? 1) > 0);
   const totals = priceTotals(items);
@@ -78,7 +79,7 @@ export default function AssemblyCommercialFields({ editor, cars }) {
             </View>
             <IconButton label="Scanează QR individual" icon="scan" onPress={() => editor.setDialog({ mode: 'commercial-qr', part: item })} />
           </View>
-          <LocationFields value={item} onChange={changeLocation} stock={editor.stock} cars={cars} />
+          {!sharedLocation && <LocationFields value={item} onChange={changeLocation} stock={editor.stock} cars={cars} />}
         </View>}
       </View>;
     })}

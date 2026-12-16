@@ -1,3 +1,4 @@
+import StockAdministration from './StockAdministration';
 import StockImport from './StockImport';
 import { inventoryWorkbook } from '../domain/xlsx';
 import { fromByteArray } from 'base64-js';
@@ -23,6 +24,7 @@ import { AdminLocations, AdminQr } from './AdminInventoryPanels';
 import { shareFile } from '../services/backupFiles';
 
 const pages = [
+  ['stock-admin', 'Administrare stoc', 'Selecție de anunțuri și istoric vânzări', 'box'],
   ['database', 'Bază de date', 'Inventar, fotografii și backup ZIP', 'box'],
   ['categories', 'Administrare categorii', 'Categorii și subcategorii ale inventarului', 'layers'],
   ['catalog', 'Date memorate', 'Liste folosite în formulare', 'file'],
@@ -180,6 +182,7 @@ export default function AdminSettings({ stock, historical, cars, lots, sales, ex
       {!page && pages.map(([id, title, description, icon]) => <FinanceCard key={id}>
         <Button title={title} icon={icon} onPress={() => setPage(id)} /><Text>{description}</Text>
       </FinanceCard>)}
+      {page === 'stock-admin' && <StockAdministration stock={stock} readSnapshot={readSnapshot} mutate={mutate} />}
       {page === 'database' && <><FinanceCard><Text>{stock.length} piese · {cars.length} mașini · {lots.length} loturi · {sales.length} vânzări</Text></FinanceCard>
         <BackupSettings readSnapshot={readSnapshot} restore={restore} history policy={config.backup[0]} onPolicy={value => setConfig('backup', [value])} /></>}
       {page === 'categories' && <AdminCategories stock={stock} historical={historical} overrides={config.categories}

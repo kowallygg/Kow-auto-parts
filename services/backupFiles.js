@@ -93,3 +93,8 @@ export async function shareFile(uri) {
   if (!await sharing.isAvailableAsync()) throw new Error('Distribuirea fișierelor nu este disponibilă.');
   await sharing.shareAsync(uri);
 }
+
+export async function verifyBackupFile(uri) {
+  const fs = await import('expo-file-system');
+  return decodeBackup(await read(fs, uri));
+}

@@ -39,7 +39,7 @@ export function ChromeFinish({ tone = 'silver', radius = 16 }) {
   </NativeView>;
 }
 
-const colorTone = color => color === theme.success ? 'green' : color === theme.ruby ? 'ruby' : 'silver';
+const colorTone = color => color === theme.success ? 'green' : color === theme.ruby ? 'ruby' : color === theme.black || color === theme.anthracite ? 'dark' : 'silver';
 const lightSurfaces = [theme.surface, theme.mutedSurface, theme.dangerSurface, theme.successSurface];
 const surfaceFor = (background, inherited) => lightSurfaces.includes(background) ? 'light'
   : [theme.background, theme.black, theme.anthracite, theme.success, theme.ruby].includes(background) ? 'dark' : inherited;
@@ -106,17 +106,17 @@ export function TextInput({ style, search, focusLast, persistentLabel, leadingLa
   </NativeView>;
 }
 
-export function Button({ title, color, onPress, disabled, icon }) {
+export function Button({ title, color, onPress, disabled, icon, selected, compact = false }) {
   const tone = colorTone(color);
   const ink = tone === 'silver' ? (color === theme.danger ? theme.danger : theme.ink) : theme.inverse;
-  return <NativePressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!disabled }}
+  return <NativePressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ disabled: !!disabled, selected }}
     disabled={disabled} onPress={onPress} style={({ pressed }) => ({
       minHeight: 44, borderRadius: 16, justifyContent: 'center', alignItems: 'center', flexDirection: 'row', gap: 7,
       paddingVertical: 8, paddingHorizontal: 10, opacity: disabled ? 0.48 : pressed ? 0.8 : 1,
       transform: [{ scale: pressed ? 0.98 : 1 }],
     })}>
     <ChromeFinish tone={tone} />
-    <NativeView style={foreground}><Icon name={icon || (/qr|scanează/i.test(title) ? 'scan' : /șterge|elimină/i.test(title) ? 'trash' : /salvează|confirmă/i.test(title) ? 'check' : 'chevron')} color={ink} size={16} /></NativeView>
+    {!compact && <NativeView style={foreground}><Icon name={icon || (/qr|scanează/i.test(title) ? 'scan' : /șterge|elimină/i.test(title) ? 'trash' : /salvează|confirmă/i.test(title) ? 'check' : 'chevron')} color={ink} size={16} /></NativeView>}
     <NativeText style={{ ...foreground, color: ink, textAlign: 'center', fontWeight: '700', flexShrink: 1 }}>{title}</NativeText>
   </NativePressable>;
 }

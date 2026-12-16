@@ -1,3 +1,5 @@
+import { engineSlots, engineRoots } from '../config/engineForms.js';
+import { assertEngineSale } from './engineSales.js';
 import { hayonTypes } from '../config/hayon.js';
 import { canonicalQr, sameQr } from './qr.js';
 import { frontSlots } from '../config/frontAssembly.js';
@@ -75,7 +77,7 @@ export function individualStockUnit(part, unitId) {
 export function applyAssemblyPlan(state, parentId, plan) {
   const initialized = { ...state, stock: state.stock.map(item => item.id === parentId && item.ensemble && !item.assemblyHistory?.length
     ? record(item, event('Creare', item)) : item) };
-  return plan.reduce((next, entry) => {
+  const updatedState = plan.reduce((next, entry) => {
     if (entry.commercial) {
       const original = entry.part || entry.edit || entry.preview || next.stock.find(item => item.id === entry.id);
       const commercial = { ...entry.commercial };
@@ -123,6 +125,10 @@ export function applyAssemblyPlan(state, parentId, plan) {
       usedQr: validQr(child.qrCode) ? [...next.usedQr, child.qrCode] : next.usedQr };
     return linkAssemblyPart(applyAssemblyPlan(added, child.id, entry.children || []), parentId, child.id, entry.slot);
   }, initialized);
+  const owner = updatedState.stock.find(part => part.id === parentId);
+  if (owner?.category !== 'motor' || owner.subcategory !== 'turbosuflanta' || owner.engineLeaf) return updatedState;
+  const shared = Object.fromEntries(locationKeys.map(key => [key, owner[key]]));
+  return { ...updatedState, stock: updatedState.stock.map(part => part.assemblyParentId === owner.id ? { ...part, ...shared } : part) };
 }
 
 export function detachAssemblyPart(state, childId, destination = 'draft', replace = false) {
@@ -158,7 +164,7 @@ export function ensembleState(stock, part) {
   const unavailable = members => members.some(item => !available(item) &&
     !members.some(row => row.assemblySlot === item.assemblySlot && available(row)));
   const isMissing = slot => !direct.some(item => item.assemblySlot === slot && available(item));
-  const requiredSlots = assemblySlotsFor(part.subcategory, part.hayonType).filter(slot => !slot.optional);
+  const requiredSlots = (part.category === 'motor' ? engineSlots(part) : assemblySlotsFor(part.subcategory, part.hayonType)).filter(slot => !slot.optional);
   const children = ensembleDescendants(stock, part.id);
   const missing = children.some(item => (item.units || []).some(unit => unit.soldAccessoryIds?.length) ||
     unavailable(ensembleChildren(stock, item.id, false)));
@@ -200,6 +206,7 @@ export function sellEnsemble(state, request, sellPart) {
   const chosen = request.assemblyIds || [parent.id];
   if (!chosen.length || new Set(chosen).size !== chosen.length ||
     chosen.some(id => id !== parent.id && !descendants.some(item => item.id === id))) throw new Error('Verifică piesele disponibile.');
+  assertEngineSale(parent, descendants, chosen, request.dismantleRemaining);
   const selected = chosen.includes(parent.id) ? [parent, ...descendants] : descendants.filter(item =>
     chosen.includes(item.id) || chosen.some(id => ensembleDescendants(state.stock, id).some(child => child.id === item.id)));
   const next = sellPart(state, { ...request, units: undefined, quantity: 1 });
@@ -216,7 +223,10 @@ export function sellEnsemble(state, request, sellPart) {
       const updated = selected.some(row => row.id === item.id) ? { ...item, quantity: 0 } : item;
       return item.id === parent.id ? record({ ...updated, reviewAssemblyPrice: !chosen.includes(parent.id) }, event('Vânzare', selected[0])) : updated;
     }) };
-  return request.dismantleRemaining && !chosen.includes(parent.id) ? dismantleAssembly(transaction, parent.id) : transaction;
+  if (!request.dismantleRemaining || chosen.includes(parent.id)) return transaction;
+  if (!engineRoots.has(parent.subcategory)) return dismantleAssembly(transaction, parent.id);
+  const moved = ensembleChildren(transaction.stock, parent.id).reduce((next, child) => detachAssemblyPart(next, child.id), transaction);
+  return { ...moved, stock: moved.stock.map(part => part.id === parent.id ? { ...part, quantity: 0, engineTransferred: true } : part) };
 }
 
 export function returnEnsemble(state, id, input, returnSale) {
@@ -233,7 +243,7 @@ export function returnEnsemble(state, id, input, returnSale) {
   const split = input.separateAssembly || input.destination === 'defect' || !!newQr;
   const restored = selected.map(item => {
     const parent = state.stock.find(row => row.id === item.assemblyParentId);
-    const canJoin = !split && (ids.has(item.assemblyParentId) || available(parent) &&
+    const canJoin = !split && (ids.has(item.assemblyParentId) || (available(parent) || parent?.engineTransferred) &&
       !ensembleChildren(state.stock, parent.id).some(row => row.assemblySlot === item.assemblySlot));
     const { assemblyParentId, assemblySlot, ...part } = item;
     return canJoin ? item : part;
@@ -253,7 +263,9 @@ export function returnEnsemble(state, id, input, returnSale) {
   return { ...state, sales: state.sales.filter(item => item.id !== id), archivedSales: state.archivedSales.filter(item => item.id !== id),
     returnAudit: [entry, ...(state.returnAudit || [])],
     stock: [...parts.filter(eligible), ...state.stock.filter(item => !ids.has(item.id)).map(item =>
-      item.id === sale.assemblyRootId || sale.assemblyAncestorIds?.includes(item.id) ? record(item, event('Retur', parts[0], now)) : item)],
+      item.id === sale.assemblyRootId || sale.assemblyAncestorIds?.includes(item.id)
+        ? record(item.engineTransferred && parts.some(part => part.assemblyParentId === item.id)
+          ? { ...item, quantity: 1, engineTransferred: false } : item, event('Retur', parts[0], now)) : item)],
     usedQr: newQr ? [...state.usedQr, newQr] : state.usedQr,
     drafts: [...(input.destination === 'stock' ? parts.filter(item => !eligible(item)).map(item => ({ ...item, assemblyDraft: true, reservedQr: '' })) : []), ...state.drafts],
     returnedDefects: [...(input.destination === 'defect' ? parts.map(part => ({ id: identity(), date: now, reason: input.reason, part: { ...part, condition: 'Defectă' } })) : []),
