@@ -3,7 +3,8 @@ import { View } from './Chrome';
 import CategoryTile from './CategoryTile';
 import PageScroll from './PageScroll';
 import AppHeader from './AppHeader';
-import { engineArt, enginePathTo, engineTree } from '../config/engineCatalog';
+import { enginePathTo, engineTree } from '../config/engineCatalog';
+import { partAssets } from '../config/partAssets';
 
 export default function EngineCatalog({ onSelect, onBack, embedded = false, node, registerBack, selectedId }) {
   const [path, setPath] = useState(() => enginePathTo(selectedId) || []);
@@ -16,7 +17,7 @@ export default function EngineCatalog({ onSelect, onBack, embedded = false, node
 
   useEffect(() => registerBack?.(back), [registerBack, path]);
   const grid = <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', padding: 8 }}>
-    {(level?.children || engineTree).map(row => <CategoryTile key={row.id} label={row.name} art={engineArt(row.id)} omitIcon twoColumns
+    {(level?.children || engineTree).map(row => <CategoryTile key={row.id} label={row.name} art={partAssets[row.id] ? row.id : undefined} omitIcon twoColumns
       onPress={() => row.children && !embedded ? setPath(current => [...current, row]) : onSelect(row)} />)}
   </View>;
   return embedded ? <>{grid}</> : <>

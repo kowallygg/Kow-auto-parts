@@ -85,7 +85,6 @@ export const engineTree = [
 export const engineEntries = Object.fromEntries([...engineMain, ...engineGroups.flatMap(group => group.children)].map(row => [row.id, row]));
 export const engineScopeMatches = (part, node) => !node ||
   (!!node.children ? node.children.some(child => engineScopeMatches(part, child)) : part.subcategory === node.id);
-export const engineArt = id => ['engine_root', 'engine_accessories', 'motor_gol', 'capac_culbutori'].includes(id) ? id : undefined;
 
 export function enginePathTo(id, nodes = engineTree) {
   for (const node of nodes) {

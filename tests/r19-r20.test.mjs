@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { engineTree, engineScopeMatches, engineArt } from '../config/engineCatalog.js';
+import { engineTree, engineScopeMatches } from '../config/engineCatalog.js';
 import { engineSlots, coreSlots, turboModes } from '../config/engineForms.js';
 import { applyAssemblyPlan, sellEnsemble, returnEnsemble } from '../domain/ensemble.js';
 import { sellPart, migrate } from '../domain/inventory.js';
@@ -25,8 +25,6 @@ test('R20 catalogul are 7 subcategorii Motor, 7 grupe și 63 anexe unice', () =>
   assert.ok(engineScopeMatches({ subcategory: 'distributie' }, motor));
   assert.ok(!engineScopeMatches({ subcategory: 'distributie' }, annexes));
   assert.ok(engineScopeMatches({ subcategory: 'pompa_tandem' }, annexes.children[0]));
-  assert.equal(engineArt('motor_gol'), 'motor_gol');
-  assert.equal(engineArt('pompa_tandem'), undefined);
 });
 
 test('R19 coșul nu desparte ansamblul și recuperează grupul cu aceleași identități', () => {

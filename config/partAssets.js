@@ -1,3 +1,5 @@
+import { engineAnnexAssets } from './engineAnnexAssets';
+
 const provenance = {
   provenance: 'Ilustrație fotorealistă generată pentru proiect cu OpenAI ImageGen',
   license: 'Asset generat pentru proiect, fără fotografie terță incorporată',
@@ -5,6 +7,7 @@ const provenance = {
 
 const local = source => ({ source, ...provenance });
 export const partAssets = {
+  ...engineAnnexAssets,
   engine_root: { source: require('../assets/motor/motor.png') },
   engine_accessories: { source: require('../assets/motor/anexe_motor.png') },
   motor_gol: { source: require('../assets/motor/motor_gol.png') },
