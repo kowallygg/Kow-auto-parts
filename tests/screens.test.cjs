@@ -1517,12 +1517,12 @@ test('R20 Motor gol se deschide din catalog, salvează în EUR și reapare la c�
   assert.ok(screen.root.findAllByType('Text').some(node => text(node) === 'Motor gol'));
 });
 
-test('R19–R20 afișează pictogramele locale pentru fiecare grupă și anexă, fără decupare', async () => {
+test('R19–R20 afișează pictogramele locale pentru Motor și toate anexele, fără decupare', async () => {
   const env = fixture();
   const Catalog = env.load('components/EngineCatalog.js').default;
   const { engineTree } = env.load('config/engineCatalog.js');
   const [motor, annexes] = engineTree;
-  const counts = [2, 2, 7, 7, 16, 13, 15, 4, 3, 5];
+  const counts = [2, 7, 7, 7, 16, 13, 15, 4, 3, 5];
   for (const [index, node] of [undefined, motor, annexes, ...annexes.children].entries()) {
     let screen;
     await act(async () => { screen = render(React.createElement(Catalog, { embedded: true, node })); });
@@ -1532,6 +1532,10 @@ test('R19–R20 afișează pictogramele locale pentru fiecare grupă și anexă,
     const sources = images.map(image => image.props.source);
     assert.equal(new Set(sources).size, sources.length, node?.name);
     assert.ok(sources.every(source => source.startsWith(index <= 1 ? '../assets/motor/' : '../assets/anexe_motor/')));
+    if (node === motor) {
+      assert.deepEqual(sources, ['motor_complet', 'motor_gol', 'bloc_motor', 'chiulasa', 'baie_ulei', 'capac_culbutori', 'distributie']
+        .map(id => `../assets/motor/${id}.png`));
+    }
     await act(async () => screen.unmount());
   }
 });
