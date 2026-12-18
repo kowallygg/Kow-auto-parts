@@ -1,0 +1,7 @@
+# R6 — Corecții vizuale strict limitate
+
+1. Logo exclusiv pe Acasă. Identifică în istoricul Git versiunea imediat anterioară implementării R5 și recuperează exact afișarea logo-ului de pe Acasă (dimensiuni, poziție, asset, proporții), fără zoom sau decupare. Elimină logo-ul și întreg spațiul rezervat acestuia de pe toate paginile secundare; acestea încep cu Înapoi și titlu. Păstrează scrollul și navigarea.
+2. Categorii și subcategorii: anulează strict schimbarea vizuală R5 care a transformat grila în rânduri cu text stânga și imagine dreapta. Recuperează exact grila anterioară R5, carduri pătrate egale, aceleași fotografii, dimensiuni, poziționări și margini. Aplică atât în Adaugă piesă cât și în navigarea prin Categorii. Păstrează traseele distincte: adăugare deschide formularul, consultare deschide Stoc filtrat. Nu restaura fișiere întregi dacă asta anulează funcționalități noi.
+
+## Limite
+Nu modifica alte aspecte, formulare, date, catalog, stoc, vânzări, QR, rapoarte, tema, tastatura sau funcționalitățile R5. Identifică versiunea anterioară din istoric, nu inventa design. Dacă referința nu poate fi identificată, raportează înainte de a improviza. Verifică diff-ul și testele de regresie; raportează verificările efective și eventualele limitări vizuale. Lucrează exclusiv pe codex/plan-modificari, fără main, fără build APK, fără subcategorii noi.
