@@ -1,7 +1,7 @@
 import EngineCatalog from './components/EngineCatalog';
 import { engineScopeMatches } from './config/engineCatalog';
 import { dueAutomaticBackup } from './services/automaticBackup';
-import { categoryTree } from './domain/categoryAdmin';
+import { canonicalCategoryId, legacyEngineCategoryIds, mainCategoryRows, mergeLegacyEngineSubcategories, migrateEngineCategories, migrateEngineFieldScopes } from './domain/categoryAdmin';
 import { useDeviceLock, LockScreen } from './components/AppLock';
 import AdminSettings from './components/AdminSettings';
 import { collectPortableSettings } from './services/backupFiles';
@@ -177,10 +177,26 @@ export default function App() {
       const [parsedLots, parsedDonorCars, parsedExpenses, forms, contacts, sessions, categories, backup] = await Promise.all([ readArray(STORAGE_KEYS.lots), readArray(STORAGE_KEYS.donorCars), readArray(STORAGE_KEYS.expenses),
         ...Object.values(adminKeys).map(readArray),
       ]);
-      setAdmin({ forms, contacts, sessions, categories, backup });
+      const rememberedCategories = await readArray('@kow_catalog_categories').catch(() => []);
+      const legacyPrefix = '@kow_caroserie_subcategorii_';
+      const confirmedKeys = (await AsyncStorage.getAllKeys()).filter(key =>
+        key.startsWith(legacyPrefix) && canonicalCategoryId(key.slice(legacyPrefix.length), undefined, categories) === 'motor');
+      const legacyKeys = new Set([...legacyEngineCategoryIds(categories, [...snapshot.stock, ...snapshot.drafts, snapshot.lastPart],
+        rememberedCategories).map(id => legacyPrefix + id), ...confirmedKeys]);
+      const legacySubcategories = await Promise.all([...legacyKeys].map(key =>
+        readArray(key).catch(error => {
+          console.log('Subcategorii motor istorice: ', error.message);
+          return [];
+        })));
+      const nextCategories = mergeLegacyEngineSubcategories(categories, legacySubcategories);
+      const normalized = migrateEngineCategories(snapshot, nextCategories);
+      const nextForms = migrateEngineFieldScopes(forms, nextCategories);
+      if (nextCategories !== categories) await saveArray(adminKeys.categories, nextCategories);
+      if (nextForms !== forms) await saveArray(adminKeys.forms, nextForms);
+      setAdmin({ forms: nextForms, contacts, sessions, categories: nextCategories, backup });
       const photoMap = new Map();
       const [nextSnapshot, nextLots, nextCars] = await Promise.all([
-        persistLegacyPhotos(snapshot, photoMap), persistLegacyPhotos(parsedLots, photoMap), persistLegacyPhotos(parsedDonorCars, photoMap),
+        persistLegacyPhotos(normalized, photoMap), persistLegacyPhotos(parsedLots, photoMap), persistLegacyPhotos(parsedDonorCars, photoMap),
       ]);
       const swept = archiveDue(nextSnapshot);
       if (swept !== snapshot) await inventory.update(() => swept);
@@ -477,9 +493,7 @@ export default function App() {
     setCurrentScreen('stock-filtered');
   };
   const categoryGrid = onOpen => {
-    const categories = [...new Map([...stockParts.filter(item => item.category).map(item =>
-      [item.category, { id: item.category, label: item.categoryName || item.category }]),
-      ...categoryTree(admin.categories).map(item => [item.id, item])]).values()];
+    const categories = mainCategoryRows(admin.categories, [], stockParts);
     return <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
       {categories.map(item => <CategoryTile key={item.id} label={item.label} art={item.id}
         count={stockSummary(active.filter(part => part.category === item.id)).quantity}
@@ -594,7 +608,7 @@ export default function App() {
     const scopedParts = catalogStock.filter(part => (!category || part.category === category.id) &&
       (!subcategory || (category?.id === 'motor' && engineScopeMatches(part, subcategory)) || part.subcategory === subcategory.id || subcategory.id === 'trim' && trimSubcategory({ id: part.subcategory, name: part.subcategoryName })));
     const grid = screen === 'stock' ? categoryGrid(item => { setStockCategory(item); setCurrentScreen('stock-category'); })
-      : category?.id === 'motor' && (!subcategory || subcategory.children) ? <EngineCatalog embedded node={subcategory}
+      : category?.id === 'motor' && (!subcategory || subcategory.children) ? <EngineCatalog overrides={admin.categories} embedded node={subcategory}
         onSelect={item => {
           setStockScope({ category, subcategory: item, previous: stockScope?.category?.id === category.id && screen === 'stock-filtered' ? stockScope : null });
           setCurrentScreen('stock-filtered');

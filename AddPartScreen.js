@@ -1,6 +1,6 @@
 import EngineCatalog from './components/EngineCatalog';
 import { engineSchema, engineSlots, engineRoots, coreSlots } from './config/engineForms';
-import { categoryTree } from './domain/categoryAdmin';
+import { canonicalCategoryId, mainCategoryRows } from './domain/categoryAdmin';
 import DynamicFields from './components/DynamicFields';
 import { fieldsFor, validateCustomFields } from './domain/formSchema';
 import { hayonSchema, hayonTypes } from './config/hayon';
@@ -143,7 +143,8 @@ export default function AddPartScreen({
   const optionalQr = isAssemblyChild || !!existingPart?.assemblyParentId;
   const isRestock = mode === 'restock';
   const isDraft = mode === 'draft-edit';
-  const [category, setCategory] = useState(existingPart?.category || seed?.category || '');
+  const initialCategory = canonicalCategoryId(existingPart?.category || seed?.category || '', existingPart?.categoryName || seed?.categoryName, categoryOverrides);
+  const [category, setCategory] = useState(initialCategory);
   const [categories, setCategories] = useState([]);
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
   const [newCategory, setNewCategory] = useState('');
@@ -154,9 +155,10 @@ export default function AddPartScreen({
   };
   const historicalUnits = (isEdit || isAssemblyChild) ? existingPart?.units : undefined;
   useEffect(() => { readCatalog('categories').then(setCategories).catch(() => {}); }, []);
-  const mainCategories = [...categoryTree(categoryOverrides), ...categories.map(({ value }) => ({ id: 'custom:' + fold(value), label: value }))];
+  const mainCategories = mainCategoryRows(categoryOverrides, categories, stockParts);
   const categoryLabel = newCategory.trim();
   const canAddCategory = !savingCategory && !!categoryLabel &&
+    canonicalCategoryId('custom:' + fold(categoryLabel), categoryLabel, categoryOverrides) !== 'motor' &&
     !mainCategories.some(item => fold(item.label) === fold(categoryLabel));
   const addCategory = async () => {
     if (!canAddCategory) return;
@@ -176,7 +178,7 @@ export default function AddPartScreen({
   const hayonSlot = existingPart?.hayonSlot;
   const [hayonBodies, setHayonBodies] = useState(() => existingPart?.hayonType
     ? { [existingPart.hayonType]: editableBodywork(existingPart) } : {});
-  const [page, setPage] = useState(() => (existingPart?.category || seed?.category) === 'motor' && engineSchema(existingPart?.subcategory || seed?.subcategory?.id) ? 'special' : existingPart?.subcategory === 'portbagaj' && existingPart.hayonType
+  const [page, setPage] = useState(() => initialCategory === 'motor' && engineSchema(existingPart?.subcategory || seed?.subcategory?.id) ? 'special' : existingPart?.subcategory === 'portbagaj' && existingPart.hayonType
     ? 'special' : seed?.category === 'caroserie' &&
     (seed.subcategory?.id === 'bara_fata' || bodyworkSchemas[seed.subcategory?.id]) ? 'special' : 'general');
   const engineBack = useRef(null);
@@ -339,7 +341,7 @@ export default function AddPartScreen({
     manualPartName.current = Boolean(next.partName);
     automatic.current = {};
     manual.current.clear();
-    setForm(next); setPhotos([]); setQrValidated(false); setCategory(lastPart.category || '');
+    setForm(next); setPhotos([]); setQrValidated(false); setCategory(canonicalCategoryId(lastPart.category || '', lastPart.categoryName, categoryOverrides));
     if (lastPart.hayonType) {
       const copyComponents = (items = []) => items.map(({ components, ...item }) => ({
         ...item, id: identity(), photos: [], ...(components ? { components: copyComponents(components) } : {}),
@@ -828,7 +830,7 @@ export default function AddPartScreen({
       </PageScroll>
     </>;
   }
-  if (page === 'subcategories' && category === 'motor') return <EngineCatalog onSelect={selectSubcategory} onBack={closeSubpage} selectedId={selectedSubcategory?.id} registerBack={handler => { engineBack.current = handler; return () => { engineBack.current = null; }; }} />;
+  if (page === 'subcategories' && category === 'motor') return <EngineCatalog overrides={categoryOverrides} onSelect={selectSubcategory} onBack={closeSubpage} selectedId={selectedSubcategory?.id} registerBack={handler => { engineBack.current = handler; return () => { engineBack.current = null; }; }} />;
 
   if (page === 'subcategories') {
     return <CaroserieExterior overrides={categoryOverrides}
@@ -991,10 +993,11 @@ export default function AddPartScreen({
             {mainCategories.map(item => (
               <CategoryTile key={item.id} art={item.id} label={item.label} selected={category === item.id}
                 onPress={() => {
-                  if (item.id === category) { setPage('subcategories'); return; }
-                  setCategory(item.id);
+                  const id = canonicalCategoryId(item.id, item.label, categoryOverrides);
+                  if (id === category) { setPage('subcategories'); return; }
+                  setCategory(id);
                   setSelectedSubcategory(null);
-                  if (['caroserie', 'motor'].includes(item.id)) setPage('subcategories');
+                  if (['caroserie', 'motor'].includes(id)) setPage('subcategories');
                 }} />
             ))}
           </View>

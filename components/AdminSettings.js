@@ -191,7 +191,7 @@ export default function AdminSettings({ stock, historical, cars, lots, sales, ex
       {page === 'locations' && <AdminLocations stock={stock} cars={cars} mutate={mutate} />}
       {page === 'qr' && <AdminQr stock={stock} mutate={mutate} openPart={openPart} sessions={config.sessions}
         saveSessions={value => setConfig('sessions', value)} />}
-      {page === 'forms' && <AdminForms schema={config.forms} onSave={value => setConfig('forms', value)} />}
+      {page === 'forms' && <AdminForms schema={config.forms} overrides={config.categories} onSave={value => setConfig('forms', value)} />}
       {page === 'finance' && <CatalogPage financial readSnapshot={readSnapshot} storage={storage} />}
       {page === 'contacts' && <Contacts sales={sales} expenses={expenses} contacts={config.contacts} save={value => setConfig('contacts', value)} />}
       {page === 'transfer' && <><FinanceCard>

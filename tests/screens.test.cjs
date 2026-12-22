@@ -35,6 +35,11 @@ function fixture(snapshot) {
   const storage = {
     getItem: async key => values.get(key) ?? null,
     setItem: async (key, value) => { values.set(key, value); },
+    getAllKeys: async () => [...values.keys()],
+    multiGet: async keys => keys.map(key => [key, values.get(key) ?? null]),
+    multiSet: async entries => entries.forEach(([key, value]) => values.set(key, value)),
+    multiRemove: async keys => keys.forEach(key => values.delete(key)),
+    removeItem: async key => { values.delete(key); },
   };
   const external = {
     react: React,
@@ -1538,4 +1543,159 @@ test('R19–R20 afișează pictogramele locale pentru Motor și toate anexele, f
     }
     await act(async () => screen.unmount());
   }
+});
+
+test('R21 upgrade: AddPart opens the complete engine tree in one tap despite legacy duplicate and archived root', async () => {
+  const env = fixture();
+  env.values.set('@kow_catalog_categories', JSON.stringify([{ value: 'Motor și anexe' }, { value: 'Motor si anexe' }]));
+  env.values.set('@kow_caroserie_subcategorii_custom:motor si anexe', JSON.stringify([{ id: 'custom_pump_1', name: 'Anexă personalizată' }]));
+  env.values.set('@kow_categories_admin', JSON.stringify([
+    { id: 'custom:legacy-engine', parent: null, name: 'Motor și anexe' },
+    { id: 'motor', parent: null, name: 'Motor și anexe', archived: true },
+  ]));
+  const App = env.load('App.js').default;
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  await press(screen, 'Adaugă piesă', 'Pressable');
+  const rootTiles = screen.root.findAllByType('Pressable').filter(node => node.props.accessibilityLabel === 'Motor și anexe');
+  assert.equal(rootTiles.length, 1);
+  await press(screen, 'Motor și anexe', 'Pressable');
+  assert.ok(screen.root.findAllByType('Pressable').some(node => node.props.accessibilityLabel === 'Anexă personalizată'));
+  await press(screen, 'Anexe motor', 'Pressable');
+  await press(screen, 'Injecție', 'Pressable');
+  assert.ok(screen.root.findAllByType('Pressable').some(node => node.props.accessibilityLabel === 'Pompă tandem'));
+  await press(screen, 'Înapoi', 'Pressable');
+  await press(screen, 'Înapoi', 'Pressable');
+  await press(screen, 'Motor', 'Pressable');
+  await press(screen, 'Motor gol', 'Pressable');
+  assert.ok(screen.root.findAllByType('Pressable').some(node => node.props.accessibilityLabel === '✓ Salvează datele și continuă'));
+});
+
+test('R21 upgrade: Stock finds a legacy-engine part in its canonical leaf, without changing its QR', async () => {
+  const env = fixture();
+  env.values.set('@kow_categories_admin', JSON.stringify([{ id: 'custom:legacy-engine', parent: null, name: 'Motor și anexe' }]));
+  env.values.set('@kow_stock_parts', JSON.stringify([{
+    id: 'PUMP21', qrCode: 'KOW-671', partName: 'Pompa tandem de test', category: 'custom:legacy-engine',
+    categoryName: 'Motor și anexe', subcategory: 'pompa_tandem', subcategoryName: 'Pompă tandem',
+    quantity: 1, price: '125 RON',
+  }]));
+  const App = env.load('App.js').default;
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  await press(screen, 'Stoc piese', 'Pressable');
+  await press(screen, 'Categorii în stoc', 'Pressable');
+  await press(screen, 'Motor și anexe', 'Pressable');
+  await press(screen, 'Anexe motor', 'Pressable');
+  await press(screen, 'Injecție', 'Pressable');
+  await press(screen, 'Pompă tandem', 'Pressable');
+  assert.ok(screen.root.findAllByType('Text').some(node => text(node) === 'Pompa tandem de test'));
+  const [part] = env.snapshot().stock;
+  assert.equal(part.category, 'motor');
+  assert.equal(part.qrCode, 'KOW-671');
+  assert.equal(part.id, 'PUMP21');
+  assert.equal(part.quantity, 1);
+});
+
+test('R21 Categories and settings expose the engine tree without existing stock', async () => {
+  const env = fixture();
+  const App = env.load('App.js').default;
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  await press(screen, 'Categorii', 'Pressable');
+  await press(screen, 'Motor și anexe', 'Pressable');
+  await press(screen, 'Motor', 'Pressable');
+  await press(screen, 'Distribuție și anexe', 'Pressable');
+  assert.ok(screen.root.findAllByType('Text').some(node => text(node) === 'Distribuție și anexe'));
+  const AdminCategories = env.load('components/AdminCategories.js').default;
+  let adminScreen;
+  await act(async () => { adminScreen = render(React.createElement(AdminCategories, {
+    stock: [], historical: [], overrides: [], save: async () => {}, mutate: async () => {},
+  })); });
+  await press(adminScreen, 'Motor și anexe', 'Pressable');
+  await press(adminScreen, 'Anexe motor', 'Pressable');
+  await press(adminScreen, 'Injecție', 'Pressable');
+  await press(adminScreen, 'Pompă tandem', 'Pressable');
+  assert.ok(adminScreen.root.findAllByType('Pressable').some(node => node.props.accessibilityLabel === 'Salvează categoria'));
+});
+
+test('R21 restore R20 și două reporniri păstrează inventarul SQLite, QR și setările personalizate', async () => {
+  const env = fixture();
+  const App = env.load('App.js').default;
+  const Settings = env.load('components/AdminSettings.js').default;
+  const { encodeBackup, decodeBackup } = env.load('domain/portableBackup.js');
+  const root = { id: 'motor-old', qrCode: 'KOW-771', partName: 'Motor gol de test', category: 'motor_si_anexe',
+    categoryName: 'Motor și anexe', subcategory: 'motor_gol', quantity: 1, price: '320 RON', ensemble: true };
+  const child = { id: 'core-old', partName: 'Bloc', category: 'motor_si_anexe', categoryName: 'Motor și anexe',
+    subcategory: 'bloc_motor', assemblyParentId: root.id, assemblySlot: 'motor-bloc', quantity: 1 };
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  await press(screen, 'Setări', 'Pressable');
+  const original = { inventory: { ...env.snapshot(), stock: [root, child], usedQr: [root.qrCode], lastPart: root,
+    returnAudit: [{ id: 'retur-old', originalPart: child, total: 45 }] }, settings: {
+    '@kow_caroserie_subcategorii_motor-si-anexe': [{ id: 'custom_r20', name: 'Motor personalizat' }],
+    '@kow_caroserie_subcategorii_custom:motor electric': [{ id: 'custom_ev', name: 'Motor electric' }],
+    '@kow_form_schema': [{ id: 'r20-field', category: 'motor_si_anexe', subcategory: 'motor_gol',
+      label: 'Detaliu istoric', type: 'text', options: [] }],
+  } };
+  const restored = decodeBackup(encodeBackup(original, {})).data;
+  await act(async () => screen.root.findByType(Settings).props.restore(restored));
+  const migrated = env.snapshot();
+  assert.deepEqual(migrated.stock[0], { ...root, category: 'motor' });
+  assert.deepEqual(migrated.stock[1], { ...child, category: 'motor' });
+  assert.equal(migrated.returnAudit[0].originalPart.assemblyParentId, root.id);
+  assert.deepEqual(migrated.usedQr, [root.qrCode]);
+  const categoriesKey = '@kow_categories_admin';
+  const categories = env.values.get(categoriesKey);
+  assert.deepEqual(JSON.parse(categories).map(row => row.id), ['custom_r20']);
+  assert.equal(JSON.parse(env.values.get('@kow_form_schema'))[0].category, 'motor');
+  for (const key of ['restart-1', 'restart-2']) {
+    await act(async () => screen.update(React.createElement(App, { key })));
+    assert.deepEqual(env.snapshot(), migrated);
+    assert.equal(env.values.get(categoriesKey), categories);
+  }
+  assert.ok(env.values.has('@kow_caroserie_subcategorii_motor-si-anexe'));
+  assert.ok(env.values.has('@kow_caroserie_subcategorii_custom:motor electric'));
+  await act(async () => screen.unmount());
+});
+
+test('R21 Configurare formulare salvează o rubrică doar pentru Pompă tandem', async () => {
+  const env = fixture();
+  const App = env.load('App.js').default;
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  await press(screen, 'Setări', 'Pressable');
+  await press(screen, 'Configurare formulare', 'Pressable');
+  await press(screen, 'Adaugă rubrică sau bifă', 'Pressable');
+  await change(screen, 'Denumire rubrică', 'Verificare tandem');
+  for (const label of ['Motor și anexe', 'Anexe motor', 'Injecție', 'Pompă tandem', 'Salvează rubrica']) {
+    await press(screen, label, 'Pressable');
+  }
+  assert.equal(JSON.parse(env.values.get('@kow_form_schema'))[0].subcategory, 'pompa_tandem');
+  await act(async () => screen.update(React.createElement(App, { key: 'form-restart' })));
+  await press(screen, 'Adaugă piesă', 'Pressable');
+  for (const label of ['Motor și anexe', 'Anexe motor', 'Injecție', 'Pompă tandem']) await press(screen, label, 'Pressable');
+  await change(screen, 'Verificare tandem', 'Test valid');
+  await press(screen, 'Motor și anexe', 'Pressable');
+  await press(screen, 'Injector', 'Pressable');
+  assert.ok(!screen.root.findAllByType('TextInput').some(node => node.props.accessibilityLabel === 'Verificare tandem'));
+  await act(async () => screen.unmount());
+});
+
+test('R21 stoc gol: AddPart deschide toate cele șapte formulare Motor și Turbosuflantă', async () => {
+  const env = fixture();
+  const App = env.load('App.js').default;
+  const { engineMain } = env.load('config/engineCatalog.js');
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  for (const label of ['Adaugă piesă', 'Motor și anexe', 'Motor']) await press(screen, label, 'Pressable');
+  for (const row of engineMain) {
+    await press(screen, row.name, 'Pressable');
+    assert.ok(screen.root.findAllByType('Pressable').some(node =>
+      node.props.accessibilityLabel === '✓ Salvează datele și continuă'), row.name);
+    await press(screen, 'Înapoi', 'Pressable');
+  }
+  for (const label of ['Înapoi', 'Anexe motor', 'Admisie și evacuare', 'Turbosuflantă']) await press(screen, label, 'Pressable');
+  assert.ok(screen.root.findAllByType('Pressable').some(node => node.props.accessibilityLabel === 'Configurație turbo'));
+  assert.equal(env.snapshot().stock.length, 0);
+  await act(async () => screen.unmount());
 });
