@@ -12,11 +12,11 @@ export function priceTotals(items) {
   const totals = {};
   let missing = 0;
   let count = 0;
-  for (const { price, currency } of items) {
+  for (const { price, currency, quantity = 1 } of items) {
     const value = readPrice(price, currency);
     if (!value) { missing++; continue; }
     count++;
-    totals[value.currency] = Math.round(((totals[value.currency] || 0) + value.amount) * 100) / 100;
+    totals[value.currency] = Math.round(((totals[value.currency] || 0) + value.amount * Number(quantity)) * 100) / 100;
   }
   return { totals, missing, count };
 }

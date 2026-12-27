@@ -41,7 +41,7 @@ export default function StockScreen({ stockParts = [], onOpenPart, scopeLabel, a
       stockStatus: state.empty && part.hayonType ? 'Goală' : state.incomplete ? 'Incompletă' : 'Completă' };
   });
   const optionsFor = values => {
-    const keyOptions = Object.fromEntries(['engine','engineCode','shelf','column','level'].map(key => [key, filterOptions(filterParts,key)]));
+    const keyOptions = Object.fromEntries(['engine','engineCode','shelf','column','level'].map(key => [key, filterOptions(key === 'engineCode' ? filterParts.flatMap(part => [part, ...(part.compatibleEngineCodes || []).map(engineCode => ({ engineCode }))]) : filterParts,key)]));
     const pick = (items, key) => filterOptions(items.filter(Boolean).flat().map(value => ({ [key]: value })), key);
     return {
       ...sharedOptions(filterParts, cars, lots, values), ...keyOptions,

@@ -1,54 +1,9 @@
 import { engineEntries, engineGroups } from './engineCatalog.js';
+import { engineDefinitions } from './motor/registry.js';
+import { turboModes } from './motor/shared.js';
 
-const split = value => value.split('|');
-const group = (title, items) => ({ title, items });
-const distribution = split('Ansamblu distribuție|Capace distribuție|Întinzător distribuție|Ansamblu VANOS|Variatoare axe cu came VANOS/VVT|Electrovalve VANOS/VVT|Motor Valvetronic|Ax excentric Valvetronic|Actuatoare Audi Valvelift');
-const oilPump = name => ({ name, flags: ['Conține sorb'] });
-const timingCover = { name: 'Capace distribuție', fields: [{ key: 'position', label: 'Poziție' }] };
-const content = ['Conține capac culbutori', 'Conține baie ulei'];
-export const turboModes = ['Single Turbo', 'BiTurbo', 'TriTurbo', 'QuadTurbo'];
-const annex = {
-  alternator: 'Alternator|Fulie',
-  compresor_ac: 'Compresor|Fulie|Ambreiaj electromagnetic|Electrovalvă',
-  pompa_injectie: 'Pompă|Regulator debit|Regulator presiune',
-  rampa_injectoare: 'Rampă|Senzor presiune|Regulator presiune',
-  galerie_admisie: 'Galerie|Clapete|Actuator|Intercooler integrat|Senzori|DISA',
-  carcasa_filtru_ulei: 'Carcasă|Răcitor ulei motor|Răcitor ulei cutie|Capac filtru|Senzori',
-  pompa_apa: 'Pompă|Fulie|Termostat|Actuator',
-  pompa_servo: 'Pompă|Fulie|Rezervor atașat',
-  egr: 'Supapă EGR|Răcitor EGR|Actuator bypass',
-  suporturi_motor: 'Suport|Tampon',
-};
-const definition = {
-  motor_complet: { noStatus: true, attributes: content },
-  motor_gol: { noStatus: true, attributes: content },
-  bloc_motor: {
-    fields: [{ name: 'Cilindree', catalog: true, options: [] }, { name: 'Putere (CP/kW)', catalog: true, options: [] }],
-    groups: [group('Bloc și anexe', [
-      'Bloc motor', 'Vibrochen', 'Piston', 'Bielă', 'Capac lagăre vibrochen',
-      'Bedplate', 'Arbori de echilibrare', oilPump('Pompă ulei cu balansieri'), timingCover,
-      'Ansamblu distribuție', oilPump('Pompă ulei'),
-    ])], extras: true,
-  },
-  chiulasa: {
-    attributes: ['Motor V', 'Conține bujii incandescente'],
-    groups: [group('Chiulasă și anexe', [
-      ...split('Chiulasă|Ax cu came admisie|Ax cu came evacuare|Semichiulasă cu axe|Capace lagăre axe|Supape admisie|Supape evacuare|Arcuri supape|Tacheți|Culbutori|Ax culbutori|Pinioane axe cu came'),
-      ...distribution.filter(name => !['Ansamblu distribuție', 'Capace distribuție'].includes(name)), timingCover, 'Suport injectoare',
-    ])], extras: true,
-  },
-  baie_ulei: {
-    attributes: ['Din două bucăți'],
-    fields: [{ name: 'Tracțiune', options: ['Față', 'Spate', '4x4'] }],
-    groups: [group('Dotări', ['Senzor nivel ulei'])],
-  },
-  capac_culbutori: { attributes: ['Motor V', 'Conține bușon ulei'], noStatus: true },
-  distributie: { groups: [group('Distribuție și anexe', distribution.map(name => name === timingCover.name ? timingCover : name))], extras: true },
-  turbosuflanta: { noStatus: true, fields: [{ name: 'Configurație turbo', options: turboModes }] },
-  ...Object.fromEntries(Object.entries(annex).map(([id, names]) => [id, { groups: [group('Componente disponibile', split(names))] }])),
-};
-
-export const engineSchema = id => definition[id] ? { id, ...definition[id] } : undefined;
+export { turboModes };
+export const engineSchema = id => Object.hasOwn(engineDefinitions, id) ? engineDefinitions[id] : undefined;
 export const engineRoots = new Set(['motor_complet', 'motor_gol']);
 const slot = (id, name, subcategory, options = {}) => ({ id, name, subcategory, category: 'motor', optional: true, ...options });
 export const coreSlots = [

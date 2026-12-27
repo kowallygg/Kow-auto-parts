@@ -17,6 +17,7 @@ export function CodeList({ label = 'Cod', values = [], onChange, entries, entryL
         <SmartInput accessibilityLabel={label} label={number ? 'Cod dotare ' + number : label} value={value} catalog="part-code" entries={entries} entryLabel={entryLabel}
           onChangeText={text => setCode(index, text)} autoCapitalize="none" />
       </View>
+      {index > 0 && <IconButton label={'Elimină ' + label + ' ' + (index + 1)} icon="close" onPress={() => onChange(rows.filter((_, i) => i !== index))} />}
       {index === 0 && <IconButton label="Adaugă cod" icon="add" color={theme.black} onPress={() => onChange([...rows, ''])} />}
     </View>)}
   </View>;

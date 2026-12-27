@@ -1,3 +1,4 @@
+import { engineCodeKey } from './engineIdentification.js';
 import { canonicalQr, sameQr } from './qr.js';
 import { vehiclesFrom } from './vehicles.js';
 import { assemblyStatusLabels } from './assembly.js';
@@ -41,7 +42,8 @@ export function matchesStockFilters(part, filters) {
     ...(part.bodywork?.years || []), ...compatibleYearsOf(part.baraFata || {})].some(year => same(year, filters.year));
   const finish = part.bodywork?.flags || {};
   return matchesPartFilters(part, filters) && yearMatches && positionMatches &&
-    same(part.engine, filters.engine) && same(part.engineCode, filters.engineCode) && same(part.baraFata?.colorCode || part.colorCode, filters.colorCode) &&
+    same(part.engine, filters.engine) && (!selectedValues(filters.engineCode).length || [part.engineCode, ...(part.compatibleEngineCodes || [])].some(code =>
+      selectedValues(filters.engineCode).some(expected => engineCodeKey(expected) === engineCodeKey(code)))) && same(part.baraFata?.colorCode || part.colorCode, filters.colorCode) &&
     same(part.locationType || part.location, filters.locationType) && same(part.shelf, filters.shelf) &&
     same(part.column, filters.column) && same(part.level, filters.level) &&
     (!filters.facelift || Object.entries(finish).some(([key, enabled]) => enabled && same(key, filters.facelift))) &&

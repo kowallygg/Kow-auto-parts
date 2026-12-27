@@ -1,3 +1,4 @@
+import { migrateEngineIdentification } from './engineIdentification.js';
 import { bodyworkSubcategories, categoryRegistry } from '../config/categories.js';
 import { engineTree } from '../config/engineCatalog.js';
 
@@ -96,7 +97,7 @@ function mapChanged(rows, transform) {
 }
 
 export function migrateEngineCategories(state, overrides = []) {
-  const normalize = row => normalizePartCategory(row, overrides);
+  const normalize = row => migrateEngineIdentification(normalizePartCategory(row, overrides));
   const record = row => {
     if (!row || typeof row !== 'object') return row;
     let next = normalize(row);

@@ -1675,7 +1675,7 @@ test('R21 Configurare formulare salvează o rubrică doar pentru Pompă tandem',
   await press(screen, 'Adaugă piesă', 'Pressable');
   for (const label of ['Motor și anexe', 'Anexe motor', 'Injecție', 'Pompă tandem']) await press(screen, label, 'Pressable');
   await change(screen, 'Verificare tandem', 'Test valid');
-  await press(screen, 'Motor și anexe', 'Pressable');
+  await press(screen, 'Înapoi', 'Pressable');
   await press(screen, 'Injector', 'Pressable');
   assert.ok(!screen.root.findAllByType('TextInput').some(node => node.props.accessibilityLabel === 'Verificare tandem'));
   await act(async () => screen.unmount());
@@ -1697,5 +1697,103 @@ test('R21 stoc gol: AddPart deschide toate cele șapte formulare Motor și Turbo
   for (const label of ['Înapoi', 'Anexe motor', 'Admisie și evacuare', 'Turbosuflantă']) await press(screen, label, 'Pressable');
   assert.ok(screen.root.findAllByType('Pressable').some(node => node.props.accessibilityLabel === 'Configurație turbo'));
   assert.equal(env.snapshot().stock.length, 0);
+  await act(async () => screen.unmount());
+});
+
+test('R22 Motor complet adaugă Injector și Pompă tandem în aceeași pagină și păstrează detaliile', async () => {
+  const env = fixture();
+  const App = env.load('App.js').default;
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  for (const label of ['Adaugă piesă', 'Motor și anexe', 'Motor', 'Motor complet']) await press(screen, label, 'Pressable');
+  await change(screen, 'Cod motor original', 'N47');
+  await change(screen, 'Cod motor compatibil', ' b47 ');
+  await press(screen, 'Adaugă cod motor compatibil', 'Pressable');
+  await press(screen, 'Injecție', 'Pressable');
+  await press(screen, 'Injector', 'Pressable');
+  await press(screen, 'Pompă tandem', 'Pressable');
+  await press(screen, 'Adaugă piesele', 'Pressable');
+  await change(screen, 'Cod OEM', 'INJ-1');
+  await change(screen, 'Cod QR componentă', '7301');
+  await press(screen, 'Confirmă detaliile', 'Pressable');
+  await press(screen, 'Admisie și evacuare', 'Pressable');
+  await press(screen, 'Injecție', 'Pressable');
+  await press(screen, 'Injector · Inclus', 'Pressable');
+  const code = screen.root.findAllByType('TextInput').find(node => node.props.accessibilityLabel === 'Cod OEM');
+  assert.equal(code.props.value, 'INJ-1');
+  assert.ok(!screen.root.findAllByType('Pressable').some(node => node.props.accessibilityLabel === 'Adaugă categorie'));
+  assert.equal(env.snapshot().stock.length, 0);
+  await press(screen, '✓ Salvează datele și continuă', 'Pressable');
+  await change(screen, 'Introdu codul QR', '7300');
+  await press(screen, '✓ Confirmă codul QR', 'Pressable');
+  await press(screen, 'Depozit', 'Pressable');
+  await press(screen, '✓ Salvează piesa în stoc', 'Pressable');
+  const stock = env.snapshot().stock;
+  const injector = stock.find(row => row.assemblySlot === 'anexa-injector');
+  assert.equal(injector.qrCode, 'KOW-7301');
+  assert.equal(injector.oemCode, 'INJ-1');
+  assert.equal(injector.engineCode, 'N47');
+  assert.deepEqual(stock.find(row => row.id === 'KOW-7300').compatibleEngineCodes, ['B47']);
+  assert.equal(injector.compatibleEngineCodes, undefined);
+  assert.equal(stock.filter(row => row.assemblySlot === 'anexa-pompa_tandem').length, 1);
+  await act(async () => screen.unmount());
+});
+
+test('R22 semibăile își păstrează ID-ul și QR-ul vechi când se editează inline', async () => {
+  const oil = { id: 'KOW-7420', qrCode: 'KOW-7420', category: 'motor', subcategory: 'baie_ulei',
+    partName: 'Baie test', ensemble: true, locationType: 'Depozit', location: 'Depozit', quantity: 1,
+    bodywork: { id: 'baie_ulei', flags: { 'Din două bucăți': true } } };
+  const top = { id: 'semibaie-veche', qrCode: 'KOW-7421', category: 'motor', subcategory: 'baie_ulei',
+    partName: 'Semibaie superioară', assemblySlot: 'baie-sus', assemblyParentId: oil.id, quantity: 1, engineLeaf: true };
+  const env = fixture({ version: 1, stock: [oil, top], drafts: [], sales: [], usedQr: [oil.qrCode, top.qrCode] });
+  const App = env.load('App.js').default;
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  await press(screen, 'Stoc piese', 'Pressable');
+  await press(screen, 'Baie test', 'Pressable');
+  await press(screen, 'Editează', 'Pressable');
+  await press(screen, 'Semibaie superioară · Inclus', 'Pressable');
+  await change(screen, 'Cod OEM', 'OIL-TOP', 1);
+  await press(screen, 'Confirmă detaliile', 'Pressable');
+  await press(screen, 'Semibaie inferioară', 'Pressable');
+  await change(screen, 'Cod OEM', 'OIL-BOTTOM', 1);
+  await press(screen, 'Confirmă detaliile', 'Pressable');
+  await press(screen, '✓ Salvează datele și continuă', 'Pressable');
+  await press(screen, '✓ Salvează piesa în stoc', 'Pressable');
+  const stock = env.snapshot().stock;
+  assert.equal(stock.find(row => row.id === top.id).oemCode, 'OIL-TOP');
+  assert.equal(stock.find(row => row.id === top.id).qrCode, top.qrCode);
+  assert.equal(stock.find(row => row.assemblySlot === 'baie-jos').oemCode, 'OIL-BOTTOM');
+  assert.equal(stock.length, 3);
+  await act(async () => screen.unmount());
+});
+
+test('R22 Motor V are părți distincte și copia tehnică exclude QR', async () => {
+  const env = fixture();
+  const App = env.load('App.js').default;
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  for (const label of ['Adaugă piesă', 'Motor și anexe', 'Motor', 'Chiulasă și anexe', 'Motor V', 'Electrovalve VANOS/VVT', 'Stânga']) {
+    await press(screen, label, 'Pressable');
+  }
+  await change(screen, 'Cod OEM', 'VALVE-L', 1);
+  await change(screen, 'Cod QR componentă', '7521');
+  await press(screen, 'Confirmă detaliile', 'Pressable');
+  await press(screen, 'Dreapta', 'Pressable');
+  await press(screen, 'Copiază detaliile tehnice din Stânga', 'Pressable');
+  const inputs = screen.root.findAllByType('TextInput');
+  assert.equal(inputs.find(node => node.props.accessibilityLabel === 'Cod QR componentă').props.value, '');
+  assert.equal(inputs.filter(node => node.props.accessibilityLabel === 'Cod OEM').at(-1).props.value, 'VALVE-L');
+  await change(screen, 'Cod OEM', 'VALVE-R', 1);
+  await press(screen, 'Confirmă detaliile', 'Pressable');
+  await press(screen, '✓ Salvează datele și continuă', 'Pressable');
+  await change(screen, 'Introdu codul QR', '7520');
+  await press(screen, '✓ Confirmă codul QR', 'Pressable');
+  await press(screen, 'Depozit', 'Pressable');
+  await press(screen, '✓ Salvează piesa în stoc', 'Pressable');
+  const stock = env.snapshot().stock.filter(row => row.assemblyParentId === 'KOW-7520');
+  assert.deepEqual(stock.map(row => [row.position, row.oemCode, row.qrCode]), [
+    ['Stânga', 'VALVE-L', 'KOW-7521'], ['Dreapta', 'VALVE-R', ''],
+  ]);
   await act(async () => screen.unmount());
 });

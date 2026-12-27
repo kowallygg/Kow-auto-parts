@@ -8,7 +8,7 @@ import PartArt from './PartArt';
 
 export const MetalSurface = ChromeFinish;
 
-export function RubyButton({ label, onPress, art, icon, tone = 'silver', style, small = false, horizontal = false, haptic = false, square = false, count, omitIcon }) {
+export function RubyButton({ label, onPress, art, icon, tone = 'silver', style, small = false, horizontal = false, haptic = false, square = false, count, omitIcon, countColor }) {
   const scale = useRef(new Animated.Value(1)).current;
   const animate = value => Animated.spring(scale, { toValue: value, useNativeDriver: true, speed: 28, bounciness: 2 }).start();
   const ink = tone === 'silver' ? theme.ink : theme.inverse;
@@ -23,7 +23,7 @@ export function RubyButton({ label, onPress, art, icon, tone = 'silver', style, 
         alignItems: 'center', maxWidth: '100%', gap: 5, ...(square ? { width: '100%', flex: 1 } : {}) }]}>
       {art ? <PartArt id={art} flush={square} width={square ? '99%' : small ? 70 : 104} height={square ? '73%' : small ? 48 : 62} /> : omitIcon ? null : <Icon name={icon || 'box'} color={ink} />}
       <Text numberOfLines={square ? 2 : undefined} style={{ color: ink, fontSize: small ? 12 : 18, fontWeight: '800', textAlign: 'center', flexShrink: 1 }}>{label}</Text>
-      {count != null && <Text style={{ color: ink, fontSize: 10 }}>{count} buc.</Text>}
+      {count != null && <Text style={{ color: countColor || ink, fontSize: 10 }}>{count} buc.</Text>}
       </View>
       </SurfaceTone.Provider>
     </Pressable>

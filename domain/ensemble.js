@@ -1,3 +1,4 @@
+import { engineSourceFields } from './engineIdentification.js';
 import { engineSlots, engineRoots } from '../config/engineForms.js';
 import { assertEngineSale } from './engineSales.js';
 import { hayonTypes } from '../config/hayon.js';
@@ -45,6 +46,7 @@ const sourceKeys = ['lotId', 'lotName', 'donorCarId', 'donorCarName', 'vin'];
 const locationKeys = ['location', 'locationType', 'shelf', 'column', 'level', 'locationDetails', 'locationCarId'];
 export function inheritAssemblyValues(child, parent) {
   const keys = [
+    ...(child.category === 'motor' && parent.category === 'motor' ? engineSourceFields.filter(key => child[key] == null || child[key] === '') : []),
     ...(sourceKeys.some(key => child[key]) ? [] : sourceKeys),
     ...(locationKeys.some(key => child[key]) ? [] : locationKeys),
   ];
@@ -54,8 +56,10 @@ export function inheritAssemblyValues(child, parent) {
 export function linkAssemblyPart(state, parentId, childId, slot) {
   const parent = state.stock.find(item => item.id === parentId);
   const child = state.stock.find(item => item.id === childId);
+  const inlineBatch = parent?.category === 'motor' && child?.category === 'motor' && child.inlineBatch &&
+    !child.qrCode && !child.ensemble && slot?.startsWith('anexa-');
   if (!available(parent) || !available(child) || !String(slot || '').trim() || parentId === childId ||
-    Number(child.quantity ?? 1) !== 1 || Number(parent.quantity ?? 1) !== 1 ||
+    (!inlineBatch && Number(child.quantity ?? 1) !== 1) || Number(parent.quantity ?? 1) !== 1 ||
     child.assemblyParentId && child.assemblyParentId !== parentId ||
     ensembleDescendants(state.stock, childId, false).some(item => item.id === parentId)) {
     throw new Error('Alege o piesă fizică disponibilă, fără alt ansamblu sau legătură circulară.');
@@ -111,6 +115,9 @@ export function applyAssemblyPlan(state, parentId, plan) {
       let updated = next;
       if (entry.edit) {
         const qr = entry.edit.qrCode;
+        if (qr && previous.inlineBatch && Number(previous.quantity) > 1 && qr !== previous.qrCode) {
+          throw new Error('Exemplarele cu QR individual se adaugă separat.');
+        }
         if (qr && (!validQr(qr) || qr !== previous.qrCode && inventoryQrTaken(next, qr))) throw new Error('QR-ul componentei este deja folosit.');
         updated = { ...next, stock: next.stock.map(item => item.id === entry.id ? { ...item, ...entry.edit, id: item.id } : item),
           usedQr: qr && qr !== previous.qrCode ? [...next.usedQr, qr] : next.usedQr };
@@ -121,7 +128,13 @@ export function applyAssemblyPlan(state, parentId, plan) {
     if (child.qrCode && !validQr(child.qrCode)) throw new Error('QR-ul componentei este invalid.');
     if (next.stock.some(item => item.id === child.id) || next.drafts.some(item => item.id === child.id)) throw new Error('Identitatea piesei este deja folosită.');
     if (validQr(child.qrCode) && inventoryQrTaken(next, child.qrCode)) throw new Error('QR-ul componentei este deja folosit.');
-    const added = { ...next, stock: [...next.stock, { ...child, quantity: 1 }],
+    const quantity = child.inlineBatch ? Number(child.quantity ?? 1) : 1;
+    if (!Number.isSafeInteger(quantity) || quantity <= 0 ||
+        quantity > 1 && (child.qrCode || child.ensemble || entry.children?.length)) {
+      throw new Error('Exemplarele cu QR individual sau subansamblu se adaugă separat.');
+    }
+    const saved = { ...child, quantity };
+    const added = { ...next, stock: [...next.stock, saved],
       usedQr: validQr(child.qrCode) ? [...next.usedQr, child.qrCode] : next.usedQr };
     return linkAssemblyPart(applyAssemblyPlan(added, child.id, entry.children || []), parentId, child.id, entry.slot);
   }, initialized);

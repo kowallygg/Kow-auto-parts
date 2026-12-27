@@ -1,3 +1,4 @@
+import FieldPair from './FieldPair';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { fold } from '../domain/inventory';
 import { modelsFor, vehiclesFrom } from '../domain/vehicles';
@@ -25,7 +26,7 @@ export function VehicleCatalogProvider({ records, children }) {
 }
 
 // Pass an explicit pair for identification, optional filters, or a compatibility row.
-export default function VehicleFields({ make, model, onChange, remember = true, records: scopedRecords }) {
+export default function VehicleFields({ make, model, onChange, remember = true, compact = false, records: scopedRecords }) {
   const shared = useContext(VehicleCatalog);
   const [stored, setStored] = useState([]);
   useEffect(() => {
@@ -41,10 +42,11 @@ export default function VehicleFields({ make, model, onChange, remember = true, 
       if (items) setStored(items);
     }).catch(() => {});
   };
-  return <>
+  const Layout = compact ? FieldPair : React.Fragment;
+  return <Layout>
     <SmartInput label="Marcă" value={make} catalog={remember ? 'carMake' : undefined} suggest entries={makes}
       onChangeText={value => onChange(value, fold(value) === fold(make) ? model : '')} />
     <SmartInput key={fold(make)} label="Model" value={model} suggest={!!fold(make)} entries={modelsFor(records, make)}
       onChangeText={value => onChange(make, value)} onConfirmValue={commitModel} />
-  </>;
+  </Layout>;
 }

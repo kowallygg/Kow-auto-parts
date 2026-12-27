@@ -7,7 +7,7 @@ export default function CompatibilityFields({ values = [], onChange }) {
   return <View style={{ gap: 4 }}>
     {values.map((item, index) => <View key={item.id || index} style={{ flexDirection: 'row', gap: 4, alignItems: 'flex-start' }}>
       <View style={{ flex: 1 }}>
-        <VehicleFields make={item.make || ''} model={item.model || ''} onChange={(make, model) => {
+        <VehicleFields compact make={item.make || ''} model={item.model || ''} onChange={(make, model) => {
           onChange(values.map((old, i) => i === index ? { ...old, make, model } : old));
         }} />
       </View>

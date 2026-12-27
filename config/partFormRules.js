@@ -1,5 +1,5 @@
 const unpainted = new Set(['carenaj', 'scuturi', 'grila', 'geamuri', 'trapa_panoramic', 'parbriz', 'luneta', 'faruri', 'stopuri', 'trager']);
-export const hasPaintFields = id => !unpainted.has(id);
+export const hasPaintFields = (id, category) => category !== 'motor' && !unpainted.has(id);
 
 export function fixedPartPosition(id, bodywork) {
   if (['bara_fata', 'capota', 'parbriz'].includes(id)) return 'Față';

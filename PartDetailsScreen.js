@@ -26,6 +26,8 @@ const FIELD_LABELS = {
   carModel: 'Model',
   engine: 'Motorizare',
   engineCode: 'Cod motor',
+  compatibleEngineCodes: 'Coduri motor compatibile',
+  displacementCc: 'Cilindree (cm³)', power: 'Putere', fuelType: 'Combustibil',
   year: 'An fabricație',
   oemCode: 'Cod OEM',
   producerCode: 'Cod producător',
@@ -205,6 +207,7 @@ export default function PartDetailsScreen({
     'carModel',
     'engine',
     'engineCode',
+    'compatibleEngineCodes', 'displacementCc', 'power', 'fuelType',
     'year',
     'oemCode',
     'producerCode',
@@ -264,7 +267,8 @@ export default function PartDetailsScreen({
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Datele piesei</Text>
 
-          {mainFields.map(key => (
+          {mainFields.filter(key => part.category !== 'motor' || !['color', 'colorCode'].includes(key) &&
+            (!['motor_complet', 'motor_gol'].includes(part.subcategory) || !['oemCode', 'producerCode'].includes(key))).map(key => (
             <DetailRow
               key={key}
               label={FIELD_LABELS[key] || key}

@@ -1,3 +1,6 @@
+import { engineEntries } from './config/engineCatalog';
+import { readQrFromGallery as pickQrFromGallery } from './services/qrGallery';
+import { engineIdentification, engineSpecifications } from './domain/engineIdentification';
 import EngineCatalog from './components/EngineCatalog';
 import { engineSchema, engineSlots, engineRoots, coreSlots } from './config/engineForms';
 import { canonicalCategoryId, mainCategoryRows } from './domain/categoryAdmin';
@@ -16,7 +19,7 @@ import AssemblyEditor, { useAssemblyEditor } from './components/AssemblyEditor';
 import { identity, individualHandleParts, positionedPartSide } from './domain/inventory';
 import { speakerField } from './config/accessoryFields';
 import { fixedPartPosition, hasPaintFields, hideGeneralBodyCodes, partPositions, positionsOf } from './config/partFormRules';
-import { FormCheckbox } from './components/SpecialFormFields';
+import { FormCheckbox, IdentificationFields } from './components/SpecialFormFields';
 import { COMPLETE, isAssembly, legacyAssemblyType, manualAssemblyStatus } from './domain/assembly';
 import { compatibleYearsOf } from './domain/years';
 import { presetPosition } from './config/accessoryPositions';
@@ -24,7 +27,7 @@ import { bodyworkSchemas } from './forms/caroserie/registry';
 import { rememberBodyworkFields } from './forms/caroserie/BodyworkFields';
 import { bodyworkEquipment, editableBodywork } from './domain/bodywork';
 import CategoryTile from './components/CategoryTile';
-import VehicleFields, { rememberVehicles } from './components/VehicleFields';
+import { rememberVehicles } from './components/VehicleFields';
 import { cleanCodes } from './domain/formValues';
 import PageScroll from './components/PageScroll';
 import AppHeader, { useRouteBack, confirmDiscard } from './components/AppHeader';
@@ -32,8 +35,6 @@ import { Button, IconButton, Text, TextInput, TouchableOpacity, View } from './c
 import { theme } from './config/theme';
 import React, { useState, useRef, useEffect } from 'react';
 import { Alert, Modal, StyleSheet } from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
-import { Camera } from 'expo-camera';
 import QrScannerScreen from './QrScannerScreen';
 import CaroserieExterior from './forms/caroserie/CaroserieExterior';
 import SpecialFormPage from './forms/caroserie/SpecialFormPage';
@@ -41,15 +42,14 @@ import SpecialFormPage from './forms/caroserie/SpecialFormPage';
 import { validQr, codeEntries } from './partSearch';
 import { fold, qrOf, matchesLegacyQr, componentsOf, codesOf } from './domain/inventory';
 import SmartInput from './components/SmartInput';
-import { AccessoryFields, CodeList } from './components/ComponentForm';
-import YearSelect from './components/YearSelect';
+import { AccessoryFields } from './components/ComponentForm';
 import { validatePdc } from './domain/pdc';
 import PhotoManager from './components/PhotoManager';
 import { readCatalog, remember } from './storage/catalog';
 import { bodyworkSubcategories, categoryRegistry, categoryFields, trimHasPosition, trimSubcategory } from './config/categories';
 
 const identificationKeys = ['carMake', 'carModel', 'year', 'color', 'colorCode', 'oemCodes', 'producerCodes', 'compatibleYears', 'compatibilities'];
-const provenanceKeys = ['carMake', 'carModel', 'year', 'color', 'colorCode', 'engine', 'engineCode', 'km'];
+const provenanceKeys = ['carMake', 'carModel', 'year', 'color', 'colorCode', 'engine', 'engineCode', 'km', ...engineSpecifications];
 function provenanceValues(...records) {
   const values = {};
   for (const record of records) {
@@ -178,18 +178,21 @@ export default function AddPartScreen({
   const hayonSlot = existingPart?.hayonSlot;
   const [hayonBodies, setHayonBodies] = useState(() => existingPart?.hayonType
     ? { [existingPart.hayonType]: editableBodywork(existingPart) } : {});
+  const [identifiedSubcategory, setIdentifiedSubcategory] = useState(null);
   const [page, setPage] = useState(() => initialCategory === 'motor' && engineSchema(existingPart?.subcategory || seed?.subcategory?.id) ? 'special' : existingPart?.subcategory === 'portbagaj' && existingPart.hayonType
     ? 'special' : seed?.category === 'caroserie' &&
     (seed.subcategory?.id === 'bara_fata' || bodyworkSchemas[seed.subcategory?.id]) ? 'special' : 'general');
   const engineBack = useRef(null);
-  const [selectedSubcategory, setSelectedSubcategory] = useState(existingPart?.subcategory ? { id: existingPart.subcategory, name: existingPart.subcategoryName } : seed?.subcategory || null);
+  const [selectedSubcategory, setSelectedSubcategory] = useState(existingPart?.subcategory ? { id: existingPart.subcategory, name: existingPart.subcategoryName || engineEntries[existingPart.subcategory]?.name } : seed?.subcategory || null);
   const initialProvenance = useRef({});
   const [form, setForm] = useState(() => {
     const donor = donorCars.find(car => existingPart?.donorCarId != null && String(car.id) === String(existingPart.donorCarId));
     const lotId = donor?.lotId ?? existingPart?.lotId;
     const lot = lots.find(item => lotId != null && String(item.id) === String(lotId));
-    const identification = identificationFrom(existingPart);
+    const identification = { ...identificationFrom(existingPart),
+      ...(initialCategory === 'motor' && existingPart ? engineIdentification(existingPart) : {}) };
     const available = provenanceValues(lot, donor);
+    if (initialCategory === 'motor') { delete available.color; delete available.colorCode; }
     if (identification.carMake && available.carMake && fold(identification.carMake) !== fold(available.carMake)) delete available.carModel;
     initialProvenance.current = isAssemblyChild ? {} : Object.fromEntries(Object.entries(available).filter(([key]) => !(identification[key] ?? existingPart?.[key])));
     return {
@@ -225,7 +228,7 @@ export default function AddPartScreen({
   const specialSchema = specialId === 'portbagaj' && hayonType ? hayonSchema(hayonType, hayonSlot) : category === 'motor' ? engineSchema(specialId) : bodyworkSchemas[specialId];
   const isHayonAssembly = specialId === 'portbagaj' && !hayonSlot && !!hayonTypes[hayonType]?.slots;
   const isFrontBumper = specialId === 'bara_fata';
-  const hideGeneralCodes = category === 'caroserie' && hideGeneralBodyCodes(specialId);
+  const hideGeneralCodes = category === 'motor' ? engineRoots.has(specialId) : category === 'caroserie' && hideGeneralBodyCodes(specialId);
   const independentWindow = isHayonAssembly && hayonType === 'independenta';
   const hasSpecialPage = isFrontBumper || !!specialSchema;
   const closeSubpage = () => setPage('general');
@@ -246,7 +249,7 @@ export default function AddPartScreen({
   const customFields = fieldsFor(formSchema, category, subcategoryId);
   const customEditor = () => <DynamicFields fields={customFields} values={form.customFields} onChange={values => update('customFields', values)} />;
   const automaticPosition = (engineLeaf && existingPart?.position) || (hayonSlot && existingPart.position) || fixedPartPosition(subcategoryId, specialValue);
-  const showPaint = hasPaintFields(subcategoryId);
+  const showPaint = hasPaintFields(subcategoryId, category);
   const isTrim = category === 'caroserie' && trimSubcategory(selectedSubcategory);
   const manualPartName = useRef(Boolean(existingPart?.partName));
   const managedParts = (specialValue?.components || []).filter(item => item.slot &&
@@ -261,7 +264,7 @@ export default function AddPartScreen({
   const [provenanceMode, setProvenanceMode] = useState(existingPart?.donorCarId ? 'car' : existingPart?.lotId ? 'lot' : 'none');
   const [selectedLotId, setSelectedLotId] = useState(existingPart?.lotId || null);
   const [selectedCarId, setSelectedCarId] = useState(existingPart?.donorCarId || null);
-  const [assemblyPlans, setAssemblyPlans] = useState({});
+  const [assemblyPlans, setAssemblyPlans] = useState(() => isDraft ? existingPart?.pendingAssemblyPlans || {} : {});
   const planKey = specialId === 'portbagaj' ? `portbagaj/${hayonType}` : specialId;
   const assemblyPlan = assemblyPlans[planKey] || [];
   const setAssemblyPlan = change => setAssemblyPlans(current => ({ ...current,
@@ -337,7 +340,8 @@ export default function AddPartScreen({
     if (next.baraFata) next.baraFata = {
       ...next.baraFata, components: componentsOf(lastPart).map(item => ({ ...item, photos: [] })),
     };
-    Object.assign(next, identificationFrom(lastPart));
+    Object.assign(next, identificationFrom(lastPart), lastPart.category === 'motor' ? engineIdentification(lastPart) : {});
+    setIdentifiedSubcategory(null);
     manualPartName.current = Boolean(next.partName);
     automatic.current = {};
     manual.current.clear();
@@ -359,50 +363,8 @@ export default function AddPartScreen({
   };
 
   const readQrFromGallery = async () => {
-    try {
-      const permission =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
-
-      if (!permission.granted) {
-        Alert.alert(
-          'Permisiune necesară',
-          'Permite accesul la fotografii.'
-        );
-        return;
-      }
-
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsMultipleSelection: false,
-        quality: 1,
-      });
-
-      if (result.canceled || !result.assets?.length) return;
-
-      const imageUri = result.assets[0].uri;
-
-      const codes = await Camera.scanFromURLAsync(
-        imageUri,
-        ['qr']
-      );
-
-      if (!codes || codes.length === 0) {
-        Alert.alert(
-          'Cod QR negăsit',
-          'Fotografia selectată nu conține un cod QR care poate fi citit. Încearcă o fotografie mai clară.'
-        );
-        return;
-      }
-
-      if (codes.length === 1) acceptQrCode(codes[0].data);
-      else Alert.alert('Mai multe coduri QR', 'Alege o fotografie cu o singură etichetă.');
-    } catch (error) {
-      console.log('Eroare la citirea QR din fotografie:', error);
-      Alert.alert(
-        'Eroare',
-        'Nu am putut citi codul QR din fotografie.'
-      );
-    }
+    const code = await pickQrFromGallery();
+    if (code) acceptQrCode(code);
   };
 
   const rearTypeForVehicle = (current, carMake, carModel) => specialId === 'bara_spate' && current.bodywork?.id === specialId &&
@@ -433,6 +395,7 @@ export default function AddPartScreen({
   const applyProvenance = fields => {
     const patch = {};
     for (const key of provenanceKeys) {
+      if (!showPaint && ['color', 'colorCode'].includes(key)) continue;
       if (manual.current.has(key)) continue;
       if (!form[key] || form[key] === automatic.current[key]) {
         if (fields[key] || automatic.current[key]) patch[key] = fields[key] || '';
@@ -478,9 +441,10 @@ export default function AddPartScreen({
     setForm(current => ({ ...applyIdentification(current, identification), baraFata: details }));
   };
 
-  const specialName = (specialId === 'portbagaj' && !hayonSlot ? hayonTypes[hayonType]?.name : null) || selectedSubcategory?.name || bodyworkSubcategories.find(item => item.id === specialId)?.name;
+  const specialName = (specialId === 'portbagaj' && !hayonSlot ? hayonTypes[hayonType]?.name : null) || selectedSubcategory?.name || bodyworkSubcategories.find(item => item.id === specialId)?.name || 'Piesă';
   const continueFromSpecialForm = () => {
     if (!manualPartName.current && specialName) setForm(current => ({ ...current, partName: specialName }));
+    setIdentifiedSubcategory(specialId);
     closeSubpage();
   };
 
@@ -647,6 +611,8 @@ export default function AddPartScreen({
 
     const newPart = {
       ...cleanCodes(form),
+      pendingAssemblyPlans: keepDraft && category === 'motor' ? assemblyPlans : undefined,
+      ...(category === 'motor' ? { ...engineIdentification(form), color: existingPart?.color, colorCode: existingPart?.colorCode } : {}),
       oemCode: hideGeneralCodes ? existingPart?.oemCode || '' : codesOf(form.oemCodes).join(', '),
       ...(hideGeneralCodes ? { oemCodes: existingPart?.oemCodes || [] } : {}),
       producerCode: hideGeneralCodes ? existingPart?.producerCode || '' : codesOf(form.producerCodes).join(', '),
@@ -711,7 +677,9 @@ export default function AddPartScreen({
 
     try {
       const implicit = !isEdit && !isAssemblyChild && engineRoots.has(specialId)
-      ? coreSlots.filter((slot, index) => index < 2 || specialValue?.flags?.[index === 2 ? 'Conține capac culbutori' : 'Conține baie ulei'])
+      ? coreSlots.filter((slot, index) =>
+        (index < 2 || specialValue?.flags?.[index === 2 ? 'Conține capac culbutori' : 'Conține baie ulei']) &&
+        !assemblyEditor.items.some(item => item.assemblySlot === slot.id))
         .map(slot => ({ slot: slot.id, part: { id: identity(), category: 'motor', subcategory: slot.subcategory,
           partName: slot.name, carMake: form.carMake, carModel: form.carModel, year: form.year, engineCode: form.engineCode,
           km: form.km, compatibleYears: form.compatibleYears, compatibilities: compatible, quantity: 1, engineImplicit: true } })) : [];
@@ -722,6 +690,8 @@ export default function AddPartScreen({
         draftId: isDraft ? existingPart.id : undefined, assemblyPlan: [...assemblyPlan, ...implicit], handleParts });
 
       await Promise.all([rememberVehicles([newPart]),
+        ...(category === 'motor' ? [...engineSpecifications, 'engineCode'].filter(key => fold(newPart[key]))
+          .map(key => remember(key, newPart[key])) : []),
         ...(bodywork ? [rememberBodyworkFields(specialSchema, bodywork, newPart.carMake, newPart.carModel)] : []),
         ...(fold(newPart.speakerModel) ? [remember(speakerField.catalog, newPart.speakerModel)] : [])]).catch(() => {});
       savingRef.current = false;
@@ -782,7 +752,7 @@ export default function AddPartScreen({
       value={isFrontBumper ? { ...form.baraFata, ...identificationPatch(form) } : specialValue}
       identification={isFrontBumper ? undefined : {
         title: `Identificare ${specialName.toLocaleLowerCase('ro')}`,
-        data: form, onChange: changeIdentification, showPaint, hideOem: hideGeneralCodes, hideProducer: hideGeneralCodes,
+        data: form, onChange: changeIdentification, engine: category === 'motor', showPaint, hideOem: hideGeneralCodes, hideProducer: hideGeneralCodes,
       }}
       photos={photos}
       stockParts={stockParts}
@@ -813,7 +783,7 @@ export default function AddPartScreen({
       saving={isSaving}
       assembly={{ ...assemblyEditor, changePackagePrice: (price, currency) => setForm(current => ({ ...current, price, currency })), changePackageCurrency: value => update('currency', value) }}
       donorCars={donorCars}
-      beforeSave={isAssemblyChild ? <>{customEditor()}<PhotoManager association={isAssemblyChild} photos={photos} parentPhotos={assemblyPhotos} onChange={setPhotos} />{assemblyPairControl}</> : isFrontAssembly ? customEditor() : null}
+      beforeSave={isAssemblyChild ? <>{customEditor()}<PhotoManager association={isAssemblyChild} photos={photos} parentPhotos={assemblyPhotos} onChange={setPhotos} />{assemblyPairControl}</> : isFrontAssembly || category === 'motor' ? customEditor() : null}
     />
     {(isFrontAssembly || isHayonAssembly || engineAssembly) && <AssemblyEditor editor={assemblyEditor} renderPart={(part, seed, close, save, pairControl) =>
       <AddPartScreen assemblyPairControl={pairControl} assemblyPhotos={photos} mode="assembly-child" existingPart={part} seed={seed} goBack={close} onSavePartToStock={save}
@@ -986,7 +956,7 @@ export default function AddPartScreen({
 
         </Section>
 
-        <Section action={
+        {!(isAssemblyChild && selectedSubcategory?.id) && <Section action={
           <IconButton label="Adaugă categorie" icon="add" onPress={() => setCategoryDialogOpen(true)} />
         }>
           <View style={styles.categoryGrid}>
@@ -1001,28 +971,25 @@ export default function AddPartScreen({
                 }} />
             ))}
           </View>
-        </Section>
+        </Section>}
 
         {category ? (
           <Section>
-            {selectedSubcategory?.id !== 'bara_fata' && <VehicleFields make={form.carMake} model={form.carModel}
-              onChange={(carMake, carModel) => changeIdentification({ carMake, carModel })} />}
-            {(selectedSubcategory?.id === 'bara_fata' ? visibleFields : [...visibleFields, ['Cod producător', 'producerCode']]).filter(([, key]) =>
-              !['carMake', 'carModel', 'position'].includes(key) && (key !== 'colorCode' || showPaint) && (key !== 'oemCode' || !hideGeneralCodes) && (key !== 'producerCode' || !hideGeneralCodes)).map(([label, key]) => (
-              ['oemCode', 'producerCode'].includes(key) ? <CodeList key={key} label={label}
-                values={form[key + 's'] || codesOf(form[key])}
-                onChange={values => changeIdentification({ [key + 's']: values })}
-                entries={codeEntries(stockParts)} entryLabel={form.partName}
-              /> : key === 'year' ? <YearSelect key={key} label={label} value={form[key]} onChange={value => update(key, value)} /> : <Field key={key} label={label} catalog={key} entryLabel={form.partName}
-                entries={[...stockParts.map(part => part[key]), ...donorCars.map(car => car[{ carMake: 'brand', carModel: 'model' }[key] || key])].filter(value => value && (key !== 'position' || !['interior', 'exterior'].includes(fold(value))))}
-                value={form[key]}
-                onChangeText={value => update(key, value)}
-                keyboardType={key === 'year' ? 'numeric' : 'default'}
-              />
+            {selectedSubcategory?.id !== 'bara_fata' && (identifiedSubcategory == null || identifiedSubcategory !== specialId) &&
+              <IdentificationFields title="Identificare piesă" data={form} onChange={changeIdentification}
+                stockParts={stockParts} entries={codeEntries(stockParts)} engine={category === 'motor'}
+                showPaint={showPaint && (visibleFields.some(([, key]) => key === 'colorCode') ? 'code' : false)}
+                showYear={visibleFields.some(([, key]) => key === 'year')}
+                showCompatibleYears={category === 'motor' || isAssemblyChild || hasSpecialPage}
+                showCompatibility={category === 'motor' || hasSpecialPage}
+                hideOem={hideGeneralCodes || !visibleFields.some(([, key]) => key === 'oemCode')}
+                hideProducer={hideGeneralCodes} />}
+            {visibleFields.filter(([, key]) => !['carMake', 'carModel', 'position', 'colorCode', 'oemCode', 'year'].includes(key) &&
+              (category !== 'motor' || key !== 'engineCode')).map(([label, key]) => (
+              <Field key={key} label={label} catalog={key} entryLabel={form.partName}
+                entries={[...stockParts.map(part => part[key]), ...donorCars.map(car => car[key])].filter(Boolean)}
+                value={form[key]} onChangeText={value => update(key, value)} />
             ))}
-
-            {isAssemblyChild && !hasSpecialPage && <YearSelect label="Ani compatibili" multiple
-              value={form.compatibleYears} onChange={compatibleYears => update('compatibleYears', compatibleYears)} />}
             {specialId !== 'maner' && Array.isArray(form.positionCompatibility) && <DoorPositionFields physical={form.position}
               values={form.positionCompatibility} onChange={values => update('positionCompatibility', values)} />}
             {typeof form.speakerModel === 'string' && <AccessoryFields fields={[speakerField]} item={form} onChange={update} />}
@@ -1113,7 +1080,7 @@ export default function AddPartScreen({
           />
         </Section>
 
-        {customEditor()}
+        {(category !== 'motor' || identifiedSubcategory !== specialId) && customEditor()}
         {assemblyPairControl}
         {isDraft && <ActionButton label="Salvează ciorna" onPress={() => savePart(true)} />}
         <TouchableOpacity

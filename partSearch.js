@@ -11,7 +11,7 @@ const compactCode = value => fold(value).replace(/[\s-]/g, '');
 
 const labels = {
   oemCode: 'Cod OEM', oemCodes: 'Cod OEM', producerCode: 'Cod producător', producerCodes: 'Cod producător',
-  engineCode: 'Cod motor', transmissionCode: 'Cod cutie', colorCode: 'Cod vopsea', qrCode: 'Cod QR',
+  engineCode: 'Cod motor', compatibleEngineCodes: 'Cod motor compatibil', transmissionCode: 'Cod cutie', colorCode: 'Cod vopsea', qrCode: 'Cod QR',
   manufacturerCode: 'Cod producător', manufacturerCodes: 'Cod producător',
 };
 

@@ -61,7 +61,7 @@ const newComponent = (name, when, formId) => ({ id: identity(), group: name, nam
   ...(when ? { when } : {}),
 });
 
-export default function BodyworkFields({ schema, value, onChange, photos = [], stockParts = [], make = '', model = '', identification, renderExtra }) {
+export default function BodyworkFields({ schema, value, onChange, photos = [], stockParts = [], make = '', model = '', identification, renderExtra, renderAccessory, confirmFlagChange }) {
   const data = value || {};
   const components = data.components || [];
   const extrasKey = `equipment/${schema.catalogScope || schema.id}`;
@@ -80,7 +80,10 @@ export default function BodyworkFields({ schema, value, onChange, photos = [], s
   const commit = patch => onChange({ ...data, id: schema.id, schemaVersion: 1, flagConditions, ...patch });
   const putComponents = next => commit({ components: next });
   const setField = (name, fieldValue) => commit({ fields: { ...data.fields, [name]: fieldValue } });
-  const flipFlag = name => commit({ flags: { ...data.flags, [name]: !data.flags?.[name] } });
+  const flipFlag = name => {
+    const apply = () => commit({ flags: { ...data.flags, [name]: !data.flags?.[name] } });
+    if (!confirmFlagChange?.(name, apply)) apply();
+  };
 
   useEffect(() => {
     if (!schema.extras) return;
@@ -104,7 +107,10 @@ export default function BodyworkFields({ schema, value, onChange, photos = [], s
   const attribute = name => {
     const checked = data.flags?.[name] ?? components.some(item => groupName(item) === name);
     return <Toggle key={name} label={name} checked={checked}
-      onPress={() => commit({ flags: { ...data.flags, [name]: !checked } })} />;
+      onPress={() => {
+        const apply = () => commit({ flags: { ...data.flags, [name]: !checked } });
+        if (!confirmFlagChange?.(name, apply)) apply();
+      }} />;
   };
   const accessory = (definition, when, section = false) => {
     const { name, flags, hidePosition, fields, alternativeTo, positionCompatibility } = descriptor(definition);
@@ -179,7 +185,7 @@ export default function BodyworkFields({ schema, value, onChange, photos = [], s
     </FormCard>}
     {data.state !== EMPTY && (schema.groups || []).filter(group => isEquipmentActive(group, data)).map(group =>
       <FormCard key={group.title} title={group.title}>
-        {group.items.map(descriptor).filter(item => isEquipmentActive(item, data)).map(item => item.attribute ? attribute(item.name) : accessory(item, item.when || group.when))}
+        {group.items.map(descriptor).filter(item => isEquipmentActive(item, data)).map(item => item.attribute ? attribute(item.name) : renderAccessory?.(item, () => accessory(item, item.when || group.when)) ?? accessory(item, item.when || group.when))}
         {!!group.hint && <Text>{group.hint}</Text>}
       </FormCard>)}
     {showSections && data.state !== EMPTY && <FormCard title="Secțiuni">

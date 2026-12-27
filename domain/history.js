@@ -106,11 +106,14 @@ export function editSale(state, id, changes, now = new Date().toISOString()) {
 
 function restore(state, part, preferredQr, newQr, allowMerge = false) {
   const qr = newQr || preferredQr;
-  const existing = state.stock.find(item => qrOf(item) === qr) || state.stock.find(item => sameQr(qrOf(item), qr));
+  const linkedBatch = allowMerge && !newQr && part.inlineBatch && !part.qrCode && part.assemblyParentId &&
+    state.stock.some(item => item.id === part.assemblyParentId && activeStock(item)) &&
+    state.stock.find(item => item.id === part.id && item.assemblyParentId === part.assemblyParentId && item.inlineBatch && !item.qrCode);
+  const existing = linkedBatch || state.stock.find(item => qrOf(item) === qr) || state.stock.find(item => sameQr(qrOf(item), qr));
   const merge = existing && allowMerge && !newQr && String(existing.id) === String(part.id) &&
     String(existing.lotId || '') === String(part.lotId || '') && String(existing.donorCarId || '') === String(part.donorCarId || '');
   const units = part.units || unitsOf(part);
-  if (!validQr(qr) || (existing && activeStock(existing) && !merge) ||
+  if ((!validQr(qr) && !linkedBatch) || (existing && activeStock(existing) && !merge) ||
     (!newQr && existing && !merge) ||
     (newQr && inventoryQrTaken(state, qr))) {
     throw new Error('QR-ul original nu este disponibil pentru această piesă. Introdu un QR nou.');

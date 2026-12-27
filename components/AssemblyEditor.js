@@ -57,7 +57,38 @@ export function useAssemblyEditor(parent, stock, plan, onPlan) {
     if (entry) return current.map(row => row === entry ? { ...row, commercial: { ...row.commercial, ...patch } } : row);
     return [...current, { id: part.id, slot: part.assemblySlot, commercial: patch }];
   });
-  return { dialog, setDialog, items, patchCommercial, openSlot, edit, chooseStock, scan, parent, stock, plan, onPlan };
+  const entryId = row => row.part?.id || row.preview?.id || row.id;
+  const newPart = slot => ({
+    id: identity(), category: 'motor', subcategory: slot.subcategory, partName: slot.name, quantity: 1,
+    engineRole: slot.engineRole, engineLeaf: !!(slot.sharedLocation || slot.engineLeaf || slot.id.startsWith('banc-') ||
+      ['baie-sus', 'baie-jos'].includes(slot.id) || ['piston', 'biela'].includes(slot.engineRole)),
+    position: slot.position, photos: [], qrCode: '',
+    inlineBatch: slot.id.startsWith('anexa-') && slot.subcategory !== 'turbosuflanta',
+  });
+  const stage = slots => {
+    const entries = slots.map(slot => ({ slot: slot.id, part: newPart(slot) }));
+    onPlan(current => [...current, ...entries.filter(entry => !current.some(row => row.slot === entry.slot))]);
+    return entries[0]?.part.id;
+  };
+  const removeInline = part => Alert.alert('Retragi piesa din ansamblu?', 'Confirmă înainte de a elimina datele din acest formular.', [
+    { text: 'Renunță', style: 'cancel' },
+    { text: 'Retrage', style: 'destructive', onPress: () => onPlan(current => {
+      const remaining = current.filter(row => entryId(row) !== part.id);
+      if (!stock.some(row => row.id === part.id && row.assemblyParentId === parent.id)) return remaining;
+      return [...current, { detach: part.id, destination: 'draft' }];
+    }) },
+  ]);
+  const childrenFor = part => plan.find(row => entryId(row) === part.id)?.children;
+  const replaceChildren = (part, change) => onPlan(current => {
+    const previous = current.find(row => entryId(row) === part.id);
+    const children = typeof change === 'function' ? change(previous?.children || []) : change;
+    const updated = { ...(previous || { id: part.id, slot: part.assemblySlot }), children,
+      commercial: { ...previous?.commercial, ensemble: !!(part.ensemble || children.length) } };
+    return [...current.filter(row => row !== previous), updated];
+  });
+  return { dialog, setDialog, items, patchCommercial, openSlot, edit, chooseStock, scan, parent, stock, plan, onPlan,
+    stage, removeInline, childrenFor, replaceChildren };
+
 }
 
 export default function AssemblyEditor({ editor, renderPart }) {
@@ -110,6 +141,7 @@ export default function AssemblyEditor({ editor, renderPart }) {
   </Modal>;
   if (dialog.mode === 'commercial-qr') return <Modal onRequestClose={close}>
     <QrScannerScreen onClose={close} onCodeScanned={qrCode => {
+      if (dialog.onScan) { if (dialog.onScan(qrCode)) close(); return; }
       const currentQr = dialog.part.qrCode;
       if (currentQr && sameQr(currentQr, qrCode)) {
         close();
@@ -143,8 +175,9 @@ export default function AssemblyEditor({ editor, renderPart }) {
     const part = inheritAssemblyValues(original || {
       id: dialog.newId, category: seed.category, subcategory: seed.subcategory?.id, subcategoryName: seed.subcategory?.name,
       partName: slot.name, engineLeaf: seed.engineLeaf, engineRole: seed.engineRole, engineCode: parent.engineCode, km: parent.km, carMake: parent.carMake, carModel: parent.carModel, year: parent.year, position: slot.position,
-      compatibleYears: [...(parent.compatibleYears || [])], compatibilities: (parent.compatibilities || []).map(item => ({ ...item })),
-      ...(hasPaintFields(slot.subcategory) ? { colorCode: parent.colorCode, color: parent.color } : {}),
+      ...(seed.category === 'motor' ? {} : { compatibleYears: [...(parent.compatibleYears || [])],
+        compatibilities: (parent.compatibilities || []).map(item => ({ ...item })) }),
+      ...(hasPaintFields(slot.subcategory, seed.category) ? { colorCode: parent.colorCode, color: parent.color } : {}),
     }, parent);
     if (hayon && !original) {
       part.hayonType = parent.hayonType;
