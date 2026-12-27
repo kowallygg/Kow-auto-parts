@@ -61,7 +61,7 @@ const newComponent = (name, when, formId) => ({ id: identity(), group: name, nam
   ...(when ? { when } : {}),
 });
 
-export default function BodyworkFields({ schema, value, onChange, photos = [], stockParts = [], make = '', model = '', identification, renderExtra, renderAccessory, confirmFlagChange }) {
+export default function BodyworkFields({ schema, value, onChange, photos = [], stockParts = [], make = '', model = '', identification, renderExtra, renderAccessory, confirmFlagChange, identificationFooter }) {
   const data = value || {};
   const components = data.components || [];
   const extrasKey = `equipment/${schema.catalogScope || schema.id}`;
@@ -171,6 +171,7 @@ export default function BodyworkFields({ schema, value, onChange, photos = [], s
   return <View>
     {identification ? <IdentificationFields {...identification} stockParts={stockParts} entries={codes} status={status}>
       {properties}
+      {identificationFooter}
     </IdentificationFields> : <>{status}{properties}</>}
     {(schema.facelift || schema.attributes && (!schema.attributesPerPosition || !components.some(item => item.slot))) && <FormCard title="Caracteristici">
     {schema.facelift && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5 }}>
@@ -188,6 +189,8 @@ export default function BodyworkFields({ schema, value, onChange, photos = [], s
         {group.items.map(descriptor).filter(item => isEquipmentActive(item, data)).map(item => item.attribute ? attribute(item.name) : renderAccessory?.(item, () => accessory(item, item.when || group.when)) ?? accessory(item, item.when || group.when))}
         {!!group.hint && <Text>{group.hint}</Text>}
       </FormCard>)}
+    {schema.historicalEquipment?.filter(name => components.some(item => groupName(item) === name)).map(name =>
+      <FormCard key={name} title={'Dotare istorică · ' + name}>{accessory(name, undefined, true)}</FormCard>)}
     {showSections && data.state !== EMPTY && <FormCard title="Secțiuni">
       <IconButton icon="add" label="Adaugă secțiune" onPress={() => setSectionOpen(!sectionOpen)} />
       {sectionOpen && schema.sections.names.filter(name => !components.some(item => groupName(item) === name)).map(name =>

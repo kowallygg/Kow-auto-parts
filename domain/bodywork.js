@@ -1,3 +1,4 @@
+import { vehicleCompatibilityLabel } from './vehicleCompatibility.js';
 export function isEquipmentActive(item, data) {
   if (!item || typeof item !== 'object') return false;
   if (item.slot && Array.isArray(data.activeSlots) && !data.activeSlots.includes(item.slot)) return false;
@@ -23,7 +24,7 @@ export function bodyworkDetails(data) {
     ...Object.entries(data.fields || {}).filter(([, value]) => value),
     ...visible.map(label => [label, 'Da']),
     ...(Array.isArray(data.years) && data.years.length ? [['Ani compatibili', data.years.join(', ')]] : []),
-    ...(Array.isArray(data.compatibilities) ? data.compatibilities : []).filter(item => item?.make && item?.model).map(item => ['Compatibilitate', `${item.make} ${item.model}`]),
+    ...(Array.isArray(data.compatibilities) ? data.compatibilities : []).filter(item => item?.make && item?.model).map(item => ['Compatibilitate', `${vehicleCompatibilityLabel(item)}`]),
   ];
 }
 

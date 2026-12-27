@@ -26,7 +26,7 @@ export default function ShareManager({ part, donor, onClose, ensemble, incomplet
   const [selected, setSelected] = useState([]);
   const options = unitsOf(part).flatMap(unit => flattenComponents(unit.components).map(item => ({ key: `${unit.id}/${item.id}`, item, unit: unit.label })));
   const chosen = options.filter(option => selected.includes(option.key)).map(option => option.item);
-  const summary = priceTotals(chosen.map(item => ({ price: item.offerPrice, currency: item.offerCurrency })));
+  const summary = priceTotals(chosen.map(item => ({ price: item.offerPrice, currency: item.offerCurrency, quantity: item.listingPart ? item.quantity : undefined })));
   const send = async () => {
     if (!whole && !chosen.length) return;
     if (await sendOnWhatsApp(part, donor, whole ? [] : chosen, { includeGeneralPhotos: whole && includeGeneralPhotos })) onClose();

@@ -1,3 +1,4 @@
+import { completeEngineOwner, editEngineAnnex, projectEngineAnnex, synchronizeEngineAnnexes } from './engineAnnexes.js';
 import { engineSourceFields } from './engineIdentification.js';
 import { engineSlots, engineRoots } from '../config/engineForms.js';
 import { assertEngineSale } from './engineSales.js';
@@ -67,9 +68,11 @@ export function linkAssemblyPart(state, parentId, childId, slot) {
   const occupied = ensembleChildren(state.stock, parentId).find(item => item.assemblySlot === slot && item.id !== childId);
   if (occupied) throw new Error('Poziția este ocupată. Detașează mai întâi piesa existentă.');
   if (child.assemblyParentId === parentId && child.assemblySlot === slot) return state;
-  return { ...state, stock: state.stock.map(item => item.id === childId
-    ? { ...inheritAssemblyValues(item, parent), assemblyParentId: parentId, assemblySlot: slot }
-    : item.id === parentId ? record({ ...item, ensemble: true }, event(child.assemblyParentId ? 'Mutare poziție' : 'Asociere', child)) : item) };
+  const linked = { ...child, assemblyParentId: parentId, assemblySlot: slot };
+  const owner = completeEngineOwner(state.stock, linked);
+  return synchronizeEngineAnnexes({ ...state, stock: state.stock.map(item => item.id === childId
+    ? owner ? projectEngineAnnex(linked, owner) : { ...inheritAssemblyValues(item, parent), assemblyParentId: parentId, assemblySlot: slot }
+    : item.id === parentId ? record({ ...item, ensemble: true }, event(child.assemblyParentId ? 'Mutare poziție' : 'Asociere', child)) : item) });
 }
 
 export function individualStockUnit(part, unitId) {
@@ -119,7 +122,8 @@ export function applyAssemblyPlan(state, parentId, plan) {
           throw new Error('Exemplarele cu QR individual se adaugă separat.');
         }
         if (qr && (!validQr(qr) || qr !== previous.qrCode && inventoryQrTaken(next, qr))) throw new Error('QR-ul componentei este deja folosit.');
-        updated = { ...next, stock: next.stock.map(item => item.id === entry.id ? { ...item, ...entry.edit, id: item.id } : item),
+        const edit = entry.edit.engineAnnexOwn ? entry.edit : editEngineAnnex(previous, completeEngineOwner(next.stock, previous), entry.edit);
+        updated = { ...next, stock: next.stock.map(item => item.id === entry.id ? { ...item, ...edit, id: item.id } : item),
           usedQr: qr && qr !== previous.qrCode ? [...next.usedQr, qr] : next.usedQr };
       }
       return linkAssemblyPart(applyAssemblyPlan(updated, entry.id, entry.children || []), parentId, entry.id, entry.slot);
@@ -139,7 +143,7 @@ export function applyAssemblyPlan(state, parentId, plan) {
     return linkAssemblyPart(applyAssemblyPlan(added, child.id, entry.children || []), parentId, child.id, entry.slot);
   }, initialized);
   const owner = updatedState.stock.find(part => part.id === parentId);
-  if (owner?.category !== 'motor' || owner.subcategory !== 'turbosuflanta' || owner.engineLeaf) return updatedState;
+  if (owner?.category !== 'motor' || owner.subcategory !== 'turbosuflanta' || owner.engineLeaf) return synchronizeEngineAnnexes(updatedState);
   const shared = Object.fromEntries(locationKeys.map(key => [key, owner[key]]));
   return { ...updatedState, stock: updatedState.stock.map(part => part.assemblyParentId === owner.id ? { ...part, ...shared } : part) };
 }
@@ -148,7 +152,7 @@ export function detachAssemblyPart(state, childId, destination = 'draft', replac
   const child = state.stock.find(item => item.id === childId);
   if (!available(child) || !child.assemblyParentId) throw new Error('Componenta nu mai este disponibilă în ansamblu.');
   const parentId = child.assemblyParentId;
-  const { assemblyParentId, assemblySlot, ...part } = child;
+  const { assemblyParentId, assemblySlot, engineAnnexOwn, ...part } = child;
   if (destination === 'stock' && (!validQr(part.qrCode) || !part.location || !String(part.price ?? '').trim())) {
     throw new Error('Pentru stoc sunt necesare QR, locație și preț. Poți folosi De postat.');
   }
@@ -197,6 +201,7 @@ function ancestorIds(stock, part) {
 }
 
 export function sellEnsemble(state, request, sellPart) {
+  state = synchronizeEngineAnnexes(state);
   const parent = state.stock.find(item => item.id === request.partId);
   if (!parent?.ensemble) {
     const next = sellPart(state, request);

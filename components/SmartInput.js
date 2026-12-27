@@ -22,7 +22,7 @@ export default function SmartInput({ catalog, label, entries = [], entryLabel = 
       .catch(() => Alert.alert('Eroare', 'Valoarea nu a putut fi memorată.'));
   };
   return <View style={styles.group}>
-    <TextInput placeholderTextColor="#64748b" accessibilityLabel={label || props.placeholder} {...props} placeholder={label || props.placeholder} style={[styles.input, props.style]}
+    <TextInput placeholderTextColor="#64748b" accessibilityLabel={label || props.placeholder} {...props} placeholder={props.placeholder || label} style={[styles.input, props.style]}
       onFocus={event => { setFocused(true); props.onFocus?.(event); }}
       onBlur={event => { setFocused(false); props.onBlur?.(event); }}
       onSubmitEditing={event => { commit(event.nativeEvent?.text ?? props.value); props.onSubmitEditing?.(event); }}

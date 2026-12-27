@@ -22,7 +22,16 @@ const fitsSlot = (part, slot) => (!slot?.engineRole || slot.engineRole === part.
     part.subcategory === 'portbagaj' && !part.hayonType && part.position === 'Spate' ||
     [].concat(part.position).includes(slot.position));
 
-export function useAssemblyEditor(parent, stock, plan, onPlan) {
+function occupiedPlanQr(plan) {
+  return plan.flatMap(row => {
+    if (row.detach) return [];
+    const item = row.part || row.edit || row.preview || row;
+    const qrCode = row.commercial?.qrCode ?? item.qrCode;
+    return [...(qrCode ? [{ id: item.id, qrCode }] : []), ...occupiedPlanQr(row.children || [])];
+  });
+}
+
+export function useAssemblyEditor(parent, stock, plan, onPlan, engineOwner) {
   const [dialog, setDialog] = React.useState(null);
   const items = [...ensembleChildren(stock, parent.id, false).filter(item => !plan.some(row => row.detach === item.id || !row.unitId && row.id === item.id)),
     ...plan.filter(row => !row.detach).map(row => ({ ...(row.part || row.edit || row.preview || stock.find(item => item.id === row.id)), ...row.commercial, assemblySlot: row.slot }))];
@@ -53,6 +62,9 @@ export function useAssemblyEditor(parent, stock, plan, onPlan) {
     }
   };
   const patchCommercial = (part, patch) => onPlan(current => {
+    if (patch.inlineConfirmed === undefined && Object.keys(patch).some(key => JSON.stringify(part[key]) !== JSON.stringify(patch[key]))) {
+      patch = { ...patch, inlineConfirmed: false, inlineEdited: true };
+    }
     const entry = current.find(row => !row.detach && (row.part?.id || row.preview?.id || row.id) === part.id);
     if (entry) return current.map(row => row === entry ? { ...row, commercial: { ...row.commercial, ...patch } } : row);
     return [...current, { id: part.id, slot: part.assemblySlot, commercial: patch }];
@@ -62,7 +74,8 @@ export function useAssemblyEditor(parent, stock, plan, onPlan) {
     id: identity(), category: 'motor', subcategory: slot.subcategory, partName: slot.name, quantity: 1,
     engineRole: slot.engineRole, engineLeaf: !!(slot.sharedLocation || slot.engineLeaf || slot.id.startsWith('banc-') ||
       ['baie-sus', 'baie-jos'].includes(slot.id) || ['piston', 'biela'].includes(slot.engineRole)),
-    position: slot.position, photos: [], qrCode: '',
+    position: slot.position, photos: [], qrCode: '', inlineConfirmed: false,
+    ...(engineOwner || parent.subcategory === 'motor_complet' ? { engineAnnexOwn: {} } : {}),
     inlineBatch: slot.id.startsWith('anexa-') && slot.subcategory !== 'turbosuflanta',
   });
   const stage = slots => {
@@ -83,11 +96,11 @@ export function useAssemblyEditor(parent, stock, plan, onPlan) {
     const previous = current.find(row => entryId(row) === part.id);
     const children = typeof change === 'function' ? change(previous?.children || []) : change;
     const updated = { ...(previous || { id: part.id, slot: part.assemblySlot }), children,
-      commercial: { ...previous?.commercial, ensemble: !!(part.ensemble || children.length) } };
+      commercial: { ...previous?.commercial, inlineConfirmed: false, inlineEdited: true, ensemble: !!(part.ensemble || children.length) } };
     return [...current.filter(row => row !== previous), updated];
   });
   return { dialog, setDialog, items, patchCommercial, openSlot, edit, chooseStock, scan, parent, stock, plan, onPlan,
-    stage, removeInline, childrenFor, replaceChildren };
+    stage, removeInline, childrenFor, replaceChildren, pendingQr: occupiedPlanQr(plan) };
 
 }
 

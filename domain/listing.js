@@ -1,9 +1,15 @@
+import { makeEngineListing } from './engineListing.js';
+import { vehicleCompatibilityLabel, vehicleCompatibilityPairs } from './vehicleCompatibility.js';
 import { priceTotals } from './priceTotals.js';
 import { assemblyStatusLabels } from './assembly.js';
 import { bodyworkDetails, enabledLabels } from './bodywork.js';
 import { allPartPhotos, availableComponents, componentLabel, positionedDescription } from './inventory.js';
 
 export function makeListing(part, donor, chosen = [], { includeGeneralPhotos = true } = {}) {
+  if (part.category === 'motor') {
+    const engine = makeEngineListing(part, donor, chosen, includeGeneralPhotos);
+    if (engine) return engine;
+  }
   const contents = chosen.length ? chosen : availableComponents(part);
   const components = contents.map(item => [
     componentLabel(item), item.speakerModel, item.codes?.length ? `Cod: ${item.codes.join(', ')}` : '', item.details, part.ensemble && (item.offerPrice ? `Preț: ${item.offerPrice}${/\b(RON|EUR|GBP)\b/i.test(item.offerPrice) ? '' : ' ' + (item.offerCurrency || 'RON')}` : 'Preț necompletat'), ...enabledLabels(item.attributes),
@@ -15,7 +21,8 @@ export function makeListing(part, donor, chosen = [], { includeGeneralPhotos = t
     part.oemCode && `OEM: ${part.oemCode}`, part.producerCode && `Producător: ${part.producerCode}`, part.price,
     positionedDescription(part), part.condition, part.defectDetails, part.observations, part.speakerModel,
     rearBumperStatus && `Stare bară: ${rearBumperStatus}`,
-    ...bodyworkDetails(part.bodywork).map(([label, value]) => `${label}: ${value}`), ...enabledLabels(part.accessoryAttributes),
+    ...new Set(vehicleCompatibilityPairs(part).map(vehicleCompatibilityLabel).filter(Boolean).map(value => 'Compatibilitate: ' + value)),
+    ...bodyworkDetails(part.bodywork && { ...part.bodywork, compatibilities: [] }).map(([label, value]) => `${label}: ${value}`), ...enabledLabels(part.accessoryAttributes),
   ];
   const summary = part.ensemble && chosen.length
     ? priceTotals(chosen.map(item => ({ price: item.offerPrice, currency: item.offerCurrency }))) : { totals: {}, missing: 0 };

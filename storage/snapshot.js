@@ -1,3 +1,4 @@
+import { synchronizeEngineAnnexes } from '../domain/engineAnnexes.js';
 import { initializeEngineCompatibility, updateEngineCompatibility } from '../domain/engineCompatibilityMemory.js';
 import { migrateYardInventory } from '../domain/partLocation.js';
 import { migrateReturns } from '../domain/history.js';
@@ -15,7 +16,7 @@ export function createInventory(storage) {
         const parsed = JSON.parse(saved);
         if (parsed.version !== 1 || ['stock', 'sales', 'usedQr', 'drafts'].some(key => !Array.isArray(parsed[key])) || ['archivedSales', 'archivedParts', 'trash'].some(key => parsed[key] != null && !Array.isArray(parsed[key]))) throw new Error('Date inventar invalide.');
         const normalized = { ...parsed, archivedSales: parsed.archivedSales || [], archivedParts: parsed.archivedParts || [], trash: parsed.trash || [] };
-        const next = initializeEngineCompatibility(migrateReturns(migrateYardInventory(normalized)));
+        const next = initializeEngineCompatibility(synchronizeEngineAnnexes(migrateReturns(migrateYardInventory(normalized))));
         if (next.stock !== parsed.stock || next.drafts !== parsed.drafts || next.returnAudit !== parsed.returnAudit || next.returnedDefects !== parsed.returnedDefects || next.engineCompatibilityMemory !== parsed.engineCompatibilityMemory) await storage.setItem(snapshotKey, JSON.stringify(next));
         state = next;
         return state;
@@ -42,7 +43,7 @@ export function createInventory(storage) {
       const pending = queue.then(async () => {
         if (!state) throw new Error('Inventarul nu a fost încărcat.');
         const previous = state;
-        const restored = initializeEngineCompatibility(replacement);
+        const restored = initializeEngineCompatibility(synchronizeEngineAnnexes(replacement));
         let committed = false;
         try {
           await prepare(previous);
@@ -63,7 +64,7 @@ export function createInventory(storage) {
     update(transform) {
       const pending = queue.then(async () => {
         if (!state) throw new Error('Inventarul nu a fost încărcat.');
-        const next = updateEngineCompatibility(state, transform(state));
+        const next = updateEngineCompatibility(state, synchronizeEngineAnnexes(transform(state)));
         if (next !== state) {
           await storage.setItem(snapshotKey, JSON.stringify(next));
           state = next;

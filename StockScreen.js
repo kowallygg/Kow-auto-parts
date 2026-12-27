@@ -1,3 +1,4 @@
+import { vehicleCompatibilityPairs } from './domain/vehicleCompatibility';
 import InventoryFilterPanel, { ActiveFilters, sharedFilters, sharedOptions, amountFilters } from './components/InventoryFilterPanel';
 import { filterOptions, matchesStockFilters } from './domain/inventoryFilters';
 import { assemblyStatusLabels } from './domain/assembly';
@@ -45,7 +46,7 @@ export default function StockScreen({ stockParts = [], onOpenPart, scopeLabel, a
     const pick = (items, key) => filterOptions(items.filter(Boolean).flat().map(value => ({ [key]: value })), key);
     return {
       ...sharedOptions(filterParts, cars, lots, values), ...keyOptions,
-      year: pick(filterParts.flatMap(part => [part.year, part.baraFata?.year, part.compatibleYears, part.bodywork?.years, compatibleYearsOf(part.baraFata || {})]), 'year'),
+      year: pick(filterParts.flatMap(part => [part.year, part.baraFata?.year, part.compatibleYears, part.bodywork?.years, compatibleYearsOf(part.baraFata || {}), ...vehicleCompatibilityPairs(part).map(pair => pair.years)]), 'year'),
       colorCode: pick(filterParts.map(part => part.baraFata?.colorCode || part.colorCode), 'colorCode'),
       position: pick(filterParts.flatMap(part => [part, ...availableComponents(part)]).flatMap(item => [item.position, item.positionCompatibility]), 'position'),
       facelift: pick(filterParts.flatMap(part => Object.entries(part.bodywork?.flags || {}).filter(([key, value]) => value && /^(non-)?facelift$/i.test(key)).map(([key]) => key)), 'facelift'),

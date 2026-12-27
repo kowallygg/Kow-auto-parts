@@ -36,3 +36,11 @@ export function engineSlots(parent) {
   if (id === 'bloc_motor') return [slot('baie-bloc', 'Baie ulei', 'baie_ulei'), slot('set-piston', 'Piston cu bielă', id, { engineRole: 'piston-set' })];
   return [];
 }
+
+export const annexEquipment = {
+  turbosuflanta: ['actuator_turbina', 'supapa_turbo'],
+  galerie_admisie: ['actuator_admisie', 'clapete_admisie', 'disa', 'intercooler_integrat'],
+};
+export function turboEquipmentSlots() {
+  return annexEquipment.turbosuflanta.map(id => slot('dotare-' + id, engineEntries[id].name, id));
+}

@@ -1,5 +1,5 @@
 import { FormFocus } from './PageScroll';
-import React, { createContext, useContext, useId, useRef, useEffect } from 'react';
+import React, { createContext, useContext, useId, useRef, useEffect, useState } from 'react';
 import { Pressable as NativePressable, Text as NativeText, TextInput as NativeInput, View as NativeView, StyleSheet } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { theme } from '../config/theme';
@@ -15,10 +15,10 @@ const rail = '#AFB5BE';
 export const foreground = { position: 'relative', zIndex: 1 };
 export const SurfaceTone = createContext('dark');
 
-export function ChromeFinish({ tone = 'silver', radius = 16 }) {
+export function ChromeFinish({ tone = 'silver', radius = 16, size }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   return <NativeView pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden', borderWidth: 1, borderColor: rail, backgroundColor: palettes[tone][3] }]}>
-    <Svg width="100%" height="100%">
+    <Svg width={size?.width || "100%"} height={size?.height || "100%"}>
       <Defs>
         <LinearGradient id={id + 'fill'} x1="0%" y1="0%" x2="0%" y2="100%">
           {palettes[tone].map((color, i) => <Stop key={color} offset={[0, 0.14, 0.58, 1][i]} stopColor={color} />)}
@@ -28,7 +28,7 @@ export function ChromeFinish({ tone = 'silver', radius = 16 }) {
           <Stop offset="0.53" stopColor="#B8BEC6" /><Stop offset="0.78" stopColor="#F4F6F8" /><Stop offset="1" stopColor="#939CA8" />
         </LinearGradient>
       </Defs>
-      <Rect width="100%" height="100%" rx={radius} fill={`url(#${id}fill)`} stroke={`url(#${id}edge)`} strokeWidth={2} />
+      <Rect width={size?.width || "100%"} height={size?.height || "100%"} rx={radius} fill={`url(#${id}fill)`} stroke={`url(#${id}edge)`} strokeWidth={2} />
     </Svg>
     {tone !== 'silver' && <NativeView style={{ position: 'absolute', bottom: 1, left: '12%', right: '12%', height: 2 }}>
       <Svg width="100%" height="100%">
@@ -54,13 +54,18 @@ export function Text({ style, ...props }) {
   return <NativeText {...props} style={[{ color: ink }, foreground, style, explicit && { color: explicit }]} />;
 }
 
-export function View({ style, children, ...props }) {
+export function View({ style, children, measureChrome = false, onLayout, ...props }) {
+  const [size, setSize] = useState(null);
   const parent = useContext(SurfaceTone);
   const shape = StyleSheet.flatten(style) || {};
   const frame = shape.borderRadius && lightSurfaces.includes(shape.backgroundColor);
   const tone = surfaceFor(shape.backgroundColor, parent);
-  return <NativeView {...props} style={[style, frame && { borderColor: rail }]}>
-    {frame && shape.backgroundColor === theme.surface && <ChromeFinish radius={shape.borderRadius} />}
+  return <NativeView {...props} onLayout={measureChrome ? event => {
+    const { width, height } = event.nativeEvent.layout;
+    setSize(current => current?.width === width && current.height === height ? current : { width, height });
+    onLayout?.(event);
+  } : onLayout} style={[style, frame && { borderColor: rail }]}>
+    {frame && shape.backgroundColor === theme.surface && <ChromeFinish radius={shape.borderRadius} size={size} />}
     <SurfaceTone.Provider value={tone}>{children}</SurfaceTone.Provider>
   </NativeView>;
 }
@@ -102,7 +107,7 @@ export function TextInput({ style, search, focusLast, persistentLabel, leadingLa
     </NativeText>}
     {search && <NativeView pointerEvents="none" style={{ position: 'absolute', left: 12, top: 12, zIndex: 2 }}><Icon name="search" size={20} color={theme.ink} /></NativeView>}
     {leadingLabel && <NativeText pointerEvents="none" style={{ position: 'absolute', left: 12, zIndex: 2, color: theme.ink }}>{leadingLabel}</NativeText>}
-    <NativeInput ref={ref} {...(advance ? { blurOnSubmit: false, returnKeyType: focusLast ? 'done' : 'next' } : {})} placeholderTextColor={theme.mutedInk} {...props} onSubmitEditing={submit} style={[style, foreground, { color: theme.ink, backgroundColor: 'transparent', borderColor: 'transparent', minHeight: persistentLabel ? 32 : 44, paddingTop: persistentLabel ? 4 : undefined, paddingHorizontal: 12, paddingLeft: leadingLabel ? 53 : search ? 40 : 12 }]} />
+    <NativeInput ref={ref} {...(advance ? { blurOnSubmit: false, returnKeyType: focusLast ? 'done' : 'next' } : {})} placeholderTextColor={theme.mutedInk} {...props} onSubmitEditing={submit} style={[style, foreground, { color: theme.ink, backgroundColor: 'transparent', borderColor: 'transparent', minHeight: persistentLabel ? 32 : 44, paddingTop: persistentLabel ? 4 : undefined, paddingHorizontal: 12, paddingLeft: leadingLabel ? 53 : search ? 40 : StyleSheet.flatten(style)?.paddingHorizontal ?? 12 }]} />
   </NativeView>;
 }
 

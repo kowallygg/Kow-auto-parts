@@ -1,3 +1,4 @@
+import { vehicleCompatibilityLabel, vehicleCompatibilityPairs } from './domain/vehicleCompatibility.js';
 import { hayonTypes } from './config/hayon.js';
 import { trimSubcategory } from './config/categories.js';
 import { canonicalQr } from './domain/qr.js';
@@ -111,8 +112,11 @@ export function getPartSearchMatches(part, query) {
   Object.values(part.customFields || {}).forEach(value => add('Rubrică personalizată', value));
   add('Tip Portbagaj / Hayon', hayonTypes[part.hayonType]?.name);
   bodyworkDetails(part.bodywork).forEach(([label, value]) => add(label, value, { includeLabel: true }));
-  for (const pair of [...(part.compatibilities || []), ...(part.baraFata?.compatibilities || [])]) {
-    add('Compatibilitate', [pair.make, pair.model].filter(Boolean).join(' '));
+  for (const pair of vehicleCompatibilityPairs(part)) {
+    add('Compatibilitate', vehicleCompatibilityLabel(pair));
+    for (const year of Array.isArray(pair.years) ? pair.years : []) {
+      add('Compatibilitate', [pair.make, pair.model, year].filter(Boolean).join(' '));
+    }
   }
   for (const status of assemblyStatusLabels(part)) {
     add('Stare ansamblu', status, { exact: assemblyStatuses.some(value => fold(value) === normalized) });

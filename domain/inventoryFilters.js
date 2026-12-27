@@ -1,3 +1,4 @@
+import { vehicleCompatibilityPairs } from './vehicleCompatibility.js';
 import { engineCodeKey } from './engineIdentification.js';
 import { canonicalQr, sameQr } from './qr.js';
 import { vehiclesFrom } from './vehicles.js';
@@ -38,8 +39,12 @@ export function matchesStockFilters(part, filters) {
   const positions = [part, ...availableComponents(part)];
   const positionMatches = !filters.position || positions.some(item => selectedValues(filters.position).some(value => matchesPosition(item, value)) ||
     [].concat(item.position || []).some(position => same(position, filters.position)));
-  const yearMatches = !filters.year || [part.year, part.baraFata?.year, ...(part.compatibleYears || []),
-    ...(part.bodywork?.years || []), ...compatibleYearsOf(part.baraFata || {})].some(year => same(year, filters.year));
+  const yearMatches = !filters.year ||
+    same(vehicleMake(part), filters.make) && same(vehicleModel(part), filters.model) &&
+      [part.year, part.baraFata?.year, ...(part.compatibleYears || []), ...(part.bodywork?.years || []),
+        ...compatibleYearsOf(part.baraFata || {})].some(year => same(year, filters.year)) ||
+    vehicleCompatibilityPairs(part).some(pair => same(pair.make, filters.make) && same(pair.model, filters.model) &&
+      (pair.years || []).some(year => same(year, filters.year)));
   const finish = part.bodywork?.flags || {};
   return matchesPartFilters(part, filters) && yearMatches && positionMatches &&
     same(part.engine, filters.engine) && (!selectedValues(filters.engineCode).length || [part.engineCode, ...(part.compatibleEngineCodes || [])].some(code =>

@@ -1,3 +1,4 @@
+import { vehicleCompatibilityLabel } from './domain/vehicleCompatibility.js';
 import { hayonTypes } from './config/hayon';
 import EnsembleDetails from './components/EnsembleDetails';
 import Icon from './components/Icon';
@@ -126,7 +127,7 @@ function BumperDetailRows({ data, showCompatibilityPairs }) {
     <DetailRow label="Generație" value={data.generation} />
     <DetailRow label="Compatibilitate" value={Array.isArray(data.compatibleYears) ? yearLabel(data.compatibleYears) : [data.compatibleFrom, data.compatibleTo].filter(Boolean).join(' – ')} />
     {showCompatibilityPairs && data.compatibilities?.map((item, index) => <DetailRow key={item.id || index}
-      label="Compatibilitate vehicul" value={[item.make, item.model].filter(Boolean).join(' ')} />)}
+      label="Compatibilitate vehicul" value={vehicleCompatibilityLabel(item)} />)}
     <DetailRow label="Observații bară" value={data.observations} />
   </>;
 }
@@ -173,8 +174,9 @@ export default function PartDetailsScreen({
   const ensembleParts = part.ensemble ? ensembleDescendants(assemblyStock, part.id) : [];
   const sharePart = part.ensemble ? { ...part, units: undefined,
     photos: part.photos || [],
+    ...(part.category === 'motor' ? { listingParts: ensembleParts } : {}),
     bodywork: { ...part.bodywork, components: ensembleParts.map(item => ({
-      id: item.id, name: item.partName, codes: item.oemCodes || [], photos: allPartPhotos(item),
+      id: item.id, name: item.partName, ...(part.category === 'motor' ? { listingPart: item, quantity: item.quantity } : {}), codes: item.oemCodes || [], photos: allPartPhotos(item),
       offerPrice: item.price || '', offerCurrency: item.currency, details: [item.carMake, item.carModel, item.position].flat().filter(Boolean).join(' · '),
     })) } } : part;
 
@@ -289,7 +291,7 @@ export default function PartDetailsScreen({
           <DetailRow label="Compatibil și cu" value={part.positionCompatibility} />
           <DetailRow label="Caracteristici" value={enabledLabels(part.accessoryAttributes)} />
           {part.compatibilities?.map((item, index) => <DetailRow key={item.id || index}
-            label="Compatibilitate vehicul" value={[item.make, item.model].filter(Boolean).join(' ')} />)}
+            label="Compatibilitate vehicul" value={vehicleCompatibilityLabel(item)} />)}
           {part.category === 'caroserie' && part.baraFata ? (
             <>
               <Text style={styles.subTitle}>Detalii bară față</Text>

@@ -8,7 +8,7 @@ import { compatibleEngineCodes, engineCodeKey, engineIdentification } from '../d
 import { remember } from '../storage/catalog';
 import { theme } from '../config/theme';
 
-export function EngineCodeFields({ data, onChange, original = true }) {
+export function EngineCodeFields({ data, onChange, original = true, inheritedCodes = [] }) {
   const [pending, setPending] = useState('');
   const memory = useContext(EngineCompatibilityContext);
   const knownCodes = useMemo(() => [...new Set(memory.flat())].sort(), [memory]);
@@ -27,7 +27,7 @@ export function EngineCodeFields({ data, onChange, original = true }) {
       {original && <SmartInput label="Cod motor original" catalog="engineCode" entries={knownCodes} value={data.engineCode || ''}
         onChangeText={engineCode => onChange({ engineCode })} />}
       <View style={{ flexDirection: 'row', gap: 2 }}>
-        <View style={{ flex: 1, minWidth: 0 }}><SmartInput label="Cod motor compatibil" catalog="engineCode" entries={knownCodes} value={pending}
+        <View style={{ flex: 1, minWidth: 0 }}><SmartInput label="Cod motor compatibil" placeholder="Cod compatibil" catalog="engineCode" entries={knownCodes} value={pending}
           onChangeText={setPending} /></View>
         <IconButton label="Adaugă cod motor compatibil" icon="add" onPress={add} />
       </View>
@@ -36,7 +36,7 @@ export function EngineCodeFields({ data, onChange, original = true }) {
       {original && !!data.engineCode && <Text style={{ color: theme.success }}>Original · {data.engineCode}</Text>}
       {codes.map(code => <View key={engineCodeKey(code)} style={{ flexDirection: 'row', alignItems: 'center', maxWidth: '100%', backgroundColor: theme.mutedSurface, borderRadius: 8 }}>
         <Text style={{ flexShrink: 1 }}>{code}</Text>
-        <IconButton label={'Elimină codul ' + code} icon="close" onPress={() => onChange({ compatibleEngineCodes: codes.filter(item => item !== code) })} />
+        {!inheritedCodes.some(value => engineCodeKey(value) === engineCodeKey(code)) && <IconButton label={'Elimină codul ' + code} icon="close" onPress={() => onChange({ compatibleEngineCodes: codes.filter(item => item !== code) })} />}
       </View>)}
     </View>
     <EngineCompatibilitySuggestions data={data} onChange={onChange} />

@@ -1,3 +1,4 @@
+import { completeEngineOwner, editEngineAnnex } from './domain/engineAnnexes';
 import { engineEntries } from './config/engineCatalog';
 import { readQrFromGallery as pickQrFromGallery } from './services/qrGallery';
 import { engineIdentification, engineSpecifications } from './domain/engineIdentification';
@@ -214,7 +215,7 @@ export default function AddPartScreen({
           const slot = doorPosition(item.slot);
           return slot ? { ...item, slot, name: slot, position: slot } : item;
         }),
-      } : bodyworkSchemas[existingPart?.subcategory] ? editableBodywork(existingPart) : existingPart?.bodywork,
+      } : bodyworkSchemas[existingPart?.subcategory] || engineSchema(existingPart?.subcategory) ? editableBodywork(existingPart || {}) : existingPart?.bodywork,
       currency: existingPart?.currency || readPrice(existingPart?.price)?.currency || 'RON',
       qrCode: optionalQr ? existingPart?.qrCode || '' : isEdit ? existingPart.qrCode || existingPart.id : existingPart?.reservedQr || '',
       quantity: existingPart?.quantity ?? '1',
@@ -224,6 +225,7 @@ export default function AddPartScreen({
   const specialId = ['caroserie', 'motor'].includes(category) ? selectedSubcategory?.id : null;
   const engineRole = existingPart?.engineRole || seed?.engineRole;
   const engineLeaf = category === 'motor' && !!(existingPart?.engineLeaf || seed?.engineLeaf);
+  const engineOwner = existingPart && completeEngineOwner(stockParts, existingPart);
   const sharedTurboLocation = specialId === 'turbosuflanta' && engineLeaf && !!existingPart?.assemblyParentId;
   const specialSchema = specialId === 'portbagaj' && hayonType ? hayonSchema(hayonType, hayonSlot) : category === 'motor' ? engineSchema(specialId) : bodyworkSchemas[specialId];
   const isHayonAssembly = specialId === 'portbagaj' && !hayonSlot && !!hayonTypes[hayonType]?.slots;
@@ -609,7 +611,7 @@ export default function AddPartScreen({
     const updatedIds = new Set([...originals.keys(), ...edited.keys()].filter(id =>
       JSON.stringify(originals.get(id)) !== JSON.stringify(edited.get(id))));
 
-    const newPart = {
+    let newPart = {
       ...cleanCodes(form),
       pendingAssemblyPlans: keepDraft && category === 'motor' ? assemblyPlans : undefined,
       ...(category === 'motor' ? { ...engineIdentification(form), color: existingPart?.color, colorCode: existingPart?.colorCode } : {}),
@@ -685,6 +687,7 @@ export default function AddPartScreen({
           km: form.km, compatibleYears: form.compatibleYears, compatibilities: compatible, quantity: 1, engineImplicit: true } })) : [];
     const handleParts = !keepDraft && handleBatch ? individualHandleParts(newPart,
         bodywork.components.filter(item => item.slot), qrByPosition) : undefined;
+      if (engineOwner) newPart = editEngineAnnex(existingPart, engineOwner, newPart);
       if (keepDraft) await onSaveDraft(newPart, existingPart.id);
       else await onSavePartToStock(handleParts?.[0] || newPart, { editId: isEdit ? existingPart.id : undefined,
         draftId: isDraft ? existingPart.id : undefined, assemblyPlan: [...assemblyPlan, ...implicit], handleParts });
@@ -781,7 +784,7 @@ export default function AddPartScreen({
         <Section title="Locația ansamblului">{locationFields}</Section>
       </> : null}
       saving={isSaving}
-      assembly={{ ...assemblyEditor, changePackagePrice: (price, currency) => setForm(current => ({ ...current, price, currency })), changePackageCurrency: value => update('currency', value) }}
+      assembly={{ ...assemblyEditor, qrReserved: usedQrParts, legacyQr, changePackagePrice: (price, currency) => setForm(current => ({ ...current, price, currency })), changePackageCurrency: value => update('currency', value) }}
       donorCars={donorCars}
       beforeSave={isAssemblyChild ? <>{customEditor()}<PhotoManager association={isAssemblyChild} photos={photos} parentPhotos={assemblyPhotos} onChange={setPhotos} />{assemblyPairControl}</> : isFrontAssembly || category === 'motor' ? customEditor() : null}
     />
@@ -1014,7 +1017,7 @@ export default function AddPartScreen({
         {isTrim && <Section>
           <BodyworkTypeField value={form.bodyworkType} onChange={value => update('bodyworkType', value)} />
         </Section>}
-        {!independentWindow && !sharedTurboLocation && <Section>{locationFields}</Section>}
+        {!independentWindow && !sharedTurboLocation && !engineOwner && <Section>{locationFields}</Section>}
         <Section>
           <Text style={styles.label}>Starea piesei</Text>
 
@@ -1082,6 +1085,10 @@ export default function AddPartScreen({
 
         {(category !== 'motor' || identifiedSubcategory !== specialId) && customEditor()}
         {assemblyPairControl}
+        {specialId === 'motor_complet' && assemblyPlan.some(function pending(entry) {
+          return !entry.detach && ((entry.commercial?.inlineConfirmed ?? entry.part?.inlineConfirmed) === false ||
+            entry.children?.some(pending));
+        }) && <Text style={{ color: theme.ruby }}>Există anexe cu detalii neconfirmate.</Text>}
         {isDraft && <ActionButton label="Salvează ciorna" onPress={() => savePart(true)} />}
         <TouchableOpacity
           style={[

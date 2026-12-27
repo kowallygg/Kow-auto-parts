@@ -1,3 +1,4 @@
+import { vehicleCompatibilityLabel, vehicleCompatibilityPairs } from '../domain/vehicleCompatibility';
 import { Highlight, PartSearchMatches } from './PartSearchHighlight';
 import { assemblyStatusLabels, assemblyStatuses } from '../domain/assembly';
 import { yearLabel } from '../domain/years';
@@ -68,6 +69,8 @@ export default function InventoryCard({ part, quantity, onOpen, photoAction, hea
         query={assemblyStatuses.some(value => fold(value) === fold(query)) && fold(status) !== fold(query) ? '' : query} /></React.Fragment>) : ''}</Info>
       {positions ? <Info icon="pin"><Highlight value={positions} query={query} /></Info> : null}
       {part.subcategory === 'trager' && statuses.length > 0 && <Info icon="box">Trager {statuses.map(status => ({ Completă: 'complet', Incompletă: 'incomplet', Goală: 'gol' })[status]).join(' / ')}</Info>}
+      {[...new Set(vehicleCompatibilityPairs(part).map(vehicleCompatibilityLabel).filter(Boolean))].map(pair =>
+        <Info key={pair} icon="car"><Highlight value={pair} query={query} /></Info>)}
       {part.speakerModel && <Info icon="box">Marcă / model difuzor: <Highlight value={part.speakerModel} query={query} /></Info>}
       {!!query.trim() && <PartSearchMatches part={part} query={query} shown={shown} style={{ color: theme.mutedInk, fontSize: 12 }} />}
       {children}

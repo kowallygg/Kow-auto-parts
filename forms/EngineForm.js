@@ -77,11 +77,11 @@ export default function EngineForm({ id, value, onChange, assembly, donorCars, e
   };
   return <View>
     <BodyworkFields {...props} schema={schema} value={value} onChange={onChange} confirmFlagChange={confirmFlagChange}
+      identificationFooter={root && <FieldPair>{rootFlags.map(([key, label]) => <FormCheckbox key={key} label={label} checked={!!flags[key]}
+      onPress={() => onChange({ ...value, id, flags: { ...flags, [key]: !flags[key] } })} />)}</FieldPair>}
       renderAccessory={(item, fallback) => item.inlineSlot ?
         <EngineSlotRows key={item.name} {...editorProps} slot={item.inlineSlot} repeat={item.inlineSlot.engineRole === 'piston-set'} /> :
         vMode ? renderSide(item, fallback) : undefined} />
-    {root && <FieldPair>{rootFlags.map(([key, label]) => <FormCheckbox key={key} label={label} checked={!!flags[key]}
-      onPress={() => onChange({ ...value, id, flags: { ...flags, [key]: !flags[key] } })} />)}</FieldPair>}
     {engineLeaf && id === 'turbosuflanta' && <TurboLeafFields value={value} onChange={onChange} />}
     {!root && !compactGroup && !!slots.length && <FormCard title="Componente">{slots.map(slot => {
       const item = slotItems(assembly, slot)[0];

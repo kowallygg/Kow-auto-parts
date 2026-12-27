@@ -1718,7 +1718,7 @@ test('R22 Motor complet adaugă Injector și Pompă tandem în aceeași pagină 
   await press(screen, 'Confirmă detaliile', 'Pressable');
   await press(screen, 'Admisie și evacuare', 'Pressable');
   await press(screen, 'Injecție', 'Pressable');
-  await press(screen, 'Injector · Inclus', 'Pressable');
+  await press(screen, 'Injector', 'Pressable', 1);
   const code = screen.root.findAllByType('TextInput').find(node => node.props.accessibilityLabel === 'Cod OEM');
   assert.equal(code.props.value, 'INJ-1');
   assert.ok(!screen.root.findAllByType('Pressable').some(node => node.props.accessibilityLabel === 'Adaugă categorie'));
@@ -1734,7 +1734,7 @@ test('R22 Motor complet adaugă Injector și Pompă tandem în aceeași pagină 
   assert.equal(injector.oemCode, 'INJ-1');
   assert.equal(injector.engineCode, 'N47');
   assert.deepEqual(stock.find(row => row.id === 'KOW-7300').compatibleEngineCodes, ['B47']);
-  assert.equal(injector.compatibleEngineCodes, undefined);
+  assert.deepEqual(injector.compatibleEngineCodes, ['B47']);
   assert.equal(stock.filter(row => row.assemblySlot === 'anexa-pompa_tandem').length, 1);
   await act(async () => screen.unmount());
 });
@@ -1824,4 +1824,89 @@ test('R23 codurile memorate sunt sugerate în ambele sensuri și se adaugă numa
   await press(screen, 'Nu acum', 'Pressable');
   assert.deepEqual(observed.compatibleEngineCodes, ['BMR']);
   assert.ok(!screen.root.findAllByType('Pressable').some(node => node.props.accessibilityLabel === 'Adaugă selectate'));
+});
+
+test('R23 identificarea Motor păstrează bifele, codurile și perechile cu ani în același card la lățime simulată de 320 dp', async () => {
+  const env = fixture();
+  const App = env.load('App.js').default;
+  const { FormCard } = env.load('components/SpecialFormFields.js');
+  const { engineGroups } = env.load('config/engineCatalog.js');
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  for (const label of ['Adaugă piesă', 'Motor și anexe', 'Motor', 'Motor complet']) await press(screen, label, 'Pressable');
+  await change(screen, 'Cod motor original', 'BMR');
+  for (let index = 0; index < 12; index++) {
+    await change(screen, 'Cod motor compatibil', 'TEST' + index);
+    await press(screen, 'Adaugă cod motor compatibil', 'Pressable');
+  }
+  await press(screen, 'Adaugă asociere de compatibilitate', 'Pressable');
+  await change(screen, 'Marcă', 'Audi', 1);
+  await change(screen, 'Model', 'A3', 1);
+  const YearSelect = env.load('components/YearSelect.js').default;
+  await act(async () => screen.root.findAllByType(YearSelect).find(node => node.props.label === 'Ani compatibili ai vehiculului')
+    .props.onChange(['2005', '2008']));
+  const idCard = screen.root.findAllByType(FormCard).find(node => node.props.title === 'Identificare motor complet');
+  const surface = idCard.findAllByType('View').find(node => typeof node.props.onLayout === 'function');
+  await act(async () => surface.props.onLayout({ nativeEvent: { layout: { width: 320, height: 980 } } }));
+  assert.equal(idCard.findAllByType('Svg').find(node => node.props.width === 320).props.width, 320);
+  assert.equal(idCard.findAllByType('Svg').find(node => node.props.width === 320).props.height, 980);
+  assert.ok(idCard.findAllByType('Pressable').some(node => node.props.accessibilityLabel === 'Capac culbutori'));
+  assert.ok(idCard.findAllByType('Pressable').some(node => node.props.accessibilityLabel === 'Baie ulei'));
+  assert.equal(idCard.findAllByType('Pressable').filter(node => node.props.accessibilityLabel?.startsWith('Elimină codul TEST')).length, 12);
+  for (const group of engineGroups) {
+    const button = screen.root.findAllByType('Pressable').find(node => node.props.accessibilityLabel === group.name);
+    assert.ok(button.findByType('Image'));
+    assert.ok(button.findAllByType('Text').some(node => text(node) === group.name));
+    assert.ok(button.findAllByType('Text').some(node => text(node) === '0 buc.'));
+  }
+  await act(async () => screen.unmount());
+});
+
+test('R23 anexele își schimbă starea pe exemplar, iar admisia afișează numai piesele principale', async () => {
+  const env = fixture();
+  const App = env.load('App.js').default;
+  const { Button } = env.load('components/Chrome.js');
+  const { theme } = env.load('config/theme.js');
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  for (const label of ['Adaugă piesă', 'Motor și anexe', 'Motor', 'Motor complet', 'Admisie și evacuare']) await press(screen, label, 'Pressable');
+  const labeled = label => screen.root.findAllByType('Pressable').filter(node => node.props.accessibilityLabel === label);
+  assert.equal(labeled('Actuator turbină').length, 0);
+  assert.equal(labeled('Supapă DISA').length, 0);
+  assert.equal(labeled('Turbosuflantă').length, 1);
+  for (const label of ['Turbosuflantă', 'Adaugă piesa']) await press(screen, label, 'Pressable');
+  assert.equal(labeled('Actuator turbină').length, 1);
+  for (const label of ['Injecție', 'Pompă injecție / înaltă presiune', 'Adaugă piesa']) await press(screen, label, 'Pressable');
+  const entry = () => screen.root.findAllByType(Button).find(node => node.props.title === 'Pompă injecție / înaltă presiune');
+  assert.equal(entry().props.color, theme.ruby);
+  assert.equal(labeled('Pompă').length, 0);
+  assert.equal(labeled('Regulator debit').length, 1);
+  assert.equal(labeled('Regulator presiune').length, 1);
+  assert.equal(labeled('Depozit').length, 0);
+  await press(screen, 'Confirmă detaliile', 'Pressable');
+  assert.equal(entry().props.color, theme.success);
+  await press(screen, 'Pompă injecție / înaltă presiune', 'Pressable', 1);
+  await change(screen, 'Preț individual', '120');
+  await press(screen, 'Pompă injecție / înaltă presiune', 'Pressable', 1);
+  assert.equal(entry().props.color, theme.ruby);
+  await act(async () => screen.unmount());
+});
+
+test('R23 două exemplare nu pot fi confirmate cu același QR', async () => {
+  const env = fixture();
+  const App = env.load('App.js').default;
+  let screen;
+  await act(async () => { screen = render(React.createElement(App)); });
+  for (const label of ['Adaugă piesă', 'Motor și anexe', 'Motor', 'Motor complet', 'Injecție', 'Injector', 'Adaugă piesa']) {
+    await press(screen, label, 'Pressable');
+  }
+  await change(screen, 'Cod QR componentă', '8323');
+  await press(screen, 'Confirmă detaliile', 'Pressable');
+  for (const label of ['Injector', 'Adaugă piesa']) await press(screen, label, 'Pressable');
+  await change(screen, 'Cod QR componentă', '8323');
+  await press(screen, 'Confirmă detaliile', 'Pressable');
+  assert.equal(env.alerts.at(-1)[0], 'QR invalid sau duplicat');
+  assert.ok(screen.root.findAllByType('TextInput').some(node => node.props.accessibilityLabel === 'Cod QR componentă'));
+  assert.equal(env.snapshot().stock.length, 0);
+  await act(async () => screen.unmount());
 });

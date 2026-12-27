@@ -1,3 +1,4 @@
+import { annexEquipment } from '../config/engineForms';
 import { theme } from '../config/theme';
 import { priceTotals, totalsText } from '../domain/priceTotals';
 import React, { useState } from 'react';
@@ -12,7 +13,10 @@ export default function EngineAnnexGroups({ slots, editor, cars, active, setActi
   const [picked, setPicked] = useState([]);
   const slotsFor = group => slots.filter(slot => !slot.engineCore && group.children.some(item => item.id === slot.subcategory));
   const group = engineGroups.find(row => row.id === expanded);
-  const visible = group ? slotsFor(group) : [];
+  const allVisible = group ? slotsFor(group) : [];
+  const equipment = Object.values(annexEquipment).flat();
+  const visible = allVisible.filter(slot => !equipment.includes(slot.subcategory));
+  const historical = allVisible.filter(slot => equipment.includes(slot.subcategory) && slotItems(editor, slot).length);
   const totals = priceTotals(slots.filter(slot => !slot.engineCore).flatMap(slot => slotItems(editor, slot)));
   return <FormCard title="Anexe motor">
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 4 }}>
@@ -35,7 +39,8 @@ export default function EngineAnnexGroups({ slots, editor, cars, active, setActi
       setActive(editor.stage(visible.filter(slot => picked.includes(slot.id)).map(slot => nextEngineSlot(editor, slot))));
       setPicked([]);
     }} />}
-    {visible.map(slot => <EngineSlotRows key={slot.id} slot={slot} editor={editor} cars={cars}
-      active={active} setActive={setActive} selection={false} />)}
+    {!!historical.length && <Text>Anexe asociate anterior</Text>}
+    {[...visible, ...historical].map(slot => <EngineSlotRows key={slot.id} slot={slot} editor={{ ...editor, engineOwner: editor.parent }} cars={cars}
+      active={active} setActive={setActive} selection={false} annex />)}
   </FormCard>;
 }

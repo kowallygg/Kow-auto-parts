@@ -1,10 +1,12 @@
+import { projectEngineAnnex, editEngineAnnex } from '../domain/engineAnnexes';
+import { theme } from '../config/theme';
 import TurboLeafFields from './TurboLeafFields';
 import React from 'react';
 import { Alert } from 'react-native';
 import { Button, IconButton, Text, View } from '../components/Chrome';
 import { FormCheckbox } from '../components/SpecialFormFields';
-import { useAssemblyEditor } from '../components/AssemblyEditor';
-import { engineSchema, engineSlots } from '../config/engineForms';
+import AssemblyEditor, { useAssemblyEditor } from '../components/AssemblyEditor';
+import { engineSchema, engineSlots, turboEquipmentSlots } from '../config/engineForms';
 import EngineInlinePart from './EngineInlinePart';
 import BodyworkFields from './caroserie/BodyworkFields';
 
@@ -31,13 +33,29 @@ function copyTechnical(editor, from, to) {
   } else editor.patchCommercial(to, patch);
 }
 
+const intakeEquipment = { Actuator: 'actuator_admisie', Clapete: 'clapete_admisie', DISA: 'disa', 'Intercooler integrat': 'intercooler_integrat' };
+
 function InlineDetails({ item, editor, cars, close, opposite }) {
-  const schema = engineSchema(item.subcategory);
-  const nested = useAssemblyEditor(item, editor.stock, editor.childrenFor(item) || [], update => editor.replaceChildren(item, update));
+  const definition = engineSchema(item.subcategory);
+  const wasLinked = id => editor.items.some(row => row.subcategory === id &&
+    row.assemblySlot?.startsWith('anexa-') && Number(row.quantity ?? 1) > 0);
+  const schema = editor.engineOwner && item.subcategory === 'galerie_admisie' ? {
+    ...definition,
+    groups: definition.groups.map(group => ({ ...group, items: group.items.filter(name =>
+      !intakeEquipment[name] || !wasLinked(intakeEquipment[name]) ||
+      item.bodywork?.components?.some(row => (row.group || row.name) === name)) })),
+  } : definition;
+  const nested = useAssemblyEditor(item, editor.stock, editor.childrenFor(item) || [], update => editor.replaceChildren(item, update), editor.engineOwner);
   const childSlots = engineSlots(item);
+  if (editor.engineOwner && item.subcategory === 'turbosuflanta' && !item.engineLeaf) {
+    childSlots.push(...turboEquipmentSlots().filter(slot => !wasLinked(slot.subcategory)));
+  }
   const [active, setActive] = React.useState(null);
-  return <EngineInlinePart item={item} editor={editor} cars={cars} onConfirm={close}
-    sharedLocation={item.subcategory === 'turbosuflanta' && item.engineLeaf}>
+  const view = projectEngineAnnex(item, editor.engineOwner);
+  const inlineEditor = { ...editor, patchCommercial: (_, patch) =>
+    editor.patchCommercial(item, editEngineAnnex(item, editor.engineOwner, patch)) };
+  return <EngineInlinePart item={view} editor={inlineEditor} cars={cars} onConfirm={close}
+    sharedLocation={!!editor.engineOwner || item.subcategory === 'turbosuflanta' && item.engineLeaf}>
     {!!opposite && <Button title={'Copiază detaliile tehnice din ' + opposite.position}
       onPress={() => copyTechnical(editor, opposite, item)} />}
     {!item.engineLeaf && !item.engineRole && schema && <BodyworkFields schema={schema} value={item.bodywork}
@@ -45,12 +63,14 @@ function InlineDetails({ item, editor, cars, close, opposite }) {
       onChange={bodywork => editor.patchCommercial(item, { bodywork })} />}
     {item.engineLeaf && item.subcategory === 'turbosuflanta' && <TurboLeafFields value={item.bodywork}
       onChange={bodywork => editor.patchCommercial(item, { bodywork })} />}
-    {childSlots.map(slot => <EngineSlotRows key={slot.id} slot={slot} editor={{ ...nested, setDialog: editor.setDialog }} cars={cars}
+    <AssemblyEditor editor={nested} />
+    {childSlots.map(slot => <EngineSlotRows key={slot.id} slot={slot} editor={{ ...nested, engineOwner: editor.engineOwner, qrReserved: editor.qrReserved, legacyQr: editor.legacyQr,
+        pendingQr: [...(editor.pendingQr || []), ...nested.pendingQr] }} cars={cars}
       active={active} setActive={setActive} />)}
   </EngineInlinePart>;
 }
 
-export default function EngineSlotRows({ slot, editor, cars, active, setActive, selection = true, repeat = false, opposite }) {
+export default function EngineSlotRows({ slot, editor, cars, active, setActive, selection = true, repeat = false, opposite, annex = false }) {
   const rows = slotItems(editor, slot);
   const add = () => setActive(editor.stage([nextEngineSlot(editor, slot)]));
   return <View style={{ gap: 3 }}>
@@ -62,8 +82,10 @@ export default function EngineSlotRows({ slot, editor, cars, active, setActive, 
     {rows.map(item => <View key={item.id}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
         <View style={{ flex: 1 }}>
-          <Button title={item.partName + (item.position ? ' · ' + item.position : '') + ' · Inclus' + (item.price ? ' · ' + item.price : '')}
-            onPress={() => setActive(active === item.id ? null : item.id)} />
+          <Button title={annex ? item.partName : item.partName + (item.position ? ' · ' + item.position : '') + ' · Inclus' + (item.price ? ' · ' + item.price : '')}
+            color={active === item.id || item.inlineConfirmed === false && item.inlineEdited ? theme.ruby
+              : item.inlineConfirmed === false ? undefined : theme.success}
+            selected={active === item.id} onPress={() => setActive(active === item.id ? null : item.id)} />
         </View>
         <IconButton label={'Retrage ' + item.partName} icon="close" onPress={() => editor.removeInline(item)} />
       </View>

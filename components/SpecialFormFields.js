@@ -14,7 +14,7 @@ import { codesOf } from '../domain/inventory';
 import { theme } from '../config/theme';
 
 export function FormCard({ title, children }) {
-  return <View style={styles.section}>
+  return <View measureChrome style={styles.section}>
     {title && <Text style={styles.title}>{title}</Text>}
     {children}
   </View>;
@@ -59,7 +59,7 @@ export function IdentificationFields({ title, data, onChange, stockParts = [], e
 }
 
 const styles = StyleSheet.create({
-  section: { backgroundColor: theme.surface, padding: 10, marginVertical: 6, borderWidth: 1, borderColor: theme.border, borderRadius: 10 },
+  section: { alignSelf: 'stretch', flexShrink: 0, gap: 3, backgroundColor: theme.surface, padding: 10, marginVertical: 6, borderWidth: 1, borderColor: theme.border, borderRadius: 10 },
   title: { color: theme.text, fontWeight: '700', fontSize: 16, marginBottom: 6 },
   option: { flexDirection: 'row', gap: 8, alignItems: 'center', minHeight: 44, flexWrap: 'wrap', borderBottomWidth: 1, borderColor: '#f1f5f9' },
   checkbox: { width: 18, height: 18, borderWidth: 1, borderColor: theme.border, borderRadius: 4 },
