@@ -1797,3 +1797,31 @@ test('R22 Motor V are părți distincte și copia tehnică exclude QR', async ()
   ]);
   await act(async () => screen.unmount());
 });
+
+
+test('R23 codurile memorate sunt sugerate în ambele sensuri și se adaugă numai după confirmare', async () => {
+  const env = fixture();
+  const { EngineCodeFields } = env.load('components/EngineIdentificationFields.js');
+  const { EngineCompatibilityContext } = env.load('components/EngineCompatibilitySuggestions.js');
+  const { rememberEngineCompatibility } = env.load('domain/engineCompatibilityMemory.js');
+  const memory = rememberEngineCompatibility([], [{ engineCode: 'BMR', compatibleEngineCodes: ['BKP', 'BKD'] }]);
+  let observed;
+  function Form() {
+    const [data, setData] = React.useState({ engineCode: '', compatibleEngineCodes: [] });
+    observed = data;
+    return React.createElement(EngineCompatibilityContext.Provider, { value: memory },
+      React.createElement(EngineCodeFields, { data, onChange: patch => setData(current => ({ ...current, ...patch })) }));
+  }
+  let screen;
+  await act(async () => { screen = render(React.createElement(Form)); });
+  await change(screen, 'Cod motor original', 'bkd');
+  assert.deepEqual(observed.compatibleEngineCodes, []);
+  await press(screen, 'Compatibilitate sugerată BKP', 'Pressable');
+  await press(screen, 'Adaugă selectate', 'Pressable');
+  assert.deepEqual(observed.compatibleEngineCodes, ['BMR']);
+  assert.equal(observed.engineCode, 'bkd');
+  await change(screen, 'Cod motor original', 'BKP');
+  await press(screen, 'Nu acum', 'Pressable');
+  assert.deepEqual(observed.compatibleEngineCodes, ['BMR']);
+  assert.ok(!screen.root.findAllByType('Pressable').some(node => node.props.accessibilityLabel === 'Adaugă selectate'));
+});

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import EngineCompatibilitySuggestions, { EngineCompatibilityContext } from './EngineCompatibilitySuggestions';
+import React, { useContext, useMemo, useState } from 'react';
 import { Button, IconButton, Text, View } from './Chrome';
 import ActionTile from './ActionTile';
 import SmartInput from './SmartInput';
@@ -9,6 +10,8 @@ import { theme } from '../config/theme';
 
 export function EngineCodeFields({ data, onChange, original = true }) {
   const [pending, setPending] = useState('');
+  const memory = useContext(EngineCompatibilityContext);
+  const knownCodes = useMemo(() => [...new Set(memory.flat())].sort(), [memory]);
   const codes = compatibleEngineCodes(data.compatibleEngineCodes, data.engineCode);
   const add = () => {
     const code = engineCodeKey(pending);
@@ -21,10 +24,10 @@ export function EngineCodeFields({ data, onChange, original = true }) {
   };
   return <>
     <FieldPair>
-      {original && <SmartInput label="Cod motor original" catalog="engineCode" value={data.engineCode || ''}
+      {original && <SmartInput label="Cod motor original" catalog="engineCode" entries={knownCodes} value={data.engineCode || ''}
         onChangeText={engineCode => onChange({ engineCode })} />}
       <View style={{ flexDirection: 'row', gap: 2 }}>
-        <View style={{ flex: 1, minWidth: 0 }}><SmartInput label="Cod motor compatibil" catalog="engineCode" value={pending}
+        <View style={{ flex: 1, minWidth: 0 }}><SmartInput label="Cod motor compatibil" catalog="engineCode" entries={knownCodes} value={pending}
           onChangeText={setPending} /></View>
         <IconButton label="Adaugă cod motor compatibil" icon="add" onPress={add} />
       </View>
@@ -36,6 +39,7 @@ export function EngineCodeFields({ data, onChange, original = true }) {
         <IconButton label={'Elimină codul ' + code} icon="close" onPress={() => onChange({ compatibleEngineCodes: codes.filter(item => item !== code) })} />
       </View>)}
     </View>
+    <EngineCompatibilitySuggestions data={data} onChange={onChange} />
   </>;
 }
 

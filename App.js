@@ -1,3 +1,4 @@
+import { EngineCompatibilityContext } from './components/EngineCompatibilitySuggestions';
 import EngineCatalog from './components/EngineCatalog';
 import { engineScopeMatches } from './config/engineCatalog';
 import { dueAutomaticBackup } from './services/automaticBackup';
@@ -720,7 +721,7 @@ export default function App() {
     ...(ledger.returnedDefects || []).map(item => item.part), ...(ledger.archivedParts || []).map(item => item.part),
     ...(ledger.trash || []).map(item => item.part)];
   if (deviceLock.locked) return <LockScreen control={deviceLock} />;
-  return <VehicleCatalogProvider records={vehicleRecords}><SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
+  return <EngineCompatibilityContext.Provider value={ledger.engineCompatibilityMemory || []}><VehicleCatalogProvider records={vehicleRecords}><SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
     <StatusBar barStyle="light-content" backgroundColor={theme.background} />
     <View style={{ flex: 1 }} onTouchStart={deviceLock.touch} {...edgeGesture?.panHandlers}>
       {routes.map(screen => {
@@ -743,7 +744,7 @@ export default function App() {
         </RouteBack.Provider>;
       })}
     </View>
-  </SafeAreaView></VehicleCatalogProvider>;
+  </SafeAreaView></VehicleCatalogProvider></EngineCompatibilityContext.Provider>;
 
 }
 

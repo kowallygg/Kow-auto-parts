@@ -32,7 +32,7 @@ export default function EngineInlinePart({ item, editor, cars, onConfirm, shared
     return true;
   };
   const existing = editor.stock.find(row => row.id === item.id);
-  const sourceCode = item.engineCode || (!existing ? editor.parent.engineCode : '');
+  const sourceCode = item.engineCode || editor.parent.engineCode || '';
   const confirm = () => {
     if (item.qrCode !== (existing?.qrCode || '') && !confirmQr(item.qrCode)) return;
     if (String(item.price ?? '').trim() && !readPrice(item.price, item.currency)) {
@@ -77,7 +77,7 @@ export default function EngineInlinePart({ item, editor, cars, onConfirm, shared
         { text: 'Preia codurile', onPress: () => patch({ compatibleEngineCodes: [...new Set([...(item.compatibleEngineCodes || []),
           ...engineIdentification(editor.parent).compatibleEngineCodes])] }) },
       ])} />
-      <EngineCodeFields data={item} onChange={patch} original={false} />
+      <EngineCodeFields data={{ ...item, engineCode: sourceCode }} onChange={patch} original={false} />
       <YearSelect label="Ani compatibili" multiple value={item.compatibleYears} onChange={compatibleYears => patch({ compatibleYears })} />
       <CompatibilityFields values={item.compatibilities} onChange={compatibilities => patch({ compatibilities })} />
     </>}
