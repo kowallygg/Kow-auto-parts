@@ -1,12 +1,8 @@
+import { Text, TouchableOpacity, View } from './components/Chrome';
+import { theme } from './config/theme';
 
 import React, { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, StyleSheet } from 'react-native';
 import { CameraView, Camera } from 'expo-camera';
 
 export default function QrScannerScreen({ onCodeScanned, onClose }) {
@@ -38,7 +34,7 @@ export default function QrScannerScreen({ onCodeScanned, onClose }) {
     setScanned(true);
 
     if (typeof onCodeScanned === 'function') {
-      onCodeScanned(String(data).trim());
+      onCodeScanned(String(data));
     }
   };
 
@@ -135,17 +131,17 @@ export default function QrScannerScreen({ onCodeScanned, onClose }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: theme.background,
   },
   center: {
     flex: 1,
-    backgroundColor: '#0F1115',
+    backgroundColor: theme.surface,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
   },
   message: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 15,
     textAlign: 'center',
     marginTop: 16,
@@ -159,12 +155,12 @@ const styles = StyleSheet.create({
     paddingBottom: 45,
   },
   title: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 23,
     fontWeight: '800',
   },
   subtitle: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 14,
     marginTop: -45,
   },
@@ -172,12 +168,12 @@ const styles = StyleSheet.create({
     width: 245,
     height: 245,
     borderWidth: 3,
-    borderColor: '#60A5FA',
+    borderColor: theme.border,
     borderRadius: 18,
     backgroundColor: 'transparent',
   },
   hint: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 13,
     marginTop: 10,
   },
@@ -186,24 +182,24 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   scannedMessage: {
-    color: '#FFFFFF',
+    color: theme.text,
     fontSize: 13,
     marginBottom: 12,
   },
   retryButton: {
-    backgroundColor: '#2563EB',
+    backgroundColor: theme.link,
     paddingVertical: 13,
     paddingHorizontal: 24,
     borderRadius: 10,
   },
   closeButton: {
-    backgroundColor: '#DC2626',
+    backgroundColor: theme.danger,
     paddingVertical: 14,
     paddingHorizontal: 24,
     borderRadius: 10,
   },
   buttonText: {
-    color: '#FFFFFF',
+    color: theme.inverse,
     fontSize: 15,
     fontWeight: '800',
   },
